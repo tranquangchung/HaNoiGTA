@@ -977,8 +977,8 @@ export const CHAPTER = {
         { sp: 'Thợ Cường', vi: 'Vòng số 8, đường hẹp, luồn cọc, gồ ghề. Chạm vạch là trừ năm điểm đấy!' },
       ],
       objective: {
-        vi: 'Thi sa hình: vòng số 8, đường hẹp, luồn cọc, gồ ghề. Chạm vạch hay đổ cọc trừ 5 điểm, còn từ 80 điểm là đỗ.',
-        en: 'Riding test: figure 8, narrow lane, cones, bumps. Lines and cones cost 5 points, 80 or more passes.',
+        vi: 'Thi sa hình: vòng số 8, đường hẹp, luồn cọc, gồ ghề, cầu ván. Chạm vạch hay đổ cọc trừ 5 điểm, còn từ 80 điểm là đỗ.',
+        en: 'Riding test: figure 8, narrow lane, cones, bumps, plank bridge. Lines, cones and mud cost 5 points, 80 or more passes.',
       },
       params: {},
       success: [

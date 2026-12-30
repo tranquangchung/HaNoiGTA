@@ -142,7 +142,7 @@
     let e = Math.atan2(s.aimX - p.x, s.aimZ - p.z) - p.h;
     while (e > Math.PI) e -= Math.PI * 2;
     while (e < -Math.PI) e += Math.PI * 2;
-    const v = Math.abs(p.s), want = o.bad ? 11 : 3.6;
+    const v = Math.abs(p.s), want = o.bad ? 11 : (s.part === 4 ? 1.9 : 2.9);   // test pace: 70-110 s, slow over the plank
     P.hold('ArrowDown', 0);
     P.hold('ArrowUp', v < want); P.hold('Space', v > want + 1.2);
     P.hold('ArrowLeft', !o.bad && e > 0.05); P.hold('ArrowRight', !o.bad && e < -0.05);

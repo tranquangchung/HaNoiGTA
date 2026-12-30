@@ -12,6 +12,7 @@ const PARTS = [
   { vi: 'Đường hẹp', en: 'Narrow lane', half: 0.65 },
   { vi: 'Luồn cọc', en: 'Cones', half: 1.35 },
   { vi: 'Gồ ghề, đi chậm dưới 20 km/h', en: 'Bumps, under 20 km/h', half: 1.25 },
+  { vi: 'Cầu ván', en: 'Plank bridge', half: 0.5 },
 ];
 const LINK = 1.6;                        // half width between two parts
 const SP = 'Loa sân thi';
@@ -20,6 +21,7 @@ const SAY = {
   cone: { vi: 'Đổ cọc rồi! Trừ năm điểm!', en: 'Cone down! Minus five!' },
   fast: { vi: 'Xóc bay cả mũ! Trừ năm điểm!', en: 'Too fast over the bumps! Minus five!' },
   lost: { vi: 'Thí sinh đi đâu đấy? Quay lại sân! Trừ năm điểm!', en: 'Where are you going? Back to the lane! Minus five!' },
+  fall: { vi: 'Tắm luôn rồi! Trừ năm điểm!', en: 'Splash! Straight into the mud! Minus five!' },
 };
 const FAIL = { sp: SP, vi: 'Thí sinh Minh: trượt! Mời quay lại vạch xuất phát.', en: 'Minh: failed! Back to the start line, please.' };
 
@@ -48,7 +50,9 @@ function buildPath() {
   arc(-16, 19, 5, -H, -Math.PI, -1);
   line(-16, 24, -12, 24, -1);
   line(-12, 24, 6, 24, 3);
-  line(6, 24, 12, 24, -1);
+  line(6, 24, 11.5, 24, -1);
+  line(11.5, 24, 20.5, 24, 4);        // plank bridge: 9 m of narrow wood over the mud
+  line(20.5, 24, 22, 24, -1);         // run-out to the finish strip
   return P;
 }
 const CONES = [8.5, 1.5, -5.5, -12.5].map((x) => ({ x, z: 14 }));   // the lane swings round each of them
@@ -117,6 +121,7 @@ function draw(st, K) {
   const white = flat(0xf4f4ee, 1);
   for (const side of [-1, 1]) {
     root.add(ribbon(THREE, P.map((p, i) => {
+      if (p.part === 4) return null;          // no paint on the plank bridge
       const x = p.x + nrm[i].nx * p.half * side, z = p.z + nrm[i].nz * p.half * side;
       // no paint inside another stretch of the lane (the middle of the 8)
       for (let k = 0; k < P.length; k += 2) if (Math.abs(k - i) > 16 && Math.hypot(P[k].x - x, P[k].z - z) < P[k].half - 0.05) return null;
@@ -127,7 +132,7 @@ function draw(st, K) {
   root.add(st.guide);                    // only the next few metres are shown (drawRange)
 
   for (let i = 0; i < 6; i++) at(box(0.4, 0.02, 0.32, i % 2 ? white : flat(0x22252a, 1)), -20, 0.04, -13.2 + i * 0.4 + 0.2);
-  for (let i = 0; i < 6; i++) at(box(0.4, 0.02, 0.32, i % 2 ? white : flat(0x22252a, 1)), 11.5, 0.04, 22.8 + i * 0.4 + 0.2);
+  for (let i = 0; i < 6; i++) at(box(0.4, 0.02, 0.32, i % 2 ? white : flat(0x22252a, 1)), 20.7, 0.04, 22.8 + i * 0.4 + 0.2);
 
   st.cones = CONES.map((c) => {
     const g = new THREE.Group();
@@ -141,8 +146,34 @@ function draw(st, K) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.3, 8), lam(((x + 10.5) / 1.5) % 2 ? 0xffd21f : 0x2b2e33));
     m.rotation.x = Math.PI / 2; m.scale.x = 1; at(m, x, -0.06, 24);
   }
+  // part 5: mud puddle with the narrow plank bridge over it
+  const mud = new THREE.Mesh(new THREE.CircleGeometry(1, 20), flat(0x2b2015, 1));
+  mud.rotation.x = -Math.PI / 2; mud.scale.set(4.6, 0.95, 1); at(mud, 16, 0.042, 24);
+  const mud2 = flat(0x1f170e, 1);
+  for (const [dx, dz, s] of [[-2.6, 0.25, 0.9], [0.6, -0.3, 1.1], [2.6, 0.2, 0.8]]) {
+    const b = new THREE.Mesh(new THREE.CircleGeometry(1, 12), mud2);
+    b.rotation.x = -Math.PI / 2; b.scale.set(s, s * 0.45, 1); at(b, 16 + dx, 0.044, 24 + dz);
+  }
+  st.plank = new THREE.Group();                                    // deck sags a little under the bike
+  const wood = lam(0x9a6b3f), woodD = lam(0x7c5530);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.07, 0.8), wood); deck.position.y = 0.1; st.plank.add(deck);
+  for (const gx of [-4.4, 0, 4.4]) for (const gz of [-0.3, 0.3]) {  // legs into the mud
+    const lg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.09), woodD);
+    lg.position.set(gx, 0.03, gz); st.plank.add(lg);
+  }
+  for (let i = -4; i <= 4; i += 1) {                                // plank seams
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.075, 0.8), woodD);
+    s.position.set(i, 0.101, 0); st.plank.add(s);
+  }
+  st.plank.position.set(16, 0, 24); root.add(st.plank);
+  const signPost = lam(0x8d9299);
+  for (const dz of [-1.7, 1.7]) at(box(0.09, 2.2, 0.09, signPost), 10.6, 1.1, 20.4 + dz);
+  const b5 = board(THREE, 'BÀI 5 · CẦU VÁN', 3.6, 1.0, '#1d5fa8');
+  b5.position.set(10.6, 2.3, 20.4); b5.rotation.y = -Math.PI / 2; root.add(b5);   // faces the rider (coming from -x)
+
   const tyre = lam(0x1d1f22);
   for (let i = 0; i < 9; i++) for (const s of [-1, 1]) {                  // rows of old tyres
+    if (s > 0 && i === 8) continue;                     // gap: the plank bridge run-out ends here
     const m = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.11, 6, 12), tyre);
     m.rotation.x = Math.PI / 2; at(m, s * 21.5, 0.13, -24 + i * 6 + (s < 0 && i === 2 ? 1.6 : 0));
   }
@@ -169,6 +200,19 @@ function draw(st, K) {
   }
 }
 
+// ---- sound (same little WebAudio helper as tro_dzo.js) ----
+let AC = null;
+function snd(K, f0, f1, t, v, type) {
+  if (typeof AudioContext === 'undefined' || (K.ctx.audio && K.ctx.audio.muted)) return;
+  try {
+    AC = AC || new AudioContext(); if (AC.state === 'suspended') AC.resume();
+    const o = AC.createOscillator(), g = AC.createGain(), n = AC.currentTime;
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(f1, n + t);
+    g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(0.001, n + t);
+    o.connect(g); g.connect(AC.destination); o.start(n); o.stop(n + t);
+  } catch (e) { /* no audio */ }
+}
+
 // ---- playing ----
 function say(K, L, col) {
   K.toast('📢 ' + L.vi, L.en, col || '#ff4d6d');
@@ -180,6 +224,39 @@ function lose(st, K, why) {
   if (st.pts >= PASS) { say(K, SAY[why]); return; }
   st.phase = 'failed'; st.tries++;
   K.talk([{ sp: SP, vi: SAY[why].vi, en: SAY[why].en }, FAIL], { after: () => begin(st, K) });
+}
+function splash(st, K) {                 // mud water flying up when the bike falls off the plank
+  const K3 = K.THREE;
+  if (!st.spb) { st.spb = { g: new K3.SphereGeometry(0.07, 6, 5), m: new K3.MeshBasicMaterial({ color: 0x5f4c31 }) }; }
+  const px = K.px(), pz = K.pz();
+  for (let i = 0; i < 26; i++) {
+    const d = new K3.Mesh(st.spb.g, st.spb.m);
+    const a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 2.2;
+    d.position.set(px + (Math.random() - 0.5) * 0.8, 0.25 + Math.random() * 0.3, pz + (Math.random() - 0.5) * 0.6);
+    d.userData = { v: { x: Math.cos(a) * r, y: 2.2 + Math.random() * 2.6, z: Math.sin(a) * r }, t: 0.9 + Math.random() * 0.5 };
+    st.splash.push(d); K.ctx.scene.add(d);
+  }
+}
+function dropStep(st, K, h) {            // splash drops fall and disappear; plank keeps creaking
+  for (let i = st.splash.length - 1; i >= 0; i--) {
+    const d = st.splash[i], u = d.userData;
+    u.v.y -= 9.8 * h; u.t -= h;
+    d.position.x += u.v.x * h; d.position.y += u.v.y * h; d.position.z += u.v.z * h;
+    if (u.t <= 0 || d.position.y < 0.02) { K.ctx.scene.remove(d); st.splash.splice(i, 1); }
+  }
+}
+function fall5(st, K) {                  // off the plank into the mud: -5, splash, back to the plank head
+  st.pts -= MINUS; st.why = 'fall'; st.errs++;
+  splash(st, K); snd(K, 520, 70, 0.3, 0.18, 'sawtooth');
+  if (st.pts < PASS) {
+    st.phase = 'failed'; st.tries++;
+    K.talk([{ sp: SP, vi: SAY.fall.vi, en: SAY.fall.en }, FAIL], { after: () => begin(st, K) });
+    return;
+  }
+  say(K, SAY.fall);
+  const b = st.path[st.bri0], pl = K.ctx && K.ctx.player;
+  if (pl && pl.teleport) pl.teleport(YARD.x + b.x, YARD.z + b.z, Math.PI / 2);
+  st.i = st.bri0; st.out = false; st.outT = 0;
 }
 function begin(st, K) {                  // on the start line, nose down the lane
   const p = st.path[2], pl = K.ctx && K.ctx.player;
@@ -197,12 +274,15 @@ function guide(st) {
 function init(st, def, spot, K) {
   st.path = buildPath();
   st.phase = 'go'; st.pts = START; st.i = 0; st.tries = 1; st.errs = 0; st.nag = 0; st.cones = null; st.guide = null;
+  st.time = 0; st.creak = 0; st.splash = []; st.spb = null; st.plank = null; st.hint5 = false;
+  st.bri0 = st.path.findIndex((p) => p.part === 4);
   try { draw(st, K); } catch (e) { console.warn('sa hinh draw:', e && e.message); }
   if (!st.cones) st.cones = [];
   guide(st);
   K.setBeacon([{ x: YARD.x - 20, z: YARD.z - 12, color: K.KIT.uiGold, h: 20, label: 'Vạch xuất phát' }]);
 }
 function tick(h, st, def, K) {
+  st.time += h; dropStep(st, K, h);
   if (st.phase === 'failed' || st.phase === 'won') return;
   const s = K.ctx.player.state, x = K.px() - YARD.x, z = K.pz() - YARD.z;
   if (s.onFoot || !s.vehicle) {
@@ -223,8 +303,26 @@ function tick(h, st, def, K) {
   guide(st);
   const out = n.d > P.half + (st.out ? -0.1 : 0.05);
   st.outT = out ? st.outT + h : 0;
-  if (out && !st.out) { st.out = true; lose(st, K, 'line'); return; }
+  if (out && !st.out) {
+    st.out = true;
+    if (P.part === 4) { fall5(st, K); return; }   // off the plank: into the mud
+    lose(st, K, 'line'); return;
+  }
   st.out = out;
+  if (P.part === 4) {                             // on the bridge: it sags and creaks
+    if (!st.hint5) {
+      st.hint5 = true;
+      K.toast('Cầu ván hẹp: đi chậm thôi, rơi là tắm bùn!', 'Narrow plank bridge — fall in and it is minus five!', '#ffd166');
+    }
+    st.creak -= h;
+    if (st.creak <= 0) { st.creak = 0.55 + Math.random() * 0.5; snd(K, 150, 88, 0.22, 0.06, 'sawtooth'); }
+    if (st.plank) {                             // the deck dips and quivers under the wheels
+      const tgt = -0.035 - 0.012 * Math.sin(st.time * 17);
+      st.plank.position.y += (tgt - st.plank.position.y) * Math.min(1, h * 10);
+    }
+  } else if (st.plank && st.plank.position.y !== 0) {
+    st.plank.position.y *= Math.max(0, 1 - h * 6);
+  }
   if (st.outT > 4) { st.outT = 0; lose(st, K, 'lost'); return; }
   for (const c of st.cones) if (!c.down && Math.hypot(c.x - x, c.z - z) < 0.5) {
     c.down = true; c.g.rotation.z = 1.45; c.g.position.y = 0.1;
@@ -242,9 +340,14 @@ function hud(st, def, en) {
   const obj = en ? 'Follow the yellow strip, stay off the white lines' : 'Đi theo vệt vàng, đừng chạm vạch trắng';
   if (st.phase === 'go') return { prog: en ? 'Ride to the yard next to the shop' : 'Phi xe sang sân sa hình ngay cạnh tiệm' };
   const k = st.part >= 0 ? st.part : -1;
-  const name = k < 0 ? (en ? 'on to the next part' : 'sang phần sau') : (k + 1) + '/4 ' + (en ? PARTS[k].en : PARTS[k].vi);
+  const name = k < 0 ? (en ? 'on to the next part' : 'sang phần sau') : (k + 1) + '/5 ' + (en ? PARTS[k].en : PARTS[k].vi);
   return { obj, prog: (en ? 'Points ' : 'Điểm ') + st.pts + ' · ' + name, bar: Math.min(1, st.i / (st.path.length - 6)) };
 }
-function end(st) { st.guide = null; st.cones = []; }
+function end(st, def, K) {
+  st.guide = null; st.cones = []; st.plank = null;
+  if (K && K.ctx && st.splash) for (const d of st.splash) K.ctx.scene.remove(d);
+  if (st.spb) { st.spb.g.dispose(); st.spb.m.dispose(); st.spb = null; }
+  st.splash = [];
+}
 
 export const SAHINH = { init, tick, hud, key: () => false, end, YARD, buildPath };
