@@ -64,27 +64,18 @@ pol.ch4_cake = (c, o) => {
   P.drive(st.dest, v, 2);
 };
 
-// m19 — family ride: gentle 4.8 cruise keeps the four tricks 25-35s apart,
-// counter-steer through the handlebar-wrestle stage, floor it during the
-// kumquat stage (needs speed >= caySpd 9); BAD rides away to timeout.
-pol.ch4_family = (c, o) => {
-  if (!mounted()) return;
-  const st = c.st;
-  if (o.bad) { P.drive(farNode([st.dest]), 9, 3); return; }
-  // LOI #67: famGate freezes the clock until all three family members are
-  // seated (board needs onScooter + speed<10 + dist<13) and the gold beacon
-  // sits at the pickup spot until famIn -- then it switches to dest. Follow
-  // the beacon while the gate is closed so the family can climb on; after
-  // famIn the drive to dest continues as before. Headless: famIn never flips
-  // but the beacon already tracks dest, so this stays correct.
-  if (!st.famIn) { const b = P.beacons(); if (b.length) { P.drive(b[0], 6.5, 2); return; } }
-  P.drive(st.dest, st.stage === 'cay' ? 10.5 : 4.8, 2);
-  // em stage: hold the arrow AGAINST the lean. drive() writes the steer keys
-  // every tick (last-write-wins), so these holds go AFTER it -- and must only
-  // run during 'em', or the false-holds would cancel drive()'s steering.
-  if (st.stage === 'em') {
-    P.hold('ArrowLeft', st.emDir < 0); P.hold('ArrowRight', st.emDir > 0); st.emK = true;
-  } else if (st.emK) { st.emK = false; P.hold('ArrowLeft', false); P.hold('ArrowRight', false); }
+// m19 — moving-day catch: chase the earliest-landing airborne item; the
+// schedule guarantees >=0.62s between landings and clamps reach, so greedy
+// play catches all 30. BAD stands still and drops everything until 5 breaks.
+pol.ch4_hungdo = (c, o) => {
+  const st = c.st, G = st && st.G;
+  if (!G || st.over || (GH.state && GH.state.paused)) return;
+  if (o.bad) { P.hold('ArrowLeft', false); P.hold('ArrowRight', false); return; }
+  let best = null;
+  for (const it of G.items) if (it.st === 'air' && (!best || it.landT < best.landT)) best = it;
+  if (!best) return;
+  const d = best.uL - st.u;
+  P.hold('ArrowLeft', d < -0.12); P.hold('ArrowRight', d > 0.12);
 };
 
 // m20 — minesweeper in the market: arrow keys hop cells, st.hint() is the first
@@ -108,4 +99,9 @@ pol.ch4_matphuc = (c, o) => {
   const h = st.hint && st.hint();
   if (h) P.tap(mpDir(h.dr, h.dc));
 };
+
+// m20 — minesweeper in the market: arrow keys hop cells, st.hint() is the first
+// deducible step toward the back gate. GOOD paces ~1 hop/1.5s; BAD steps on cops
+// on purpose until hit twice (send-back replays in place, nothing is lost), then
+// finishes via hint. No fail branch exists — careless play just costs hops.
 })();

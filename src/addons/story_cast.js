@@ -31,6 +31,8 @@ const CAST = {
   'Thợ bánh': { tpl: 1, shirt: 0xf4f1ea, pants: 0x55606e, add: ['chef'] },
   'Bà bán quà': { tpl: 6, shirt: 0xb5523b, pants: 0x1f1f24, hair: GREY, add: ['cone'], sy: 0.94 },
   'Bà': { tpl: 6, shirt: 0x5b7f5a, pants: 0x1f1f24, hair: WHITE, add: ['bun'], sy: 0.9 },
+  'Mẹ': { tpl: 6, shirt: 0x7fd8ff, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
+  'Em bé': { tpl: 0, shirt: 0xf2b632, pants: 0x3b5b8a, hair: BLACK, sy: 0.62, wide: 0.8 },
   'Hội fan': { tpl: 1, shirt: 0xd9342b, pants: 0x22304a, hair: BLACK, add: ['cap'], cap: 0xf6d32d },
   'Ông sổ giải mơ': { tpl: 2, shirt: 0x7b6a58, pants: 0x3a3a3a, hair: GREY, add: ['glasses'] },
   'Ông cụ': { tpl: 2, shirt: 0xe8e2d2, pants: 0x4b4b52, hair: WHITE, sy: 0.93 },
