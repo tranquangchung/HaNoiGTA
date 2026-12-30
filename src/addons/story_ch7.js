@@ -1,14 +1,14 @@
 // src/addons/story_ch7.js
 // Chương 7 — "Tốc độ Hồ Tây" — nhiệm vụ 31–35.
 // Hợp đồng module: CHUNG.md (export đúng 3 tên: CHAPTER, SPOTS, TYPES).
-// Nhiệm vụ 34 (mất phanh) nằm ở tro_matphanh.js — file này chỉ import và gọi.
+// Nhiệm vụ 34 (thi sa hình) nằm ở tro_sahinh.js — file này chỉ import và gọi.
 // Phần còn lại không import gì — mọi thứ lấy từ K (toolkit do khung cấp).
 // Đạo cụ xe đua/đạo cụ cảnh ở chương này dùng geometry MỚI mỗi lần tạo nên đăng ký
 // qua K.addProp được (khung tự dispose khi kết thúc nhiệm vụ). thứ nào dùng geometry
 // chung (cache SH) thì track trong st.mine và gỡ tay trong end() — KHÔNG addProp.
 // Ghi sổ (hoso): nhiệm vụ nào có loại riêng (streetrace/wheelie/dog/nails) thì tự gọi
 // K.hoso(vi, en, kind) trước khi succeed và KHÔNG đặt def.hoso (tránh ghi trùng 'story').
-import { MATPHANH } from './tro_matphanh.js';
+import { SAHINH } from './tro_sahinh.js';
 
 // ------------------------------------------------------------------ toán học nhỏ
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
@@ -605,7 +605,7 @@ function endWheelie(st, def, K) {
 }
 
 // ==================================================================
-// 34. PHANH MẤT — play style ở src/addons/tro_matphanh.js (file này chỉ import + gọi)
+// 34. THI SA HÌNH — ở src/addons/tro_sahinh.js (file này chỉ import + gọi)
 // ==================================================================
 
 // ==================================================================
@@ -860,7 +860,7 @@ export const TYPES = {
   ch7_tayrace: { init: initTayRace, tick: tickTayRace, hud: hudTayRace, key: () => false, end: endTayRace },
   ch7_bet: { init: initBet, tick: tickBet, hud: hudBet, key: () => false, end: endTayRace },
   ch7_wheelie: { init: initWheelie, tick: tickWheelie, hud: hudWheelie, key: () => false, end: endWheelie },
-  ch7_matphanh: { init: MATPHANH.init, tick: MATPHANH.tick, hud: MATPHANH.hud, key: MATPHANH.key, end: MATPHANH.end },
+  ch7_sahinh: { init: SAHINH.init, tick: SAHINH.tick, hud: SAHINH.hud, key: SAHINH.key, end: SAHINH.end },
   ch7_escape: { init: initEscape, tick: tickEscape, hud: hudEscape, key: () => false, end: endEscape },
 };
 
@@ -962,7 +962,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch7m34', num: 34, title: 'Phanh mới, ăn lắm', type: 'ch7_matphanh', reward: 85000, needBike: true,
+      id: 'ch7m34', num: 34, title: 'Thi sa hình', type: 'ch7_sahinh', reward: 85000, needBike: true,
       giver: {
         name: 'Thợ Cường (tiệm độ xe Hồ Tây)', short: 'Thợ Cường',
         where: { vi: 'Hồ Tây, bờ đông bắc — tiệm độ xe bám đường vòng quanh hồ', en: 'West Lake, northeast shore — the tuning shop on the ring road' },
@@ -971,27 +971,27 @@ export const CHAPTER = {
         objEn: 'Find Tho Cuong — West Lake tuning shop (Q to talk)',
       },
       intro: [
-        { sp: 'Thợ Cường', vi: 'Minh đấy hả? Tùng bảo mày sắp đua nên cần độ xe. Đưa xe đây anh xem... ôi, xe này còn chạy được là giỏi rồi.' },
-        { sp: 'Thợ Cường', vi: 'Anh cho nợ 500k tiền độ. Mày muốn chạy nhanh, chạy chắc hay chạy cho người ta nhìn?' },
-        { sp: 'Thợ Cường', vi: 'À, anh khuyến mãi cho bộ phanh mới. Phanh này ăn lắm, em bóp nhẹ thôi!' },
-        { sp: 'Minh', vi: 'Ăn lắm là ăn cái gì hả anh?' },
+        { sp: 'Thợ Cường', vi: 'Minh đấy hả? Đua với bốc đầu đủ kiểu rồi, thế bằng lái đâu?' },
+        { sp: 'Minh', vi: 'Dạ... em có bằng khen ạ.' },
+        { sp: 'Thợ Cường', vi: 'Bằng khen thì công an nào xem! Sân sa hình ngay cạnh tiệm, vào thi đi rồi anh mới độ xe cho.' },
+        { sp: 'Thợ Cường', vi: 'Vòng số 8, đường hẹp, luồn cọc, gồ ghề. Chạm vạch là trừ năm điểm đấy!' },
       ],
       objective: {
-        vi: 'Phanh rơi mất rồi! Lái né người và ô tô, tông vào đồ mềm cho xe chậm dần tới lúc dừng hẳn.',
-        en: 'The brake fell off! Steer around people and cars, smash into soft stuff until the bike slows to a full stop.',
+        vi: 'Thi sa hình: vòng số 8, đường hẹp, luồn cọc, gồ ghề. Chạm vạch hay đổ cọc trừ 5 điểm, còn từ 80 điểm là đỗ.',
+        en: 'Riding test: figure 8, narrow lane, cones, bumps. Lines and cones cost 5 points, 80 or more passes.',
       },
       params: {},
       success: [
-        { sp: 'Thợ Cường', vi: 'Em ơi! Em đánh rơi đồ này!' },
-        { sp: 'Minh', vi: 'Anh bảo phanh ăn lắm cơ mà?' },
-        { sp: 'Thợ Cường', vi: 'Ăn thật mà. Ăn mất con ốc rồi.' },
+        { sp: 'Loa sân thi', vi: 'Thí sinh Minh: đỗ! Mời thí sinh ra nhận bằng.' },
+        { sp: 'Thợ Cường', vi: 'Giỏi! Thế từ trước tới giờ mày chạy xe bằng cái gì?' },
+        { sp: 'Minh', vi: 'Bằng niềm tin ạ.' },
       ],
-      fail: [{ sp: '', vi: 'Xe dừng rồi. Dừng trong hàng chăn ga gối đệm. Thợ Cường: "Để anh lắp lại, lần này anh vặn ốc."' }],
-      joke: 'Minh về tới nhà, trên người có hai cái áo, một cái ga giường và một cái quần không rõ của ai.',
+      fail: [{ sp: 'Loa sân thi', vi: 'Thí sinh Minh: trượt! Mời quay lại vạch xuất phát.' }],
+      joke: 'Minh có bằng lái rồi. Ảnh trong bằng xấu tới mức anh Phong xem xong trả lại luôn, không hỏi thêm câu nào.',
       captions: [
-        CAP('Xe mất phanh thật rồi, nhưng mà xe vẫn đẹp 🛑', '@hoi_hotay', 'phanh đâu không thấy, thấy rơi thì có'),
-        CAP('Không nhanh hơn, nhưng sáng hơn. Như tôi.', '@lan_shop', '🤡'),
-        CAP('Dây phơi nhà tôi bay mất một cái áo vì vụ này.', '@beo_tahien', 'bồi thường đi em'),
+        CAP('Đỗ sa hình rồi cả nhà ơi! Đường phố Hà Nội từ nay an toàn hơn 🏍️', '@anhPhong_CSKV', 'thế trước giờ em chạy xe không có bằng à? 📒'),
+        CAP('Vòng số 8 dễ mà. Khó là chui ra khỏi vòng số 8.', '@lan_shop', '🤡'),
+        CAP('Có bằng lái rồi. Ảnh xấu, miễn xin xem.', '@beo_tahien', 'cho tao mượn đi thi hộ'),
       ],
     },
     {
