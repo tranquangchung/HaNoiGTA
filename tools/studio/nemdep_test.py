@@ -2,8 +2,8 @@
 
 Chạy:  SCEN=win python3 tools/studio/play.py tools/studio/nemdep_test.py
   SCEN = win | lose | replay | abort | faint | reload | all (mặc định all)
-Mỗi scenario: trang mới → debug.start('ch8m39') đường tắt (teleport tới làng, đón
-cún, kích hoạt nemdep ở cổng) → CHƠI BẰNG PHÍM THẬT (PILOT.policy.ch8_dog) →
+Mỗi scenario: trang mới → debug.start('ch8m39') đường tắt (teleport tới gần cổng
+làng, bốn trai làng chặn) → CHƠI BẰNG PHÍM THẬT (PILOT.policy.ch8_lang) →
 đúng kết quả tương ứng. Mọi scenario đều kết thúc bằng việc nhiệm vụ biến mất
 (thắng / giveUp / chết / reload) và kiểm tra RESTORE: không còn addon 'nemdep',
 GH.freeCam bị xoá, ArrowUp lại di chuyển người chơi, camera về gần người chơi.
@@ -54,7 +54,7 @@ HELP = r"""
       if (f.phase === 'card') { PILOT.tap('Enter'); __step(1/60); return false; }
       if (PILOT.uiTick(PICK)) { PILOT.relAll(); __step(1/60); return false; }
       const c = window.__cur();
-      if (c && f.phase === 'active') PILOT.policy.ch8_dog(c, { bad: !!NDH.bad });
+      if (c && f.phase === 'active') PILOT.policy.ch8_lang(c, { bad: !!NDH.bad });
       const s = c && c.st;
       if (s && s.nd && s.nd.G) {
         const G = s.nd.G; NDH.__note(G);
@@ -100,21 +100,12 @@ async def boot(g):
       return ps.onFoot?'stillFoot':'mounted';})()""")
     if r != 'mounted':
         check('boot/mount', False, r); return False
-    r = await g.js("(()=>{const s=window.NDH.st(); if(!s||s.cx==null) return 'nost'; window.NDH.tp(s.cx+5,s.cz+5); return 1;})()")
+    await g.js("window.NDH.tick(30)")
+    r = await g.js("(()=>{const s=window.NDH.st(); if(!s||s.ox==null) return 'nost'; window.NDH.tp(s.ox-s.ux*18,s.oz-s.uz*18); return 1;})()")
     if r != 1:
         check('boot/village', False, r); return False
-    await g.js("window.NDH.tick(40)")
-    seat = await g.js("""(()=>{for(let i=0;i<1200;i++){const s=window.NDH.st();
-      if(s&&s.h&&s.h.st==='seat')return 1;
-      if(s&&s.phase==='nemdep')return 2;
-      window.NDH.tick(1);} return 0;})()""")
-    if seat != 1:
-        ph = await g.js("(window.NDH.st()||{}).phase")
-        check('boot/dog-seat', False, '%s phase=%s' % (seat, ph)); return False
-    await g.js("""(()=>{const s=window.NDH.st();
-      const dx=s.gx-s.cx,dz=s.gz-s.cz,d=Math.max(1,Math.hypot(dx,dz));
-      window.NDH.tp(s.gx-dx/d*20,s.gz-dz/d*20); return 1;})()""")
-    await g.js("window.NDH.tick(220)")
+    await g.js("(()=>{for(let i=0;i<900&&!NDH.mounted();i++){const s=NDH.st(); if(s&&s.phase==='go')NDH.tp(s.ox-s.ux*13,s.oz-s.uz*13); NDH.tick(1);}})()")
+    check('boot/on-foot', await g.js("!!GH.player.state.onFoot"))
     if not await g.js("window.NDH.mounted()"):
         ph = await g.js("(window.NDH.st()||{}).phase")
         check('boot/nemdep-mounted', False, 'phase=%s' % ph); return False
@@ -152,7 +143,6 @@ async def clumsy_until_replay(g, tries=14):
 
 async def scen_win(g):
     if not await boot(g): return
-    check('win/instr-toast', await g.js("window.NDH.toastHas('Giữ Space')"))
     won, sim = await play_until(g, False)
     check('win/mission-done', won, 'sim=%.0f' % sim)
     log = json.loads(await g.js("JSON.stringify(window.ndLog)"))
@@ -165,7 +155,7 @@ async def scen_lose(g):
     if not await boot(g): return
     r = await clumsy_until_replay(g)
     check('lose/replayed', r >= 1, 'replays=%s' % r)
-    check('lose/toast', await g.js("window.NDH.toastHas('Dính ba phát dép')"))
+    check('lose/toast', await g.js("window.NDH.toastHas('Dính ba phát dép rồi')"))
     j = await info_j(g)
     check('lose/mission-alive', j['cur'] and not j['done'], j['ph'])
     check('lose/still-nemdep', await g.js("window.NDH.mounted()"))

@@ -1,6 +1,6 @@
 // Q2 real-play policies — ch8: m36 live (talk only), m37 đi giải quyết (stern ride),
-// m38 nhận việc Đại ca (talk only), m39 mang chó đi chơi (dog flee),
-// m40 một ngày làm anh Phong (tro_anhphong: quay ← → + thổi còi Space).
+// m38 nhận việc Đại ca (talk only), m39 trai phố về làng (sandal fight),
+// m40 đinh tặc (chase the nail scatterer).
 // All ch8 choice dialogs are SHUFFLED at runtime → picks match by keyword, never index,
 // and every pick is clamped to dlg.ch.length-1 (a 2-choice dialog + index 2 = UILOOP).
 // Good/Bad intent: good picks keep viewers up / tension down / outrun the villagers;
@@ -71,68 +71,34 @@
     if (Math.abs(da) <= 0.012) P.hold('Space', 1);
   };
 
-  pol.ch8_dog = (c, o) => {
-    o.pick = (dlg) => o.bad ? pickIdx(dlg, /Phanh lại giải thích/) : pickIdx(dlg, /Vít ga|Bấm còi/);
+  pol.ch8_lang = (c, o) => {
     const s = c.st;
-    if (s.phase === 'meet') return; // choiceless talk — uiTick presses Enter
     if (s.phase === 'nemdep') { nemdepBot(c, o, s); return; }
-    if (s.phase === 'nemtalk' || s.phase === 'nemwin') return; // talk — uiTick presses Enter
     ndActive = false;
-    if (!mounted()) return;
-    // LOI #67: while the pup is unseated in flee phase tickDog freezes the
-    // chase (dGoal/villagers/completion) and its re-board gate needs the
-    // rider within 13 m of the dog -- but the gate beacon points at the
-    // village exit ~170 m away. The pup only boards at startFlee if the bike
-    // stays within 7 m of the boarding point and under 4 m/s while it walks
-    // up (1.5 m/s, 6 s budget); riding off makes it give up, walk home and
-    // stick the mission (the beacon keeps pointing away from it). So chase
-    // the pup itself and hold beside it until it climbs on, then ride for
-    // the beacon. Headless: st.h is null (static prop dog) -> beacon branch.
-    if (s.phase === 'flee' && s.h && !s.h.gone && s.h.st !== 'seat') {
-      const d = s.h.grp.position;
-      P.drive({ x: d.x, z: d.z }, 8, 2);
-      return;
-    }
+    if (s.phase !== 'go' || !mounted()) return;   // talks: uiTick presses Enter
     const b = P.beacons();
-    // good: 16 outruns the villagers (7.7–9.2 m/s); bad: 6 gets caught every cycle → 3 misses → fail
-    if (b.length) P.drive(b[0], o.bad ? 6 : 16, -1);
+    if (b.length) P.drive(b[0], 16, -1);
   };
 
-  pol.tro_anhphong = (c, o) => {
-    // m40 dream junction: real keys only — hold ← → to turn, tap Space to whistle.
-    // good: aim at violators (b.viol) only → catches 10, wins.
-    // bad: whistle only compliant riders + let violators slip → deterministic loss.
-    o.pick = o.bad
-      ? (dlg) => pickIdx(dlg, /Ờ|để anh xem đã/)
-      : (dlg) => pickIdx(dlg, /Cất đi|Ký vào đây/);
+  pol.ch8_dinhtac = (c, o) => {
+    // ride to the shop, then follow the thief; swerve off any nail strip right ahead
     const s = c.st;
-    if (!s || s.over || !s.j) return;
-    if (s.stage !== 'play' && s.stage !== 'chase') { P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0); return; }
-    let tgt = null, bd = 1e9;
-    for (const b of s.bikes || []) {
-      const st8 = b.state === 'run' || (s.stage === 'chase' && b.state === 'cargo');
-      if (!st8 || b.caught) continue;
-      // clumsy bot whistles ONLY compliant riders (wrong-whistle penalty) and lets
-      // every violator slip (slip penalty) → trust drains → deterministic loss
-      if (o.bad) { if (b.viol || b.kind === 'cargo') continue; }
-      else if (!b.viol && b.kind !== 'cargo') continue; // good bot ignores compliant riders
-      const p = b.g && b.g.position;
-      if (!p) continue;
-      const d = Math.hypot(p.x - s.j.x, p.z - s.j.z);
-      if (d < bd) { bd = d; tgt = b; }
+    if (!mounted()) return;
+    if (s.phase === 'go') { const b = P.beacons(); if (b.length) P.drive(b[0], 16, -1); return; }
+    if (s.phase !== 'duoi' || !s.th) { P.relAll(); return; }
+    if (o.bad) { P.relAll(); return; }                 // stands still: he gets away
+    const v = GH.player.state.vehicle.state, h = v.heading;
+    let tx = s.th.x + Math.sin(s.th.h) * 2, tz = s.th.z + Math.cos(s.th.h) * 2;
+    for (const n of s.nails) {
+      if (!n.live) continue;
+      const dx = n.x - v.x, dz = n.z - v.z, f = Math.sin(h) * dx + Math.cos(h) * dz, l = Math.cos(h) * dx - Math.sin(h) * dz;
+      if (f > 0 && f < 11 && Math.abs(l) < 1.6) { const k = l > 0 ? -2 : 2; tx = n.x + Math.cos(h) * k; tz = n.z - Math.sin(h) * k; break; }
     }
-    if (!tgt) { P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0); return; }
-    const p = tgt.g.position;
-    const want = Math.atan2(p.x - s.j.x, p.z - s.j.z);
-    let da = want - s.yaw;
-    while (da > Math.PI) da -= 2 * Math.PI;
-    while (da < -Math.PI) da += 2 * Math.PI;
-    P.hold('ArrowLeft', da > 0.04);
-    P.hold('ArrowRight', da < -0.04);
-    if (Math.abs(da) < 0.22 && bd < 44) {
-      P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0);
-      P.tap('Space');
-    }
+    let e = Math.atan2(tx - v.x, tz - v.z) - h; e = Math.atan2(Math.sin(e), Math.cos(e));
+    if (s.gap > 40 || Math.abs(e) > 1.3) { P.drive({ x: tx, z: tz }, 17, -1); return; }
+    const sp = Math.abs(v.speed), max = Math.abs(e) > 0.5 ? 6 : 17;      // close in: steer straight at him
+    P.hold('ArrowUp', sp < max); P.hold('ArrowDown', false); P.hold('Space', sp > max + 3);
+    P.hold('ArrowLeft', e > 0.05); P.hold('ArrowRight', e < -0.05);
   };
 
   // LOI#17: policy/ch9.js is injected AFTER this file and wraps PILOT.uiTick as

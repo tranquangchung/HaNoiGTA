@@ -1,5 +1,5 @@
 // src/addons/tro_nemdep.js — minigame "NÉM DÉP" cho nhiệm vụ ch8m39 (VIEC code164).
-// Dân làng chặn cổng làng bằng một cái sạp và ném dép; Minh nhặt dép ném lại.
+// Trai làng chặn cổng làng bằng một cái sạp và ném dép; Minh đứng dưới đất nhặt dép ném lại.
 // PHẦN THUẦN: newGame / stepGame / press / release / solveThrow / drainEvents
 //   — không phụ thuộc THREE hay DOM, test trực tiếp bằng node (data-URL) được.
 // MOUNT (phần trình duyệt): dựng đấu trường, camera nhìn ngang, listener phím capture,
@@ -9,7 +9,7 @@
 //
 // Toạ độ cục bộ: s = mét tính từ SẠP về phía trong làng (+s), y = độ cao.
 // VÒNG 2 (VIEC): đấu trường nén lại ~13.4 m để nhân vật to trên màn hình:
-// Minh + xe ở s=-7 (sau chồng rơm s=-4.5), sạp s=0, trưởng làng + mâm đồng s=-1.6,
+// Minh ở s=-7, sạp s=0, Cu Tí + mâm đồng s=-1.6,
 // 4 dân làng s=1.6/3.2/4.8/6.4 — khoảng cách hai bên 8.6..13.4 m.
 
 // ------------------------------------------------------------------ lõi thuần
@@ -33,7 +33,7 @@ export const SANDALS = [
 ];
 
 export const GEO = {
-  minhS: -7, throwY: 1.1, dogS: -5.2, dogP: 2.4,
+  minhS: -7, throwY: 1.1,
   hayS: -4.5,
   stallS: 0, stallTop: 1.15,
   trayS: -1.6, trayTop: 2.15,
@@ -203,12 +203,12 @@ function endMinhThrow(G) {
   if (G.over) return;
   if (G.down >= 4) { winGame(G); return; }
   if (G.throwsLeft > 1) {
-    // cún đã chở dép: còn lượt ném thứ hai trong cùng lượt chơi
+    // nhặt được cả đôi: còn lượt ném thứ hai trong cùng lượt chơi
     G.throwsLeft--;
     G.phase = 'minhPrep'; G.timer = 0.35;
     return;
   }
-  // hết lượt Minh → sang lượt dân làng (round mới, gió mới, có thể được cún chở dép)
+  // hết lượt Minh → sang lượt dân làng (round mới, gió mới, có thể nhặt được cả đôi)
   startVillTurn(G);
 }
 function startMinhPrep(G) {
@@ -285,7 +285,7 @@ export function stepGame(G, dt) {
     G.timer -= dt;
     if (G.timer <= 0) {
       G.proj = null; G.duckWin = false;
-      // lượt Minh mới: round++, gió mới; sau twist thỉnh thoảng cún chở dép → 2 lượt ném
+      // lượt Minh mới: round++, gió mới; sau twist thỉnh thoảng nhặt được cả đôi → 2 lượt ném
       G.round++;
       newWind(G);
       G.throwsLeft = 1;
@@ -471,13 +471,6 @@ export function mount(K, opts) {
     hats.push({ i, m: mesh(new T.CylinderGeometry(0.04, 0.36, 0.16, 10), hatMat, VILL_LAT[i], 1.62, GEO.villS[i]), drop: false, vy: 0 });
   }
 
-  // cún của Minh (3 khối) — sà xuống khi né, chạy chở dép khi fetch
-  const dogG = new T.Group(); dogG.position.set(GEO.dogP, 0, GEO.dogS); root.add(dogG);
-  const fur = lam(0xa57130);
-  mesh(new T.BoxGeometry(0.24, 0.24, 0.5), fur, 0, 0.3, 0, dogG);
-  mesh(new T.BoxGeometry(0.2, 0.18, 0.2), fur, 0, 0.5, 0.3, dogG);
-  mesh(new T.BoxGeometry(0.06, 0.06, 0.22), fur, 0, 0.42, -0.28, dogG);
-
   // dép bay VÒNG 2: to gấp ~2.5 lần, màu rõ (tổ ong vàng ngà có lỗ, lào xanh lơ,
   // guốc đỏ nâu) — texture vẽ bằng canvas, không tải asset ngoài
   const cvTex = (draw, w = 64, h = w) => {
@@ -600,7 +593,7 @@ export function mount(K, opts) {
     const key = hearts + ':' + left;
     if (key === heartKey) return;
     heartKey = key;
-    elHeart.innerHTML = 'Minh <span style="color:#ff4d6d">' + '♥'.repeat(hearts) + '</span><span style="opacity:.3">' + '♥'.repeat(Math.max(0, 3 - hearts)) + '</span> · Dân làng còn ' + left;
+    elHeart.innerHTML = 'Minh <span style="color:#ff4d6d">' + '♥'.repeat(hearts) + '</span><span style="opacity:.3">' + '♥'.repeat(Math.max(0, 3 - hearts)) + '</span> · Trai làng còn ' + left;
   };
   drawHearts(3, 4);
   // dấu "!" trên đầu người sắp ném
@@ -618,9 +611,9 @@ export function mount(K, opts) {
     g.position.set(w.x, gy(w.x, w.z), w.z);
     g.rotation.order = 'YXZ'; g.rotation.set(0, faceMinh, 0);
   });
-  // trưởng làng: người thật mới, thêm vào scene world; dispose → cast tự dọn
+  // Cu Tí (em út, chỉ giơ mâm che cho các anh): người thật mới, thêm vào scene; dispose → cast tự dọn
   let chief = null;
-  try { if (K.realPerson) chief = K.realPerson(0x44506b, 'Trưởng làng'); } catch (e) { chief = null; }
+  try { if (K.realPerson) chief = K.realPerson(0xf2b632, 'Cu Tí'); } catch (e) { chief = null; }
   if (!chief) {
     // VÒNG 2: không có người thật → trưởng làng tạm (thân + đầu + nón lá) để mâm không trôi lơ lửng
     chief = new T.Group();
@@ -638,7 +631,7 @@ export function mount(K, opts) {
   // VÒNG 2 camera: nhìn ngang tầm ngực (cao 1.5 m), cách 9.5 m về phía +lat;
   // Minh (~s=-7) hiện bên phải ~4/5 màn, dân làng (~s=1.6..6.4) bên trái ~1/5;
   // khi dép bay, điểm nhìn lia nhẹ theo dép (45%) để dép không ra khỏi khung.
-  const CAM_LAT = 8.4, CAM_S = -1.2;
+  const CAM_LAT = 8.4, CAM_S = -0.3;
   let camS = CAM_S;
   const setCam = (s) => {
     const cp = wlat(CAM_LAT, s), cl = wlat(0, s);
@@ -692,7 +685,7 @@ export function mount(K, opts) {
   window.addEventListener('blur', onBlur);
 
   // visuals: trạng thái one-shot theo dấu sự kiện, không cấp phát mỗi frame
-  let prevPhase = '', fetchT = 0, stallAnim = 0, openT = 0;
+  let prevPhase = '', stallAnim = 0, openT = 0;
   // tiếng "bộp" khi trúng: oscillator ngắn tự tạo (không vay sound game khác)
   let actx = null;
   const thup = () => {
@@ -722,7 +715,10 @@ export function mount(K, opts) {
     starT = 0.7; stars.visible = true;
   };
   const fxEvent = (ev) => {
-    if (ev.t === 'fetch') fetchT = 1.8;
+    if (ev.t === 'minhThrow') {                       // tay phải vung ra
+      const ps = ctx.player && ctx.player.state;
+      if (ps) { ps.attackT = 0.26; ps.attackKind = 'punch'; }
+    } else if (ev.t === 'villThrow') swingT = 0.35;
     else if (ev.t === 'hitVill') {
       const h = hats.find((h) => h.i === ev.i);
       if (h) { h.drop = true; h.vy = 3.4; }        // nón bay vọt lên rồi rơi
@@ -732,12 +728,12 @@ export function mount(K, opts) {
       try { if (K.cue) K.cue('Bấm ↓ cúi!', 'Press ↓ to duck!', '#ff4d6d', 1.0, 1.15); } catch (e) { /* ignore */ }
     }
   };
+  let duckK = 0, swingT = 0;                      // người vừa ném chúi người theo dép
   const resetVisuals = () => {
-    prevPhase = ''; fetchT = 0; starT = 0; stars.visible = false; trail.visible = false;
+    prevPhase = ''; starT = 0; stars.visible = false; trail.visible = false;
     camS = CAM_S; setCam(camS);
     for (const h of hats) { h.drop = false; h.vy = 0; h.m.position.y = 1.62; h.m.rotation.set(0, 0, 0); }
     for (const m of allSandals) m.visible = false;
-    dogG.scale.set(1.35, 1.35, 1.35); dogG.position.set(GEO.dogP, 0, GEO.dogS);
     stallG.rotation.set(0, 0, 0); stallG.position.y = 0;
     tray.visible = false; tray.position.y = 1.05;
     vills.forEach((g, i) => {
@@ -819,10 +815,12 @@ export function mount(K, opts) {
       dotsO.instanceMatrix.needsUpdate = true; dots.instanceMatrix.needsUpdate = true;
     }
     // dân làng ngã ngồi cười / đứng dậy khi mở sạp
+    if (swingT > 0) swingT -= d;
     vills.forEach((g, i) => {
       const v = G.vill[i % 4];
       const down = v && v.down && !openT;
-      const tx = down ? FALL_X : 0;
+      const mine = G.thrower === i && !down;
+      const tx = down ? FALL_X : mine && ph === 'villWind' ? -0.22 : mine && swingT > 0 ? 0.3 : 0;
       g.rotation.x += (tx - g.rotation.x) * Math.min(1, 6 * d);
       if (openT) {
         const w = wlat(VILL_LAT[i % 4] + (i % 2 ? 2.8 : -2.8), GEO.villS[i % 4] + 1.5);
@@ -879,20 +877,10 @@ export function mount(K, opts) {
       chief.position.x += (cw.x - chief.position.x) * Math.min(1, 2.5 * d);
       chief.position.z += (cw.z - chief.position.z) * Math.min(1, 2.5 * d);
     }
-    // cún: né (sà xuống) hoặc chạy chở dép
-    if (fetchT > 0) {
-      fetchT -= d;
-      const u2 = 1 - Math.max(0, fetchT) / 1.8;
-      const trip = u2 < 0.5 ? u2 * 2 : (1 - u2) * 2;
-      dogG.position.z = GEO.dogS + (GEO.trayS + 0.6 - GEO.dogS) * trip;
-      vSand.visible = u2 > 0.42 && u2 < 0.98;
-      vSand.position.set(GEO.dogP, 0.42, dogG.position.z + 0.3);
-      vSand.rotation.set(0, 0, 0);
-    } else {
-      const ducking = G.duckT > 0 || (G.phase === 'villFly' && G.duckWin);
-      const sy = ducking ? 0.5 : 1;
-      dogG.scale.y += (sy - dogG.scale.y) * Math.min(1, 10 * d);
-    }
+    // Minh cúi né dép
+    const pg = ctx.player && ctx.player.group;
+    duckK += ((G.duckT > 0 ? 1 : 0) - duckK) * Math.min(1, 14 * d);
+    if (pg && duckK > 0.02) pg.scale.y *= 1 - 0.42 * duckK;
     // dấu "!" trên đầu người sắp ném
     if (bang) {
       bang.visible = ph === 'villWind';
@@ -926,7 +914,7 @@ export function mount(K, opts) {
   const hudToast = GH.hud.toast;
   GH.hud.toast = function (vi, en, c) {
     const t = String(vi == null ? '' : vi) + String(en == null ? '' : en);
-    if (/lái xe|nitro|phanh|to drive/i.test(t)) return undefined;
+    if (/lái xe|nitro|phanh|to drive|đi bộ|để lên/i.test(t)) return undefined;
     return hudToast.apply(this, arguments);
   };
 
@@ -940,7 +928,7 @@ export function mount(K, opts) {
       resetVisuals();
       return H.G;
     },
-    openStall() { openT = 1e-9; },   // thắng: sạp mở, dân làng tránh ra, xe chở cún ra cổng
+    openStall() { openT = 1e-9; },   // thắng: sạp mở, trai làng tránh ra, Thắm chạy ra
     dispose() {
       GH.hud.toast = hudToast;
       window.removeEventListener('keydown', onKeyDown, true);
