@@ -903,7 +903,7 @@ function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (s && ctx.player) {
-      ctx.player.state.money = mig ? mig.money : (s.money || 0); state.lang = s.lang || 'vi';
+      ctx.player.state.money = mig ? mig.money : (Number.isFinite(s.money) ? s.money : 0); state.lang = s.lang || 'vi';
       ctx.player.state.weapon = s.weapon || null;      // shop items persist
       ctx.player.state.helmet = !!s.helmet;
     } else if (mig && ctx.player) {

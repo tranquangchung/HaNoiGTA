@@ -189,7 +189,7 @@ export function createMissions(ctx) {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return { money, done: [...done] };
       const s = JSON.parse(raw);
-      money = s.money || 0;
+      money = Number.isFinite(s.money) ? s.money : 0;
       done.clear();
       (s.done || []).forEach((id) => { if (DEFS[id]) done.add(id); });   // old saves: some jobs are gone
       // reload giua cuoc: tra lai phi cuoc cua nhiem vu chua hoan thanh (xem FEE_KEY o duoi)
