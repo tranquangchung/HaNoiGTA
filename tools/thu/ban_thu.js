@@ -66,6 +66,12 @@ sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ
   btn('Xoá sao truy nã', () => { G().police.setHeat(0); open(false); }),
   btn('Đầy máu, no bụng', () => { const s = G().player.state; s.health = 100; s.fed = 100; s.stamina = 100; open(false); }),
   btn('Nhảy tới chỗ nhiệm vụ bí ẩn cần (F3)', () => { open(false); jump(); }),
+  btn('📋 Chép danh sách đã tích', () => {
+    const l = [...OK].sort((x, y) => x - y), t = 'Đã duyệt ' + l.length + '/50: ' + l.join(', '), c = document.getElementById('thuDem');
+    const ok = () => { c.textContent = 'Đã chép, dán vào khung chat là được. ' + t; };
+    const by = () => { window.prompt('Chép dòng này:', t); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, by); else by();
+  }),
   btn('Đóng (F2)', () => open(false))]);
 { const c = document.createElement('div'); c.id = 'thuDem'; c.style.cssText = 'margin-top:12px;color:#7dffab;font-weight:700'; p.append(c); }
 sec('Nhiệm vụ làm mới (thay cách chơi)', by(NEW));
