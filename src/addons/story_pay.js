@@ -17,7 +17,7 @@ export const PAY_LINES = {
   ch6m27: 'Năm đơn được {P} tiền ship. Riêng khách "5 phút nữa em xuống" đáng ra phải tính thêm tiền trông xe.',
   ch7m31: 'Tiền thưởng về nhất: {P}. Tùng đưa mà tay không chịu buông.',
   ch7m34: 'Thợ Cường dán cho cái tem lên xe: "Xe này có bằng lái".',
-  ch8m36: 'Quang Xích trả {P}, tặng thêm hai chai nước thần kỳ. Minh chỉ lấy tiền.',
+  ch8m36: 'Quang Xích trả {P}. Minh đếm ngay trên thuyền, không nói câu nào.',
   ch8m39: 'Đại ca trả {P}: một nửa là tiền xe, một nửa là tiền công né dép.',
   ch9m45: 'Béo dúi cho nửa cái nịt: "Cầm lấy, làm lại từ đầu."',
   ch10m47: 'Đại ca gật gù: "Anh sống từng này tuổi mới thấy xe của anh dừng đèn đỏ."',
@@ -33,7 +33,7 @@ export const HOURS = {
   ch3m14: [18, 23, 19], ch3m15: [15, 21, 17], ch4m16: [6, 18, 8], ch4m18: [6, 17, 9], ch4m20: [6, 18, 8],
   ch5m21: [17, 23, 19], ch5m22: [18, 23, 20], ch5m23: [8, 18, 10], ch5m24: [17, 23, 19], ch5m25: [22, 3, 23],
   ch6m26: [18, 21.5, 19.5], ch6m27: [8, 18, 9], ch6m28: [18, 21, 20], ch6m29: [7, 17, 9], ch6m30: [8, 18, 10],
-  ch7m31: [17.5, 23, 19], ch7m32: [16, 23, 19], ch7m34: [7, 19, 9], ch7m35: [19, 3, 21], ch8m38: [18, 23, 20],
+  ch7m31: [17.5, 23, 19], ch7m32: [16, 23, 19], ch7m34: [7, 19, 9], ch7m35: [19, 3, 21], ch8m36: [8, 18, 15], ch8m38: [18, 23, 20],
   ch8m39: [6, 15, 8], ch8m40: [6, 18, 8], ch9m41: [7, 17, 9], ch9m42: [12.5, 17, 14], ch9m43: [14, 19, 16.5],
   ch10m46: [5.5, 10, 6.5], ch10m47: [7, 17, 9], ch10m49: [17, 23, 19], ch10m50: [18, 3, 21],
 };

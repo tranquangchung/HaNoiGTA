@@ -1,4 +1,4 @@
-// Q2 real-play policies — ch8: m36 live (talk only), m37 đi giải quyết (stern ride),
+// Q2 real-play policies — ch8: m36 kho báu (key minigame), m37 đi giải quyết (stern ride),
 // m38 nhận việc Đại ca (talk only), m39 trai phố về làng (sandal fight),
 // m40 đinh tặc (chase the nail scatterer).
 // All ch8 choice dialogs are SHUFFLED at runtime → picks match by keyword, never index,
@@ -12,11 +12,23 @@
   const pickIdx = (dlg, re) => { const ch = (dlg && dlg.ch) || []; let i = ch.findIndex((t) => re.test(t)); return Math.max(0, Math.min(i < 0 ? 0 : i, ch.length - 1)); };
   const firstPick = (dlg) => Math.min(0, ((dlg && dlg.ch) || []).length - 1);
 
-  pol.ch8_live = (c, o) => {
-    o.pick = (dlg) => o.bad
-      ? pickIdx(dlg, /ít người quá|nước lã|chuyển tiền trước|hói từ bé|còn tùy hôm nay/)
-      : pickIdx(dlg, /Live ngay bây giờ|mọc tóc phân tử|niềm tin|đối chứng|đếm xem tóc/);
-    // no driving: viewers only drain while events fire on their own timer
+  // KHO BÁU HỒ TÂY (m36): real-key minigame bot. Rules live in tro_khobau.js and are
+  // exposed on st.api (plan/press/KINDS). plan(G) scans the next ~2.6 s of swings and
+  // returns {dt,k,pts} for the best catch; the bot presses real Space exactly on the
+  // frame where dt===0 and the haul is worth it (same strategy the node test proved:
+  // 1050 pts in ~17 s). o.bad = clumsy: mashes Space at random → misses, round times
+  // out and replays in place (mission itself never K.fails on time-out).
+  pol.ch8_khobau = (c, o) => {
+    const s = c.st, G = s && s.G, api = s && s.api;
+    const u = P.ui && P.ui();
+    if (!G || !api || s.over || (u && u.dlg)) { P.relAll(); return; }
+    if (G.phase !== 'swing') return;
+    if (o.bad) { if (Math.random() < 0.006) P.tap('Space'); return; }   // clumsy: random drops
+    const at = api.aim(G, G.th), val = (q) => api.KINDS[q.k].pts * Math.min(1, 1.2 * api.KINDS[q.k].v / 3 + 0.3);
+    if (!at) return;
+    let best = 0;                                                        // the best thing this swing can reach
+    for (let a = -api.AMP; a <= api.AMP; a += 0.03) { const q = api.aim(G, a); if (q) best = Math.max(best, val(q)); }
+    if (val(at) >= best * 0.95) P.tap('Space');
   };
 
   pol.ch8_stern = (c, o) => {

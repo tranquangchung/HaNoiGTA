@@ -8,8 +8,8 @@
 // succeed và KHÔNG đặt def.hoso (tránh ghi trùng 'story').
 //
 // Ghi chú thiết kế:
-// - m36 (live): người xem 0..100, tụt dần theo thời gian; sự kiện theo đồng hồ, chọn
-//   câu trả lời (xáo trộn thứ tự phương án khi bắn sự kiện — DOT2 bài học 1).
+// - m36 (kho báu Hồ Tây): trò vớt đồ nằm trọn trong tro_khobau.js; chương này chỉ
+//   đăng ký type + thoại (hết giờ là chơi lại tại chỗ, không fail nhiệm vụ).
 // - m37 (giữ mặt nghiêm): thanh căng 0..1; sự kiện theo CỬA -progress (chắn hơn đồng
 //   hồ vì tuyến đường ngắn, người chơi có thể tới sớm/muộn).
 // - m38 (Đại ca): thuần hội thoại; từ chối thì hỏi lại, từ chối quá maxDecline lần là
@@ -19,6 +19,7 @@
 //   tro_dinhtac.js; chương này chỉ đăng ký type + thoại.
 
 import { troDinhTac } from './tro_dinhtac.js';
+import { troKhobau } from './tro_khobau.js';
 
 // ------------------------------------------------------------------ helper chung
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
@@ -38,26 +39,7 @@ function rideNag(K, st, h, vi, en, cd) {
 }
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
 
-// ------------------------------------------------------------------ đạo cụ m36: camera rig + Quang Xích đầu hói
-function cameraRig(K) {
-  const T = K.THREE;
-  const g = new T.Group();
-  const dark = new T.MeshLambertMaterial({ color: 0x2a2d31 });
-  const gold = new T.MeshLambertMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.4 });
-  const leg = new T.BoxGeometry(0.08, 1.6, 0.08);
-  for (let i = 0; i < 3; i++) {
-    const m = new T.Mesh(leg, dark);
-    const a = (i / 3) * Math.PI * 2;
-    m.position.set(Math.cos(a) * 0.45, 0.8, Math.sin(a) * 0.45);
-    m.rotation.z = Math.cos(a) * 0.35; m.rotation.x = -Math.sin(a) * 0.35;
-    g.add(m);
-  }
-  const cam = new T.Mesh(new T.BoxGeometry(0.3, 0.22, 0.16), dark);
-  cam.position.set(0, 1.72, 0); g.add(cam);
-  const ring = new T.Mesh(new T.CircleGeometry(0.3, 16), gold);
-  ring.position.set(0, 1.72, 0.12); g.add(ring);
-  return g;
-}
+// Quang Xích đầu hói — dùng cho m37.
 function baldNpc(K) {
   const real = K.realPerson && K.realPerson(0x3ad5a0, 'Quang Xích');
   if (real) return real;
@@ -76,134 +58,7 @@ function baldNpc(K) {
   return g;
 }
 
-// ------------------------------------------------------------------ nhiệm vụ 36 — live nước thần kỳ
-// Sự kiện live: mỗi sự kiện 1 thoại + 3 phương án (xáo trộn khi bắn). delta người xem:
-// tốt +16..+20, tạm +4..+6, tệ -14..-20. Người xem tụt dần 1.1%/s ngay cả lúc không
-// hội thoại — giữ nhanh tay.
-const LIVE_REACT = {
-  good: { vi: '💬 Người xem tăng vọt, bình luận nhảy liên tục!', en: 'Viewers surge — comments flooding!' },
-  meh: { vi: '💬 Vài người ở lại, vài người bấm đi...', en: 'Some stay, some leave...' },
-  bad: { vi: '💬 "Bỏ live thôi anh..." — người xem bỏ đi rồi', en: '"Leaving the stream..." — viewers drop' },
-};
-const LIVE_EVENTS = [
-  {
-    id: 'moodong',
-    lines: [
-      { sp: 'Bình luận', vi: '"Kênh này bao giờ mới live thế? Em chờ từ chiều tới giờ rồi!"' },
-      { sp: 'Quang Xích', vi: 'Có người hỏi kìa! Mở màn là quan trọng nhất đấy, em nói đi!' },
-    ],
-    choices: [
-      { tone: 'good', delta: 16, vi: '"Live ngay bây giờ đây anh em! Ở lại xem anh Quang mọc tóc trực tiếp!"' },
-      { tone: 'meh', delta: 5, vi: '"Vâng live đây ạ, mà... mọi người có nghe thấy gì không?"' },
-      { tone: 'bad', delta: -16, vi: '"Chắc hôm nay live nốt thôi, ít người quá"' },
-    ],
-  },
-  {
-    id: 'banmuonay',
-    lines: [
-      { sp: 'Bình luận', vi: '"Cái chai trên tay là cái gì thế anh?"' },
-      { sp: 'Quang Xích', vi: '(thì thầm) "Nói cho nó khoa học vào. Có chữ phân tử là được."' },
-    ],
-    choices: [
-      { tone: 'good', delta: 18, vi: '"Đây là nước mọc tóc phân tử! Thành phần gồm có nước, và phân tử!"' },
-      { tone: 'meh', delta: 5, vi: '"Cũng là nước thôi anh em, uống cho đỡ khát"' },
-      { tone: 'bad', delta: -18, vi: '"Đây là... nước lã. Ấy, đừng ai chụp màn hình!"' },
-    ],
-  },
-  {
-    id: 'thidau',
-    lines: [
-      { sp: 'Bình luận', vi: '"500k một chai cơ à? Uống vào tóc mọc thật không anh?"' },
-      { sp: 'Minh', vi: 'Câu này khó đấy anh Quang ạ...' },
-    ],
-    choices: [
-      { tone: 'good', delta: 20, vi: '"Quan trọng là niềm tin! Tin bao nhiêu thì tóc mọc bấy nhiêu"' },
-      { tone: 'meh', delta: 6, vi: '"Chuyện tóc tai còn tùy người anh ạ"' },
-      { tone: 'bad', delta: -20, vi: '"Cứ chuyển tiền trước đi rồi tính"' },
-    ],
-  },
-  {
-    id: 'thidauong',
-    lines: [
-      { sp: 'Camera', vi: 'Camera lia ngang qua cái đầu hói bóng loáng của Quang Xích. Khung chat bỗng im phăng phắc.' },
-    ],
-    choices: [
-      { tone: 'good', delta: 16, vi: '"Đó là thí nghiệm đối chứng! Phải có người không uống thì mới so sánh được chứ!"' },
-      { tone: 'meh', delta: 4, vi: '"Ấy, camera hạ thấp xuống một chút"' },
-      { tone: 'bad', delta: -14, vi: '"Anh ấy hói từ bé, không tính"' },
-    ],
-  },
-  {
-    id: 'camon',
-    lines: [
-      { sp: 'Bình luận', vi: '"Sắp hết live rồi à? Mai có live nữa không anh?"' },
-      { sp: 'Quang Xích', vi: 'Câu cuối rồi đấy Minh. Nói câu nào cho người ta nhớ mãi vào!' },
-    ],
-    choices: [
-      { tone: 'good', delta: 17, vi: '"Có chứ! Mai mọi người vào đếm xem tóc anh Quang mọc được mấy sợi nhé!"' },
-      { tone: 'meh', delta: 6, vi: '"Cảm ơn anh em đã xem, chào anh em nhé"' },
-      { tone: 'bad', delta: -17, vi: '"Chưa biết, còn tùy hôm nay bán được không"' },
-    ],
-  },
-];
 
-function initLive(st, def, spot, K) {
-  const P = def.params;
-  st.viewers = P.start; st.events = 0; st.eventT = P.firstCd;
-  st.talking = false; st.over = false;
-  st.rig = cameraRig(K); K.addProp(st.rig, K.px() + 2.5, K.pz() + 1.5);
-  st.tung = baldNpc(K); K.addProp(st.tung, K.px() - 2.5, K.pz() + 1.5);
-  K.toast('Live bắt đầu! Giữ người xem trên 0% qua ' + P.events + ' câu hỏi, trả lời cho khéo nhé.', 'Live started! Keep viewers above 0% through ' + P.events + ' events — pick your lines wisely.', '#ffd166');
-}
-function fireLiveEvent(st, def, K) {
-  const P = def.params;
-  const ev = LIVE_EVENTS[st.events % LIVE_EVENTS.length];
-  st.events++;
-  st.eventT = P.eventCd;
-  st.talking = true;
-  const choices = shuffle(ev.choices.slice());
-  K.talk(ev.lines, { recap: true,
-    choices,
-    onPick: (c) => {
-      st.talking = false;
-      st.viewers = K.clamp(st.viewers + c.delta, 0, P.max);
-      const r = LIVE_REACT[c.tone] || LIVE_REACT.meh;
-      K.toast(r.vi, r.en, c.tone === 'good' ? '#8aff6a' : c.tone === 'bad' ? '#ff4d6d' : '#ffd166');
-      if (st.viewers <= 0) {
-        st.over = true;
-        K.toast('Người xem bỏ đi hết rồi. Quang Xích ôm đầu, tóc không có để mà vò.', 'Live failed — everyone left. Try again!', '#ff4d6d');
-        K.fail();
-        return;
-      }
-      if (st.events >= P.events) { st.over = true; K.succeed(); return; }
-    },
-  });
-}
-function tickLive(h, st, def, K) {
-  const P = def.params;
-  if (st.over) return;
-  if (st.talking) return;
-  st.viewers -= P.drain * h;
-  if (st.viewers <= 0) {
-    st.viewers = 0; st.over = true;
-    K.toast('Người xem bỏ đi hết rồi. Quang Xích ôm đầu, tóc không có để mà vò.', 'Live failed — everyone left. Try again!', '#ff4d6d');
-    K.fail();
-    return;
-  }
-  st.eventT -= h;
-  if (st.eventT <= 0 && st.events < P.events) fireLiveEvent(st, def, K);
-}
-function hudLive(st, def, en) {
-  const P = def.params;
-  const v = Math.round(st.viewers || 0);
-  const n = Math.min(st.events || 0, P.events);
-  return {
-    prog: en ? 'Miracle-water live — ' + v + '% still watching (event ' + n + '/' + P.events + ')'
-      : 'Live nước thần kỳ — còn ' + v + '% người xem (' + n + '/' + P.events + ')',
-    bar: Math.max(0, Math.min(1, (st.viewers || 0) / 100)),
-  };
-}
-function endLive(st) { st.talking = false; st.over = true; }
 
 // ------------------------------------------------------------------ nhiệm vụ 37 — giữ mặt nghiêm
 // Căng 0..1: tụt khi đi êm (relax/s), tăng khi chạy quá tốc độ (spdK trên mỗi m/s
@@ -684,11 +539,15 @@ export const SPOTS = {
     const step = (LAYOUT && LAYOUT.oqStreet) || 62;
     return { x: lay.x0 + 5 * step, z: lay.z1 - 5 * step, name: 'Tiệm vá ông Ba' };
   },
+  // Bến thuyền vịt Hồ Tây (m36): bến neo thuyền vịt của boats.js đất ở (-210.7,-456)
+  // (góc a=0.5); đứng cách bến ~3 m trong bờ. noSnap: nếu không resolveSpot kéo điểm
+  // về nút đường xa nhất 37 m, lệch cả bến. tro_khobau.js neo thuyền ra hồ.
+  benthuyen: (city, LAYOUT) => ({ x: -208.2, z: -454.8, name: 'Bến thuyền vịt — Hồ Tây', noSnap: true }),
 };
 
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
-  ch8_live: { init: initLive, tick: tickLive, hud: hudLive, key: () => false, end: endLive },
+  ch8_khobau: troKhobau,
   ch8_stern: { init: initStern, tick: tickStern, hud: hudStern, key: () => false, end: endStern },
   ch8_deal: { init: initDeal, tick: tickDeal, hud: hudDeal, key: () => false, end: endDeal },
   // _ndp: smoke/testInject module tro_nemdep thật (dynamic import không chạy được
@@ -704,34 +563,34 @@ export const CHAPTER = {
   quote: 'Anh em mình cứ phải sống tử tế, nhớ bấm theo dõi kênh anh. — Quang Xích',
   missions: [
     {
-      id: 'ch8m36', num: 36, title: 'Nước thần kỳ', type: 'ch8_live', reward: 70000,
+      id: 'ch8m36', num: 36, title: 'Kho báu Hồ Tây', type: 'ch8_khobau', reward: 70000,
       giver: {
         name: 'Quang Xích (giang hồ mạng)', short: 'Quang Xích',
-        where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
-        objVi: 'Giữ chân người xem live nước thần kỳ, trả lời khéo 5 câu hỏi',
-        objEn: 'Hold the miracle-water live through 5 choice events',
+        where: { vi: 'Bờ Hồ Tây, gần bến thuyền vịt', en: 'West Lake shore, near the swan-boat dock' }, spot: 'benthuyen',
+        objVi: 'Tìm Quang Xích ở bến thuyền vịt Hồ Tây (Q để nói chuyện)',
+        objEn: 'Find Quang Xich at the West Lake swan-boat dock (Q to talk)',
       },
       intro: [
-        { sp: 'Quang Xích', vi: 'Minh ơi! Hôm nay anh live bán nước mọc tóc, em phụ anh nhé!' },
-        { sp: 'Quang Xích', vi: 'Em trả lời bình luận hộ anh, nói sao cho người ta đừng bỏ đi. Bí quá thì cứ nói "khoa học đã chứng minh".' },
-        { sp: 'Minh', vi: 'Nước mọc tóc ạ? Thế... sao anh không uống?' },
+        { sp: 'Quang Xích', vi: 'Minh! Dưới hồ này có kho báu. Anh đọc trên mạng.' },
+        { sp: 'Minh', vi: 'Trên mạng còn bảo uống nước anh bán là mọc tóc.' },
+        { sp: 'Quang Xích', vi: 'Thì anh đang mọc đây này! Lên thuyền!' },
       ],
       objective: {
-        vi: 'Khách hỏi 5 câu, mỗi câu chọn một cách trả lời. Nói khéo thì người xem tăng, nói dở thì người xem bỏ đi. Còn 0% là thua.',
-        en: 'Keep the viewer bar above 0% through 5 live events, picking one answer each. Viewers at 0% means fail; clear all 5 events to win.',
+        vi: 'Móc câu đu qua đu lại, bấm Space để thả xuống. Đồ nặng kéo lâu, đồ quý được nhiều điểm. Đủ 1.000 điểm trước khi hết giờ là thắng.',
+        en: 'Swing the hook, press Space to drop it. Heavy junk pulls slow, rare loot scores big. Hit 1,000 points before time runs out.',
       },
-      params: { events: 5, firstCd: 8, eventCd: 15, drain: 1.1, start: 55, max: 100 },
       success: [
-        { sp: '', vi: 'Hết buổi live, Quang Xích có thêm 200 nghìn người theo dõi. "Tóc chưa mọc mà người theo dõi thì mọc thật!"' },
+        { sp: 'Quang Xích', vi: 'Mở két đi! Mở đi! Anh hồi hộp quá!' },
+        { sp: '', vi: 'Trong két có đúng một tờ giấy, ghi: Quang Xích nợ 200 nghìn tiền nước.' },
+        { sp: 'Quang Xích', vi: '...Thả nó xuống lại đi em.' },
       ],
       fail: [
-        { sp: '', vi: 'Người xem bỏ đi hết, để lại đúng một bình luận: "buôn nước lã". Thử lại nhé!' },
+        { sp: 'Quang Xích', vi: 'Hết giờ thuê thuyền rồi! Làm lại, lần này em ngắm cho kỹ vào.' },
       ],
-      joke: 'Camera quay đúng cái đầu hói của Quang Xích. "Đó là thí nghiệm đối chứng!"',
+      joke: 'Hôm sau Quang Xích nhắn tin: "Cái hồ kia còn két nào không em?"',
       captions: [
-        CAP('Hợp tác với giang hồ mạng 200k người theo dõi. Tóc chưa mọc nhưng người theo dõi thì mọc 📈', '@quangxich_official', 'nhớ bấm theo dõi 🙏'),
-        CAP('Khoa học chứng minh: nước mọc tóc làm mọc... đơn hàng.', '@khach_hoi', 'em mua 3 chai'),
-        CAP('Đầu anh Quang sáng hơn xe LED của tôi.', '@quangxich_official', 'xóa đi em'),
+        CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@quangxich_official', 'Giấy đấy là giả'),
+        CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@beo_doi_trua', 'Còn chiếc dép kia của tao đấy, trả đây'),
       ],
     },
     {
