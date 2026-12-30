@@ -23,24 +23,49 @@ const btn = (t, f, c) => { const x = document.createElement('button'); x.textCon
 const sec = (t, list) => { const h = document.createElement('h3'), g = document.createElement('div'); h.textContent = t; g.className = 'g'; g.append(...list); p.append(h, g); };
 const mb = (m) => btn(m[0] + '. ' + m[2], () => go(m[0]), NEW.includes(m[0]) ? 'n' : FIX.includes(m[0]) ? 'f' : '');
 const by = (l) => M.filter((m) => l.includes(m[0])).map(mb);
+// jump to where the errand wants the player next: a few steps short of it, looking at it
+const say = (t) => G().hud.toast(t, '', '#ffd166');
+const jump = () => {
+  const g = G(), P = g.player, s = P.state, t = g.bian && g.bian.step, v = !s.onFoot && s.vehicle;
+  if (!t) { say('Chưa nhận nhiệm vụ bí ẩn nào. Bấm F2 để chọn.'); return; }
+  if (g.freeCam || (g.thuyen && g.thuyen.riding) || (v && (v.onWater || /canoe|swan|cruise|heli/.test(v.type)))) { say('Đang trên tàu, thuyền hoặc trực thăng: ' + t.obj); return; }
+  let q = null;
+  for (const r of v ? [10, 14, 7] : [6, 5, 8, 4]) for (let i = 0; i < 12 && !q; i++) {
+    const a = i * Math.PI / 6, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r;
+    if (g.city.waterAt && g.city.waterAt(x, z)) continue;
+    let free = true;
+    for (let k = 0; k <= 1 && free; k += 0.25) for (const c of g.city.colliders.query(x + (t.x - x) * k * 0.7, z + (t.z - z) * k * 0.7, v ? 1.6 : 0.6)) if (c.miny < 1.8 && c.maxy > 0.3) { free = false; break; }
+    if (free) q = [x, z];
+  }
+  q = q || [t.x, t.z];
+  const h = Math.atan2(t.x - q[0], t.z - q[1]);
+  P.teleport(q[0], q[1], h); if (P.camera) { P.camera.yaw = h; P.camera.snap = true; }
+  say(t.obj + ' (F3: nhảy tới bước kế)');
+};
 sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ đầu', [
   btn('↻ Chơi lại nhiệm vụ này từ đầu', () => { const i = info(), id = i.cur || i.next, m = M.find((x) => x[1] === id); go(last() || (m ? m[0] : 1)); }),
   btn('Thêm 5 triệu', () => { G().player.state.money += 5e6; open(false); }),
   btn('Xoá sao truy nã', () => { G().police.setHeat(0); open(false); }),
   btn('Đầy máu, no bụng', () => { const s = G().player.state; s.health = 100; s.fed = 100; s.stamina = 100; open(false); }),
+  btn('Nhảy tới chỗ nhiệm vụ bí ẩn cần (F3)', () => { open(false); jump(); }),
   btn('Đóng (F2)', () => open(false))]);
 sec('Nhiệm vụ làm mới (thay cách chơi)', by(NEW));
 sec('Nhiệm vụ vừa sửa', by(FIX));
 sec('Tất cả 50 nhiệm vụ', M.map(mb));
-sec('Nhiệm vụ bí ẩn của "Số lạ" (nhận luôn, khỏi chờ)', [['tau_dien', '☂️ Chiếc ô đỏ'], ['dep', '🩴 Chiếc dép tổ ong'], ['thung', '📦 Ba thùng xốp'],
+sec('Nhiệm vụ bí ẩn của "Số lạ" (bấm là tới nơi, F3 nhảy tới bước kế)', [['tau_dien', '☂️ Chiếc ô đỏ'], ['dep', '🩴 Chiếc dép tổ ong'], ['thung', '📦 Ba thùng xốp'],
   ['oto', '🐔 Bà cụ và con gà'], ['truc_thang', '🚁 Cụ Rùa từ trên trời'], ['gap', '🤝 Gặp Số lạ']].map((q) => btn(q[1], () => {
-  open(false); const st = info(); if (st.cur) G().story.giveUp(); hour(9); G().bian.mature(); G().bian.force(q[0]); G().bian.accept(); })));
+  open(false); if (!G().state.started) window.ghStart();
+  const st = info(), P = G().player; if (st.cur) G().story.giveUp();
+  if (P.state.vehicle && !P.state.onFoot && P.detachVehicle) P.detachVehicle();
+  P.state.money = Math.max(P.state.money || 0, 1e6); hour(9);
+  G().bian.mature(); G().bian.force(q[0]); G().bian.accept(); setTimeout(jump, 700); })));
 sec('Chỗ chơi: bấm là tới nơi', PLACES.map((q) => btn(q[0], () => { open(false); const P = G().player;
   if (P.state.vehicle && !P.state.onFoot && P.detachVehicle) P.detachVehicle(); hour(q[3]); P.teleport(q[1], q[2], 0); })));
 b.onclick = () => open(p.style.display !== 'block');
 for (const t of ['pointerdown', 'mousedown', 'wheel', 'touchstart']) { p.addEventListener(t, (e) => e.stopPropagation()); b.addEventListener(t, (e) => e.stopPropagation()); }
 window.addEventListener('keydown', (e) => {
   if (e.code === 'F2') { e.preventDefault(); e.stopImmediatePropagation(); open(p.style.display !== 'block'); }
+  else if (e.code === 'F3') { e.preventDefault(); e.stopImmediatePropagation(); if (G() && G().state.started) { open(false); jump(); } }
   else if (p.style.display === 'block') { e.stopImmediatePropagation(); if (e.code === 'Escape') open(false); }
 }, true);
 // after the reload: put the story just before mission n, then start the game
