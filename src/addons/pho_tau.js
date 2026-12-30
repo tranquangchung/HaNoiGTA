@@ -23,7 +23,8 @@ const SHOUT_ETA = 10;          // s before arrival the lady shouts
 const PHOTO_R = 10;            // m — photo allowed near either café
 const PHOTO_DZ = 18;           // m — train head within this of the player counts
 const PHOTO_CD = 15;           // s between rewarded photos
-const STAND_R2 = 6.25;         // stroll >2.5 m from the seat = auto stand
+const STAND_R2 = 0.5;          // stepping 0.7 m off the stool = standing up
+const SIT_Y = 0.45 - 0.83;     // stool top minus the sit clip's hip height (SEAT_DROP in 33_crowd.js)
 
 export function create(ctx) {
   const { THREE } = ctx;
@@ -68,7 +69,7 @@ export function create(ctx) {
         const c = charLib.spawn(Math.floor(Math.random() * charLib.count), {
           pose, hat: null, palette: charLib.randomColors(Math.random, { shirt }),
         });
-        c.group.position.set(x, 0, z);
+        c.group.position.set(x, pose === 'sit' ? SIT_Y : 0, z);
         c.group.rotation.y = heading;
         return { group: c.group, char: c };
       } catch { /* fall through */ }
@@ -290,6 +291,23 @@ export function create(ctx) {
     if (ctx.police && ctx.police.heat > 0.001) return 'Công an đang đuổi — chạy ngay, chưa kịp ngồi.';
     return null;
   }
+  // Minh really sits: the player rig asks for a walking pose every frame, so
+  // the request is swapped on the instance while he is on the stool.
+  let sat = null;
+  function poseSit() {
+    const pc = S.seat ? ctx.player && ctx.player.pchar : null;
+    if (sat && sat.pc !== pc) {
+      sat.pc.setPose = sat.os; sat.pc.group.position.y = 0; sat.pc.setPose('stand', 0.2); sat = null;
+    }
+    if (!pc) return;
+    if (!sat) {
+      const os = pc.setPose;
+      pc.setPose = function (p, f) { return os.call(this, 'sit', f); };
+      sat = { pc, os };
+      pc.setPose('sit', 0.25);
+    }
+    pc.group.position.y = SIT_Y;
+  }
   function sitDown(c) {
     const p = ctx.player;
     try { if (p.detachVehicle) p.detachVehicle(); } catch { /* ok */ }
@@ -365,6 +383,7 @@ export function create(ctx) {
       const dx = st.x - S.seat.seat.x, dz = st.z - S.seat.seat.z;
       if (dx * dx + dz * dz > STAND_R2) S.seat = null;
     }
+    poseSit();
     const tn = trNext();
     for (const c of cafes) {
       if (tn > SHOUT_ETA + 4) c.shout = false;              // pass over — re-arm for the next one
