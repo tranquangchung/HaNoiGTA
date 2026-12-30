@@ -16,7 +16,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const MUON = 'assets/muon/';
 const FILES = ['so_ve', 'cua_ga'];
 const LOAD_R = 150, UNLOAD_R = 300;      // metres: stream in / out
-const SIT_DROP = 0.42;                   // origin -> seat offset (35_chars.js)
+const SIT_DROP = 0.83;                   // origin -> seat offset (same as SEAT_DROP in 33_crowd.js)
 
 export function create(ctx, api) {
   const THREE = ctx.THREE, scene = ctx.scene, city = ctx.city;

@@ -155,7 +155,7 @@ export function create(ctx) {
     // 3 kids around the grid + 2 more queued behind the start line, waiting turn
     const spots = [[SPOT.x - 4, SPOT.z + 4.5, 1.6], [SPOT.x + 2, SPOT.z + 5, 2.8], [SPOT.x + 8, SPOT.z + 4, 3.6],
                    [SPOT.x - 8, SPOT.z + 1.3, 1.5708], [SPOT.x - 9.3, SPOT.z - 0.9, 1.5708]];
-    const poses = ['sit', 'stand', 'stand', 'stand', 'stand'];
+    const poses = ['stand', 'stand', 'stand', 'stand', 'stand'];   // the sit and crouch clips keep the hips up: without a seat they float
     const shirts = [0xe74c3c, 0x27ae60, 0x8e44ad, 0xf39c12, 0x16a085];
     spots.forEach((s, i) => {
       const p = spawnPerson(poses[i], s[0], s[1], s[2], shirts[i]);

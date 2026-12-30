@@ -234,7 +234,7 @@ export function create(ctx) {
     }
     // three kids around the far arc; two sit on bricks, one stands
     const offs = [-0.78, 0, 0.78];
-    const poses = ['sit', 'sit', 'stand'];
+    const poses = ['stand', 'stand', 'stand'];   // the sit and crouch clips keep the hips up: without a seat they float
     for (let i = 0; i < 3; i++) {
       const a = u + Math.PI + offs[i];
       const x = Math.sin(a) * CIRCLE_R, z = Math.cos(a) * CIRCLE_R;
