@@ -157,8 +157,8 @@ export function create(ctx) {
         { sp: 'Béo & Còi', vi: '"Hai đứa tao góp tiền mua cho mày đấy! Nửa kia thì... tại xếp hàng lâu quá."' },
       ],
       en: [
-        { sp: '', vi: 'Visiting hour. Beo and Goi sneak a loaf of bread through the bars.' },
-        { sp: 'Beo & Goi', vi: '"Bread — the two of us chipped in. Share it, no fighting."' },
+        { sp: '', vi: 'Visiting hour. Beo and Coy sneak a loaf of bread through the bars.' },
+        { sp: 'Beo & Coy', vi: '"Bread — the two of us chipped in. Share it, no fighting."' },
       ],
     };
   }

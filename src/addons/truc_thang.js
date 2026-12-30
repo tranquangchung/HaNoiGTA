@@ -544,13 +544,13 @@ export function create(ctx) {
     });
   } catch { /* nearby addon off */ }
 
-  // ---------------- keys: C camera, O/Esc return home, everything else belongs to flight
+  // ---------------- keys: V camera, O/Esc return home, everything else belongs to flight
   function key(e) {
     if (phase === 'parked') return false;
     if (e.repeat) return false;          // one-shots only fire on the first press
-    if (e.code === 'KeyC') {
+    if (e.code === 'KeyV' || e.code === 'KeyC') {   // V everywhere, same as on foot
       camMode = (camMode + 1) % 3;
-      toast(camMode === 0 ? 'Camera: sau lưng' : camMode === 1 ? 'Camera: buồng lái' : 'Camera: từ trên xuống',
+      toast(camMode === 0 ? 'Góc nhìn: sau lưng' : camMode === 1 ? 'Góc nhìn: buồng lái' : 'Góc nhìn: từ trên xuống',
         '', '#9ad0ff');
       return true;
     }
@@ -563,6 +563,11 @@ export function create(ctx) {
     }
     if (e.code === 'KeyE') { toast('Đang bay! Nhấn O để về bãi đáp.', '', '#9ad0ff'); return true; }
     if (e.code === 'KeyB') { toast('Đang bay thì không mua bán được. Đáp xuống bãi đã.', 'No trading in mid-air — land first.', '#9ad0ff'); return true; }
+    // bag, patch kit, dog hunt, Grap offers, wheelie, fuel call: all street business
+    if (['KeyU', 'KeyX', 'KeyZ', 'KeyY', 'Slash', 'Digit9'].includes(e.code)) {
+      toast('Đang bay thì không làm được việc này. Đáp xuống bãi đã.', 'Not in mid-air — land first.', '#9ad0ff');
+      return true;
+    }
     // swallow keys that must not fire mid-flight; arrows/Space/Shift pass through
     if (e.code === 'KeyK' || e.code === 'KeyT' || e.code === 'KeyB' || e.code === 'KeyL' ||
         e.code === 'KeyQ' || e.code === 'Tab' || e.code === 'KeyM') return true;
@@ -705,7 +710,7 @@ export function create(ctx) {
 
   // VIEC code130: ONE line of key instructions (was six entries)
   const help = [
-    ['E', 'Trực thăng 200.000đ/3 phút: ↑↓←→ bay · Space lên · Shift hạ · C camera · O về bãi', 'Heli 200k/3 min: arrows fly · Space up · Shift down · C camera · O return'],
+    ['E', 'Trực thăng 200.000đ/3 phút: ↑↓←→ bay · Space lên · Shift hạ · V đổi góc nhìn · O về bãi', 'Heli 200k/3 min: arrows fly · Space up · Shift down · V view · O return'],
   ];
 
   function debug() {

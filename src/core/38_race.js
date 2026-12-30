@@ -138,7 +138,8 @@ export function createRace(ctx) {
   function aimArmsAtBars(g, c) {
     const bars = g.userData.bars;
     if (!bars) return;
-    if (c.action) { c.update(0.3 * c.action.duration); c.action.paused = true; }
+      // .duration lives on the clip, not the action
+    if (c.action) { c.update(0.3 * c.action.getClip().duration); c.action.paused = true; }
     g.updateMatrixWorld(true);
     const wpos = (o) => o.getWorldPosition(new THREE.Vector3());
     const rotWorld = (bone, from, to) => {
@@ -315,6 +316,7 @@ export function createRace(ctx) {
           const c = lib.spawn(i % lib.count, { pose: 'stand', hat: 'helmet', hatColor: RIVAL_COLORS[i] });
           c.group.position.set(wx, 0, wz - 0.9);
           c.group.rotation.y = 0;            // forward = (sin h, cos h): face +z, toward the line
+          if (c.update) c.update(0.2 + i * 0.7);   // one step into the pose: unstepped figures stand with their arms out
           lineGroup.add(c.group);
         }
         const g = buildScooter(THREE, { color: RIVAL_COLORS[i] });

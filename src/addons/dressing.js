@@ -716,6 +716,16 @@ export function create(ctx) {
     { x: 466, z: -612.6, r: 6, keep: FOOD },    // Cháo sườn cô Vân: biển TẠP HOÁ 4.0 m
     { x: 785, z: -303.4, r: 6, keep: ['SỬA', 'XE', 'KHOÁ', 'VÁ'] }, // quán vá xe: biển BIA HƠI 2.3 m
     { x: 613.8, z: -304.3, r: 6, keep: ['BIA'] },                   // quán bia hơi: biển TẠP HOÁ 3.4 m
+    // wrong trade hanging right over a stall or a shop
+    { x: 475, z: -251.6, r: 6, keep: [] },   // Hàng Đào
+    { x: 723, z: -426.4, r: 6, keep: [] },   // Hàng Mã
+    { x: 351, z: -302.4, r: 12, keep: [] },   // Hàng Quạt
+    { x: 732, z: -65.4, r: 6, keep: [] },   // nem chua rán
+    { x: 466, z: -116.6, r: 6, keep: [] },   // bún đậu
+    { x: 474, z: -178.6, r: 6, keep: [] },   // cháo sườn
+    { x: 466, z: -240.6, r: 6, keep: [] },   // cơm nắm
+    { x: 732, z: -313.4, r: 6, keep: [] },   // nem chua rán
+    { x: 732, z: -499.4, r: 6, keep: [] },   // bánh rán
     { x: 513.9, z: -178.6, r: 6, keep: [] },  // BUG_050301: nhà nghỉ An Bình — biển PHỞ BÒ
                                               // random đè tên "Nhà nghỉ An Bình" (code96 đã
                                               // dựng lại mặt tiền 513.9,-178.6); quán ăn khác

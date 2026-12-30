@@ -8,6 +8,7 @@
 // userData = { seat:Vector3, bars:Vector3, wheelR, len } for rider/physics.
 // code108: upgradeScooter() swaps the hand-built mesh for a Sketchfab-lite
 //   GLB (assets/muon/) once loaded; see the BIKE section below buildScooter.
+import * as T3 from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 function MAT(THREE, color, extra) {
@@ -208,6 +209,57 @@ export function bikeLodFor(dist) {
   return dist < 45 ? '' : dist < 130 ? '_r' : '_f';
 }
 
+// The big bike's wheels were cut out of the source mesh with bites missing: the
+// lost pieces stayed in the body, and a turning wheel showed half a rim. Drop
+// those remains and hang complete wheels (tyre, rim, ten spokes, brake discs)
+// on the same two hubs. One draw per wheel, as before.
+function wholeWheels(s) {
+  const HUB = [[0.71706, 0.30428], [-0.71706, 0.28975]];         // z, y of the axles, metres
+  s.updateMatrixWorld(true);
+  const v = new T3.Vector3();
+  s.traverse((o) => {
+    if (!o.isMesh || !/^(body|steer)_dark/.test(o.name) || !o.geometry.index) return;
+    const P = o.geometry.attributes.position, ix = o.geometry.index, keep = [], R = [], X = [];
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      const h = HUB[v.z > 0 ? 0 : 1]; R.push(Math.hypot(v.z - h[0], v.y - h[1])); X.push(Math.abs(v.x));
+    }
+    for (let i = 0; i < ix.count; i += 3) {
+      const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)];
+      if (t.every((k) => R[k] > 0.15 && R[k] < 0.36 && X[k] < 0.125)) continue;      // tyre or rim remains
+      keep.push(t[0], t[1], t[2]);
+    }
+    o.geometry.setIndex(keep);
+  });
+  const c = new T3.Color(), m = new T3.Matrix4();
+  const make = (fat) => {
+    const pos = [], nor = [], col = [];
+    const add = (g0, hex, mat) => {
+      const g = g0.index ? g0.toNonIndexed() : g0; if (mat) g.applyMatrix4(mat);
+      c.setHex(hex); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+      for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+    };
+    const side = () => new T3.Matrix4().makeRotationY(Math.PI / 2);
+    add(new T3.TorusGeometry(0.238, 0.056, 10, 36), 0x303237, side().premultiply(new T3.Matrix4().makeScale(fat, 1, 1)));
+    add(new T3.TorusGeometry(0.19, 0.013, 6, 32), 0x3a3d43, side().premultiply(new T3.Matrix4().makeScale(fat * 3.2, 1, 1)));
+    for (let k = 0; k < 10; k++) {
+      const a = Math.floor(k / 2) / 5 * Math.PI * 2 + (k % 2 ? 0.16 : -0.16);
+      add(new T3.BoxGeometry(0.03, 0.165, 0.018), 0x3a3d43, m.makeRotationX(a).multiply(new T3.Matrix4().makeTranslation(0, 0.105, 0)));
+    }
+    add(new T3.CylinderGeometry(0.034, 0.034, 0.12, 12), 0x55585e, new T3.Matrix4().makeRotationZ(Math.PI / 2));
+    for (const x of [-0.062, 0.062]) add(new T3.RingGeometry(0.075, 0.125, 28), 0x9a9ea6, side().premultiply(new T3.Matrix4().makeTranslation(x, 0, 0)));
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T3.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new T3.Float32BufferAttribute(col, 3));
+    return g;
+  };
+  const mat = new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide }); mat.name = 'wheel';
+  for (const [n, fat] of [['wheelFront', 1.0], ['wheelRear', 1.5]]) {
+    const w = s.getObjectByName(n); if (!w) continue;
+    for (const ch of w.children.slice()) w.remove(ch);
+    w.add(new T3.Mesh(make(fat), mat));
+  }
+}
+
 let _bikeLoader = null;
 const _bikeTpl = new Map();   // 'kind|lod' -> Promise<THREE.Group template>
 
@@ -245,6 +297,7 @@ export function bikeTpl(kind, lod) {
             if ('emissive' in m && m.emissive) m.emissive.setHex(0x000000);
           }
         });
+        if (kind === 'moto_to') wholeWheels(s);
         return s;
       } catch (e) {
         last = e;
