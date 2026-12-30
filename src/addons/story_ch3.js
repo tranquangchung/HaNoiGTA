@@ -17,6 +17,20 @@
 //   Đại Cồ Việt   → hàng phố cổ j=1 (LAYOUT.oq, z = oq.z1 - oqStreet)
 //   đường Thanh Niên → vòng hồ Tây (LAYOUT.tayLake)
 
+import { rushHour } from './dong_xe.js';
+
+// mission 11: one bump too many, back to the start with the client still on the seat
+function rushAgain(st, def, K) {
+  K.talk([{ sp: 'Anh khách', vi: 'Quẹt bốn cái rồi em ơi! Quay lại, chạy cẩn thận cho anh!', en: 'Four bumps! Go back and ride carefully!' }], {
+    after: () => {
+      const ps = K.ctx.player && K.ctx.player.state; if (ps && ps.health < 70) ps.health = 70;
+      st.mt = 0; st.quet = 0; st.impT = -99; st.panic = def.params.panic0; st.warn55 = st.warn85 = false;
+      const a = st.pick || st.start, h = Math.atan2(st.dest.x - st.start.x, st.dest.z - st.start.z), pl = K.ctx.player;
+      if (pl && pl.teleport) { pl.teleport(st.start.x + Math.sin(h) * 14 - Math.cos(h) * 2, st.start.z + Math.cos(h) * 14 + Math.sin(h) * 2, h); if (pl.camera) { pl.camera.yaw = h; pl.camera.snap = true; } }
+      else if (a) K.toast('Quay lại điểm xuất phát nhé!', 'Back to the start!', '#ffd166');
+    },
+  });
+}
 const TAU = Math.PI * 2;
 
 // ---------------- helpers dùng chung ----------------
@@ -700,12 +714,14 @@ export const TYPES = {
         st.phase = 'ride';
         K.setBeacon([{ x: dest.x, z: dest.z, color: K.KIT.uiGold, h: 26 }]);
       }
-      K.toast('8h sáng — giờ cao điểm. Khách muộn họp rồi.',
+      try { st.dong = rushHour(K.ctx, st.start, st.dest); } catch (e) { st.dong = null; }
+      K.toast('8h sáng, đường đông nghẹt. Khách muộn họp rồi.',
         '8 AM rush hour — the client is already late.', '#ffd166');
     },
 
     tick(h, st, def, K) {
       const P = def.params;
+      if (st.dong) st.dong.tick(h);
       // LOI #56: pha đón — khách chưa lên xe thì đồng hồ/hoảng loạn đóng băng,
       // beacon chỉ vào điểm đón; lên xe chậm gần khách là anh ấy tự trèo lên.
       if (st.phase === 'pickup') {
@@ -756,10 +772,14 @@ export const TYPES = {
       const imp = K.ctx.state && K.ctx.state.impact;
       if (imp && imp.t !== st.lastImp) {
         st.lastImp = imp.t;
+        const again = st.mt - st.impT < 1.5;       // still the same bump
         st.impT = st.mt;
-        st.panic = K.clamp(st.panic + P.panicHit, 0, 100);
-        K.toast('Rầm! Anh khách ôm chặt lấy Minh...',
-          'Impact! The client grabs the handlebar...', '#ff4d6d');
+        if (!again && !(imp.kind === 'vehicle' && imp.fault === 'npc')) {
+          st.panic = K.clamp(st.panic + P.panicHit, 0, 100);
+          st.quet = (st.quet || 0) + 1;
+          if (st.quet > P.maxQuet) { rushAgain(st, def, K); return; }
+          K.toast('Quẹt xe ' + st.quet + '/' + P.maxQuet + '! Anh khách ôm chặt lấy Minh.', 'Bump ' + st.quet + '/' + P.maxQuet + '! The client holds on tight.', '#ff4d6d');
+        }
       }
 
       // thanh hoảng loạn: đứng yên thì tăng, đi trơn tru thì giảm
@@ -819,17 +839,17 @@ export const TYPES = {
       }
     },
 
+    end(st) { if (st.dong) st.dong.end(); st.dong = null; },
+
     hud(st, def, en) {
       const P = def.params;
       const mt = st.mt || 0; // SUA mục 5: đồng hồ hiển thị theo thời gian trên xe
       const mm = String(Math.floor(Math.min(1, mt / P.time) * 30)).padStart(2, '0');
-      const d = Math.round(st.hudD || 0);
-      const panic = Math.round(st.hudP || 0);
       // bar 0..1 theo hợp đồng — kẹp lại cho chắc khi mt hơi vượt P.time
       const bar = Math.max(0, Math.min(1, 1 - mt / P.time));
       return en
-        ? { prog: '08:' + mm + ' · ' + d + 'm to office · panic ' + panic + '%', bar }
-        : { prog: '08:' + mm + ' · còn ' + d + 'm · hoảng loạn ' + panic + '%', bar };
+        ? { prog: '08:' + mm + ' · bumps ' + (st.quet || 0) + '/' + P.maxQuet, bar }
+        : { prog: '08:' + mm + ' · quẹt xe ' + (st.quet || 0) + '/' + P.maxQuet, bar };
     },
   },
 
@@ -1475,17 +1495,17 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Anh khách', vi: '8 rưỡi anh họp rồi! Chạy nhanh giúp anh với, tuần này anh muộn bốn hôm rồi.' },
-        { sp: 'Anh khách', vi: 'Tới kịp anh bo thêm. Mà anh yếu tim: cứ tắc đường hay quệt xe là anh hoảng. Đi êm thì anh đỡ.' },
-        { sp: 'Minh', vi: 'Dạ, anh bám chắc nhé. Đường này là vắng nhất rồi đấy anh, còn nhìn thấy mặt đường.' },
+        { sp: 'Anh khách', vi: 'Tới kịp anh bo thêm. Mà anh yếu tim, em đừng quẹt vào ai nhé!' },
+        { sp: 'Minh', vi: 'Dạ, anh bám chắc nhé. Đường này vắng nhất rồi đấy, còn nhìn thấy mặt đường.' },
       ],
       objective: {
-        vi: 'Chở khách tới công ty trước 8h30. Tắc đường hay va chạm là khách hoảng, đi êm thì khách đỡ. Khách càng ít hoảng, tiền bo càng nhiều.',
-        en: 'Get the client to the office before 8:30. Ride smooth so he calms down — his panic decides your tip.',
+        vi: 'Chở khách tới công ty trước 8h30. Đường đông, lách cho khéo: quẹt xe quá 3 lần là phải chạy lại từ đầu.',
+        en: 'Get the client to the office before 8:30. The street is packed: more than 3 bumps and you start over.',
       },
       params: {
         // phải dừng hẳn sát đích, chạy ngang qua không tính
-        time: 150, destR: 9, arriveSpeed: 2,
-        panic0: 25, panicIdle: 9, panicHit: 16, panicSmooth: 6, smoothSpeed: 5, smoothGrace: 2.5,
+        time: 200, destR: 9, arriveSpeed: 2, maxQuet: 3,
+        panic0: 25, panicIdle: 4, panicHit: 10, panicSmooth: 6, smoothSpeed: 5, smoothGrace: 2.5,
         tipBase: 60000,
       },
       success: [

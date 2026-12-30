@@ -39,7 +39,22 @@
   const st3 = (s) => (s === 'green' ? 0 : s === 'amber' ? 1 : s === 'red' ? 2 : -1);
   const mounted = () => { const s = GH.player.state; if (s.vehicle && !s.onFoot) return true; P.mount(); return false; };
 
-  pol.ch3_wave = (c, o) => {
+  // m11: keep to the right, follow what is ahead, squeeze by when the kerb side is free; bad = full throttle down the middle
+pol.ch3_rush = (c, o) => {
+  const st = c.st, P = window.PILOT, G = window.GH, s = G.player.state, T = G.traffic;
+  if (st.phase !== 'ride' || (st.h && st.h.st !== 'seat')) { P.policy._(c, o); return; }
+  const ux = Math.sign(st.dest.x - st.start.x), v = s.vehicle.state, d = Math.abs(st.dest.x - s.x), near = [...T.scooters, ...T.cars, ...T.buses, ...T.cyclos];
+  let want = 3.1, cap = o.bad ? 25 : 7;
+  const right = (q) => (q.z - st.start.z) * ux;      // metres right of the centre line, heading to dest
+  if (!o.bad) for (const q of near) {
+    const a = (q.x - s.x) * ux, l = right(q) - right(s), w = q.kind === 'car' ? 1.9 : q.kind === 'bus' ? 2.3 : 1.25;
+    if (a > -1 && a < 13 && Math.abs(l) < w) cap = Math.min(cap, Math.max(0, (a - 3.2) * 0.8));
+  } else want = 0.6;
+  if (d < 24) cap = Math.min(cap, Math.max(0, (d - 4) * 0.45)); if (d < 7) cap = 0;
+  const h0 = Math.atan2(ux, 0), e = want - right(s), h = h0 - ux * 0 + Math.atan2(-e * 0.9, 7) * 1, a = Math.atan2(Math.sin(h - v.heading), Math.cos(h - v.heading));
+  P.hold('ArrowLeft', a > 0.05 ? 1 : 0); P.hold('ArrowRight', a < -0.05 ? 1 : 0); P.hold('ArrowUp', v.speed < cap ? 1 : 0); P.hold('ArrowDown', v.speed > cap + 0.6 ? 1 : 0);
+};
+pol.ch3_wave = (c, o) => {
     if (!mounted()) return;
     const S = c.st || {}, gates = S.gates || [], g = gates[S.gate || 0];
     if (!g) { P.relAll(); return; }
