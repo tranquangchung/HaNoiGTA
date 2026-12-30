@@ -929,7 +929,7 @@ export function create(ctx) {
       const vs = st.vehicle.state;
       const lvl = tipsyLevel();
       if (lvl > 0 && Math.abs(vs.speed || 0) > 2) vs.heading += Math.sin(swayT * 1.7) * 0.18 * lvl * h;
-      if (breathCd <= 0) {
+      if (breathCd <= 0 && !st.vehicle.onWater) {
         const bia = (ctx.addons || []).find((a) => a && a.id === 'biahoi');
         if (S.buffs.tipsy > 0 || (bia && bia.drunk >= 0.5)) {
           const post = checkpoints.find((c) => c.active && (c.x - vs.x) ** 2 + (c.z - vs.z) ** 2 < TUNE.postR ** 2);

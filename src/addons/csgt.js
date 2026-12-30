@@ -237,7 +237,7 @@ export function create(ctx) {
       if (c.cd > 0) c.cd -= h;
       const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz);
       if (d > 120) c.told = false;
-      if (d > 85 || p.onFoot || !v || p.dead) continue;
+      if (d > 85 || p.onFoot || !v || v.onWater || p.dead) continue;     // onWater = boats and the helicopter: no road, no fine
       const vs = v.state, sp = Math.hypot(vs.vx || 0, vs.vz || 0);
       if (!c.told && sp > 4 && (vs.vx * dx + vs.vz * dz) / (sp * (d || 1)) > 0.8 && !lenient()) {
         c.told = true;
@@ -250,7 +250,7 @@ export function create(ctx) {
   return {
     id: 'csgt',
     get cams() { return cams; },
-    redRun() { const p = ctx.player.state; const c = cams.find((k) => Math.hypot(k.x - p.x, k.z - p.z) < 16); return !!(c && snap(c, 'vượt đèn đỏ', 'red light')); },
+    redRun() { const p = ctx.player.state; if (p.vehicle && p.vehicle.onWater) return false; const c = cams.find((k) => Math.hypot(k.x - p.x, k.z - p.z) < 16); return !!(c && snap(c, 'vượt đèn đỏ', 'red light')); },
     sees,
     get posts() { return posts; },
     start() {

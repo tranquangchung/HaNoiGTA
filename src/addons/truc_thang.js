@@ -337,14 +337,33 @@ export function create(ctx) {
   // houses, bridges, trees: never enter the box, slide along the wall instead.
   // Holding forward against a wall lifts the aircraft over the roof.
   const HR = 2.0;
+  const thin = (b) => b.maxx - b.minx < 0.8 && b.maxz - b.minz < 0.8;   // lamp posts, wires' poles, tree trunks: too small to stop it
   function solidTop(x, y, z) {                       // top of whatever is in the way, or null
     let top = null;
     for (const b of (city.colliders && city.colliders.query(x, z, HR + 3)) || []) {
       if (b.maxy < y - 1 || b.miny > y + 1.8) continue;   // above/below us
+      if (thin(b)) continue;
       if (x <= b.minx - HR || x >= b.maxx + HR || z <= b.minz - HR || z >= b.maxz + HR) continue;
       if (top === null || b.maxy > top) top = b.maxy;
     }
     return top;
+  }
+  // roofs coming up within the next second and a half: climb before touching them.
+  // Only what a short climb clears; a tower still has to be flown around.
+  function roofAhead(s) {
+    const sp = Math.hypot(s.vx, s.vz);
+    if (sp < 2) return 0;
+    let up = 0;
+    for (let d = 3; d < sp * 1.5 + 4; d += 3) {
+      const x = s.x + s.vx / sp * d, z = s.z + s.vz / sp * d;
+      for (const b of (city.colliders && city.colliders.query(x, z, HR + 1)) || []) {
+        const need = b.maxy + 2 - s.y;
+        if (need <= up || need > 22 || b.miny > s.y + 1.8 || thin(b)) continue;
+        if (x <= b.minx - HR || x >= b.maxx + HR || z <= b.minz - HR || z >= b.maxz + HR) continue;
+        up = need;
+      }
+    }
+    return up;
   }
   function moveBlocked(s, ox, oz, dt, push) {
     const top = solidTop(s.x, s.y, s.z);
@@ -408,6 +427,8 @@ export function create(ctx) {
       if (cmd.hold) vy += 14 * dt;                            // Space: climb
       else if (cmd.boost) vy -= 14 * dt;                      // Shift: descend
       else vy *= Math.exp(-2.4 * dt);                         // auto-hover
+      const up = overPad ? 0 : roofAhead(s);
+      if (up > 0) vy = Math.max(vy, Math.min(14, 4 + up * 1.4));   // over the roof by itself
       s.vy = clamp(vy, -14, 14);
       // altitude window AMIN..AMAX (pad altitude counts as ground)
       const lo = overPad || takeoffT < 4 ? pad.y : pad.y + AMIN;
@@ -605,9 +626,9 @@ export function create(ctx) {
     if (hudEl) return;
     hudEl = document.createElement('div');
     hudEl.id = 'heli-hud';
-    hudEl.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);' +
-      'z-index:40;padding:5px 14px;border-radius:8px;background:rgba(10,14,20,.62);' +
-      'color:#eaf2ff;font:600 13px system-ui;letter-spacing:.3px;pointer-events:none;white-space:nowrap';
+    hudEl.style.cssText = 'position:fixed;right:14px;bottom:200px;' +          // on top of the speed dial, where nothing covers it
+      'z-index:40;padding:6px 12px;border-radius:8px;background:rgba(10,14,20,.72);' +
+      'color:#eaf2ff;font:600 13px/1.35 system-ui;pointer-events:none;white-space:pre;text-align:right';
     ((document.getElementById('sh-root')) || document.body).appendChild(hudEl);
   }
   function hideHud() { if (hudEl) { hudEl.remove(); hudEl = null; } }
@@ -705,11 +726,14 @@ export function create(ctx) {
     heliGroup.visible = camMode !== 1;
     const alt = Math.max(0, Math.round(s.y - (pad ? pad.y : 0) - 1.2));
     const left = fmtT(RIDE_S - rideT);
-    let line = 'Độ cao ' + alt + ' m · Tốc độ ' + Math.round(hudSpd * 3.6) + ' km/h · Còn ' + left;
-    if (phase === 'fly' && d < 14 && !cmdBoostHeld()) line += ' · Giữ Shift để hạ cánh';
-    if (phase !== 'fly') line = 'Đang tự động về bãi đáp… còn ' + left;
+    let line = Math.round(hudSpd * 3.6) + ' km/h · còn ' + left;
+    if (phase === 'fly' && d < 14 && !cmdBoostHeld()) line += '\nGiữ Shift để hạ cánh';
+    if (phase !== 'fly') line = 'Đang tự về bãi đáp\ncòn ' + left;
     showHud();
-    if (hudEl) hudEl.textContent = line;
+    if (hudEl) {
+      if (!hudEl.firstChild) { const b = document.createElement('div'); b.style.fontSize = '22px'; hudEl.append(b, document.createElement('div')); }
+      hudEl.firstChild.textContent = 'Độ cao ' + alt + ' m'; hudEl.lastChild.textContent = line;
+    }
     flyCamera(dt);
   }
   // Shift held right now? (input is authoritative; cmd.boost is only passed on update)

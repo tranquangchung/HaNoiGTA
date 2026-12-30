@@ -481,7 +481,7 @@ export function createPolice(THREE, city, opts) {
     const vt = ps.vehicle && ps.vehicle.type && TUN.veh[ps.vehicle.type]
       ? TUN.veh[ps.vehicle.type] : null;
     const hs = vt ? Math.max(vt.v * 0.85, TUN.speedLaw) : TUN.heatSpeed;
-    if (speed > hs) {
+    if (speed > hs && !(ps.vehicle && !ps.onFoot && ps.vehicle.onWater)) {
       heat = clamp(heat + 0.22 * dt, 0, cap());
       violSpeedT += dt;                                // GOPY E: speeding episodes
       if (violSpeedT >= 4) { violSpeed++; violSpeedT -= 4; }

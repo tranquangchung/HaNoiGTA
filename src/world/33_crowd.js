@@ -7,7 +7,7 @@
 // A-frame signs, stone benches). buildCrowd(THREE, city, opts).
 // No top-level side effects.
 import { KIT, LAYOUT, mulberry32, clamp } from '../core/00_const.js';
-import { applyImpact } from '../core/32_vehicles.js';
+import { applyImpact, inAir } from '../core/32_vehicles.js';
 import { getLib } from './35_chars.js';
 
 const TAU = Math.PI * 2;
@@ -1663,7 +1663,7 @@ export function buildCrowd(THREE, city, opts = {}) {
       ppx = pst.x; ppz = pst.z; pvx = vst.vx || 0; pvz = vst.vz || 0;
       pspd = pst.speed || Math.hypot(pvx, pvz);
       knockR = (pst.vehicle.dims ? pst.vehicle.dims.r : 0.6) + 0.55;
-      flingK = 0.5; downBase = 2.6; pHit = pspd > 1.4;   // ~3 s on the ground
+      flingK = 0.5; downBase = 2.6; pHit = pspd > 1.4 && !inAir(pst);   // ~3 s on the ground
     } else if (pst) {
       ppx = pst.x; ppz = pst.z; pvx = pst.vx || 0; pvz = pst.vz || 0;
       pspd = Math.max(pst.speed || 0, Math.hypot(pvx, pvz));

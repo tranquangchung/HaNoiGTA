@@ -635,11 +635,13 @@ export function liveVehicles() { return _live.slice(); }
 // faster than the player closes back); every other writer leaves info.fault
 // unset ⇒ 'player'. Recorded on state.impact for law missions to consume
 // (ch10 m47 excuses NPC-fault hits); camera/health/heat ignore it.
+export const inAir = (ps) => !!(ps && !ps.onFoot && ps.vehicle && ps.vehicle.type === 'heli');
 export function applyImpact(ctx, ps, info) {
   if (!ctx || !info) return;
   const speed = info.speed || 0;
   if (speed <= 1.0) return;                 // brushing contact: no consequence
   const kind = info.kind || 'wall';
+  if (kind !== 'train' && inAir(ps)) return;   // the street below cannot touch a helicopter
   const fault = info.fault === 'npc' ? 'npc' : 'player';
   const st = ctx.state;
   const now = (st && typeof st.t === 'number') ? st.t : 0;

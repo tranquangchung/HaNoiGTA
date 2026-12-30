@@ -1,7 +1,7 @@
 // 25_traffic.js — instanced traffic, pedestrians, vendors, trains, traffic lights.
 // Exports buildTraffic(THREE, city, opts). No top-level side effects.
 import { KIT, LAYOUT, TUN, mulberry32, clamp, angLerp, damp } from '../core/00_const.js';
-import { applyImpact } from '../core/32_vehicles.js';
+import { applyImpact, inAir } from '../core/32_vehicles.js';
 
 const LAMP_ON = [0xff0a12, 0xffb020, 0x3aff6e]; // red / amber / green
 const LAMP_OFF = 0x15171c;
@@ -1035,7 +1035,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     if (v.fc != null && target > v.fc) target = v.fc;
     // slow-down repel so traffic parts around the player (skipped while
     // dodging: the rear-ended NPC must accelerate away, not brake again)
-    if (pp && !dodging) {
+    if (pp && !dodging && !inAir(pp)) {
       const dx = px - pp.x, dz = pz - pp.z, d2 = dx * dx + dz * dz;
       if (d2 < 49) {
         const d = Math.sqrt(d2) || 0.001;
@@ -1504,7 +1504,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     // is lightweight records (not _live bodies), so this never double-counts with
     // collideVehicleBodies; applyImpact throttles the consequence regardless.
     vehHitCd -= dt;
-    if (pp && pp.onFoot === false && pp.vehicle && pp.vehicle.state) {
+    if (pp && pp.onFoot === false && pp.vehicle && pp.vehicle.state && !inAir(pp)) {
       const pv = pp.vehicle, pvs = pv.state, pr = pv.dims ? pv.dims.r : 0.6;
       for (let i = 0; i < allV.length; i++) {
         const v = allV[i];
@@ -1647,7 +1647,7 @@ export function buildTraffic(THREE, city, opts = {}) {
           // item 4: a ped crossing on red briskly finishes the carriageway inside the red phase
           if (p.hop && !(p.flee > 0)) sp = Math.max(sp, 1.8);
           if (p.flee > 0) p.flee -= dt;
-          if (pp && !(p.flee > 0)) { const ax = p.x - pp.x, az = p.z - pp.z; if (ax * ax + az * az < 9) sp *= 0.15; }
+          if (pp && !(p.flee > 0) && !inAir(pp)) { const ax = p.x - pp.x, az = p.z - pp.z; if (ax * ax + az * az < 9) sp *= 0.15; }
           // crossing the rails corridor: hurry across so captures never catch
           // a ped mid-track standing still
           if (Math.abs(p.x - LAYOUT.trainSt.x) < 6 && p.z > -985 && p.z < -695) sp *= 2.5;

@@ -196,7 +196,7 @@ export function create(ctx) {
   // light turns red, walking or pushing the bike never count; NPC vehicles are
   // never scanned.
   function redRunScan(p) {
-    if (p.dead || p.onFoot || !p.vehicle) {
+    if (p.dead || p.onFoot || !p.vehicle || p.vehicle.onWater) {     // no traffic lights in the sky or on the lake
       for (let k = 0; k < nNear; k++) { prevD[near[k]] = NaN; pend[near[k]] = 0; }
       return;
     }
