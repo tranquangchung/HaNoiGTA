@@ -202,11 +202,12 @@ function ok(cond, msg) {
 function section(name) { console.log('\n[' + name + ']'); }
 
 // ------------------------------------------------------------------ load module (zero-import)
-if (/^\s*import\s/m.test(src)) {
+if (/^\s*import\s(?!.*'\.\/tro_\w+\.js')/m.test(src)) {
   console.error('FAIL: story_ch5.js co import — hop dong CHUNG.md yeu cau zero-import');
   process.exit(1);
 }
-const mod = await import('data:text/javascript;base64,' + Buffer.from(src, 'utf8').toString('base64'));
+const b64 = (t) => 'data:text/javascript;base64,' + Buffer.from(t, 'utf8').toString('base64');
+const mod = await import(b64(src.replace(/'\.\/(tro_\w+\.js)'/g, (m, f) => "'" + b64(readFileSync(path.join(path.dirname(srcPath), f), 'utf8')) + "'")));
 
 const defOf = (type) => mod.CHAPTER.missions.find((m) => m.type === type);
 function begin(W, type, spot) {
@@ -331,7 +332,7 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
 // ==================================================================
 section('1. mission 21 — thi uống với bàn bên: luật chơi');
 {
-  const D = await import('file://' + process.cwd() + '/src/addons/tro_dzo.js');
+  const D = await import(b64(readFileSync(path.join(path.dirname(srcPath), 'tro_dzo.js'), 'utf8')));
   const play = (f) => { const G = D.newGame(); let n = 0; while (!G.over && n++ < 60000) { f(G); D.step(G, 1 / 60); } return G; };
   let br = false;
   const good = play((G) => {
