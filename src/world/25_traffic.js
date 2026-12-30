@@ -1165,16 +1165,16 @@ export function buildTraffic(THREE, city, opts = {}) {
       let ix = v.x, iz = v.z, ih = h;
       if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
       // code148: near LOD within 30 m, 10 % hysteresis (stays near past 33.3 m);
-      // real figures (v.rig / v.rig2) keep the old body — their pose is sized for it
+      // a real figure (v.rig, 33_crowd.js) takes the place of the kit rider on the same bike
       const d2 = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz);
       const near = !nearOff && (v.nuf ? d2 <= SC_NEAR2 / 0.81 : d2 <= SC_NEAR2);
       v.nuf = near;
-      const swap = near && !v.rig && !v.rig2;
+      const swap = near, ry = v.rig ? -60 : 0;
       if (swap) {
         setInst(scNearBody, nn, ix, 0, iz, ih); setC(scNearBody, nn, i);
-        setInst(scNearRider, nn, ix, 0, iz, ih); setC(scNearRider, nn, i);
-        setInst(scNearHead, nn, ix, 0, iz, ih); setC(scNearHead, nn, i);
-        setInst(scNearHelm, nn, ix, 0, iz, ih); setC(scNearHelm, nn, i);
+        setInst(scNearRider, nn, ix, ry, iz, ih); setC(scNearRider, nn, i);
+        setInst(scNearHead, nn, ix, ry, iz, ih); setC(scNearHead, nn, i);
+        setInst(scNearHelm, nn, ix, ry, iz, ih); setC(scNearHelm, nn, i);
         nn++;
       }
       const hy = swap ? -60 : 0.3;              // hidden wheels: the near bike has its own
@@ -1188,17 +1188,18 @@ export function buildTraffic(THREE, city, opts = {}) {
       setInst(scHead, n, ix, ty, iz, ih); setC(scHead, n, i);
       localOff(ix, iz, ih, 0, 0, 0.55);
       setInst(scLight, n, _lo[0], swap ? 0.95 : 0.74, _lo[2], ih);
+      const cz = v.r2 ? -1.0 : -0.72;           // behind the pillion, not through
       if (v.cargo === 1) {
-        localOff(ix, iz, ih, 0, 0, -0.72);
+        localOff(ix, iz, ih, 0, 0, cz);
         setInst(cargoBox, nBoxN, _lo[0], 0.6, _lo[2], ih); setC(cargoBox, nBoxN, v.cargoIdx);
         nBoxN++;
       } else if (v.cargo === 2) {
-        localOff(ix, iz, ih, 0, 0, -0.72);
+        localOff(ix, iz, ih, 0, 0, cz);
         setInst(cargoBasket, nBasN, _lo[0], 0.62, _lo[2], ih);
         setInst(cargoFlower, nBasN, _lo[0], 0.62, _lo[2], ih); setC(cargoFlower, nBasN, v.cargoIdx);
         nBasN++;
       } else if (v.cargo === 3) {
-        localOff(ix, iz, ih, 0, 0, -0.78);
+        localOff(ix, iz, ih, 0, 0, cz - 0.06);
         setInst(cargoMatt, nMatN, _lo[0], 0.72, _lo[2], ih); setC(cargoMatt, nMatN, v.cargoIdx);
         nMatN++;
       }

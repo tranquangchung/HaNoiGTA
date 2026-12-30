@@ -1300,8 +1300,8 @@ export function buildCrowd(THREE, city, opts = {}) {
       }
     }
     for (const r of RIDERS) if (r.v) {
-      const v = r.v, h = v.h || 0, lz = r.two ? -0.42 : 0.05;
-      cr.set(r.e, v.x + Math.sin(h) * lz, RIDER_Y, v.z + Math.cos(h) * lz, h, v.speed || v.v || 0);
+      const v = r.v, h = v.h || 0, lz = r.two ? -0.54 : -0.15;   // on the seat of the near bike (25_traffic.js)
+      cr.set(r.e, v.x + Math.sin(h) * lz, RIDER_Y + 0.09, v.z + Math.cos(h) * lz, h, v.speed || v.v || 0);
     }
   }
   let nRide = 0;
