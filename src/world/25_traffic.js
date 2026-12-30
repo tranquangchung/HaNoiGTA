@@ -749,10 +749,12 @@ export function buildTraffic(THREE, city, opts = {}) {
     // clipping through. The box hugs the stall VISUAL (pole span 2.1 m across,
     // ~0.7 m deep) rotated by the heading — the old fat 2.4x2.4 axis-aligned
     // box stuck ~0.9 m past the goods toward the walkway (ghostmap over soft).
+    // Height 1.5: the drawn visual tops out at the vendor hat (y1.44) with the
+    // pole beam at y1.3 — the old 2.1 floated 0.66 m above any geometry.
     if (city && city.colliders && typeof city.colliders.add === 'function') {
       const ch = Math.abs(Math.cos(h)), sh = Math.abs(Math.sin(h));
       const ex = 1.05 * ch + 0.4 * sh, ez = 1.05 * sh + 0.4 * ch;
-      const it = city.colliders.add([x - ex, 0, z - ez], [x + ex, 2.1, z + ez]);
+      const it = city.colliders.add([x - ex, 0, z - ez], [x + ex, 1.5, z + ez]);
       it.soft = true;   // a stuck bike squeezes past
       it.name = 'sạp hàng';   // q49: crash toast should name the stall, not "vật cản"
     }
