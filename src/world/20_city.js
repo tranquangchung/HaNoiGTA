@@ -2436,6 +2436,14 @@ export function buildCity(THREE, opts = {}) {
   (function modern() {
     flat.push(T.box(620, 0.05, 580, 690, -0.055, 700, KIT.sidewalk)); // top -0.03: 50 mm under the tile patch
     tiledPatch(620, 580, 690, 700, 0.020, 4);                        // 0.020: 16 mm under the A2 shoulder (0.036), 22 under the grid (0.042/0.046)
+    // a lawn with a stone rim inside every block: bare tiles from tower to tower read as an empty lot
+    const LX = [420, 540, 660, 780, 900], LZ = [[460, 11], [580, 11], [700, 11], [760, 15], [820, 11], [940, 11]];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) {
+      const x0 = LX[i] + 11, x1 = LX[i + 1] - 11, z0 = LZ[j][0] + LZ[j][1], z1 = LZ[j + 1][0] - LZ[j + 1][1];
+      flat.push(T.box(x1 - x0, 0.09, z1 - z0, (x0 + x1) / 2, 0.045, (z0 + z1) / 2, KIT.curb));
+      flat.push(T.box(x1 - x0 - 0.8, 0.12, z1 - z0 - 0.8, (x0 + x1) / 2, 0.06, (z0 + z1) / 2, 0x33761f));
+    }
+    for (const [x, z, w, d] of [[395, 700, 24, 560], [655, 969, 480, 34], [640, 431, 440, 34]]) flat.push(T.box(w, 0.12, d, x, 0.06, z, 0x33761f));   // and round the edge
     function windowTex(seedN) {
       const cv = document.createElement('canvas');
       cv.width = 64; cv.height = 128;
@@ -2469,6 +2477,11 @@ export function buildCity(THREE, opts = {}) {
       const [tx, tz, w, d, h] = tw8;
       flat.push(T.box(w + 12, 6, d + 12, tx, 3, tz, KIT.concrete));           // podium
       flat.push(T.box(w + 12.6, 0.5, d + 12.6, tx, 6.1, tz, KIT.curb));
+      flat.push(T.box(w + 12.2, 3.1, d + 12.2, tx, 1.75, tz, 0x2f5266));        // shop windows round the podium
+      for (let k = -3; k <= 3; k++) {                                           // and pillars between them
+        flat.push(T.box(0.5, 3.1, d + 12.4, tx + k * (w + 11) / 6, 1.75, tz, KIT.concrete));
+        flat.push(T.box(w + 12.4, 3.1, 0.5, tx, 1.75, tz + k * (d + 11) / 6, KIT.concrete));
+      }
       const tex = windowTex(100 + i * 17);
       tex.repeat.set(Math.max(1, Math.round(w / 22)), Math.max(1, Math.round(h / 42)));
       const geos = [];

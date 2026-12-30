@@ -198,11 +198,13 @@ export function create(ctx) {
     g.fillText('Vượt đèn đỏ, quá 70 km/h', 256, 196); g.fillText('mất ' + vnd(CAM_FEE), 256, 240);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const L = [].concat(...cams.map((k) => k.boards)), grp = ctx.scene || city.group;
-    const board = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 1.92), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), L.length);
+    const board = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 1.92), new THREE.MeshBasicMaterial({ map: tex }), L.length);
     const grey = new THREE.MeshLambertMaterial({ color: 0x8b9096 });
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.07, 4.4, 6), grey, L.length);
+    const back = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 1.92, 0.05), grey, L.length);   // the writing is on the front only
     L.forEach((b, i) => {
       Q.setFromAxisAngle(UP, b.ry);
+      back.setMatrixAt(i, M.compose(P.set(b.x + Math.sin(b.ry) * 0.05, 3.9, b.z + Math.cos(b.ry) * 0.05), Q, ONE));
       board.setMatrixAt(i, M.compose(P.set(b.x + Math.sin(b.ry) * 0.08, 3.9, b.z + Math.cos(b.ry) * 0.08), Q, ONE));
       pole.setMatrixAt(i, M.compose(P.set(b.x, 2.2, b.z), Q, ONE));
     });
@@ -215,7 +217,7 @@ export function create(ctx) {
       eye.setMatrixAt(i, M.compose(P.set(x, 6.5, z), Q, ONE));
       lens.setMatrixAt(i, M.compose(P.set(x + Math.sin(s.ry) * 0.31, 6.5, z + Math.cos(s.ry) * 0.31), Q, ONE));
     });
-    for (const m of [board, pole, eye, lens]) { m.name = 'cam'; m.frustumCulled = false; grp.add(m); }
+    for (const m of [board, back, pole, eye, lens]) { m.name = 'cam'; m.frustumCulled = false; grp.add(m); }
   }
   // the first gentle jobs run with heatCap 0: no fines there either
   const lenient = () => ctx.police && ctx.police.heatCap === 0;
