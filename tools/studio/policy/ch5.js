@@ -1,4 +1,4 @@
-// Chapter 5: rhythm chug (ch5_dzo), whack-a-mole (ch5_dapchuot), the victory-ride convoy (ch5_dibao),
+// Chapter 5: beer sliding (ch5_daybia), whack-a-mole (ch5_dapchuot), the victory-ride convoy (ch5_dibao),
 // the flag-following crossing (ch5_dendo, no fail branch) and wheeling Beo home (ch5_daybeo).
 (() => {
 const P = window.PILOT, pol = P.policy;
@@ -13,14 +13,24 @@ const rhythm = (c, o) => {
   const b = P.beacons()[0];
   if (b && dTo(b) > 3) P.drive(b, 3.2, 2); // walk to the table (taps count from anywhere, but play it straight)
 };
-// ch5_dzo: hold Space until nearly out of breath, let go, repeat; arrows keep the glass at the mouth. bad = never lets go
-let breathe = false;
-pol.ch5_dzo = (c, o) => {
-  const G = c.st.G; if (!G) return;
-  if (G.phase !== 'uong') { P.hold('Space', !!o.bad); P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0); breathe = false; return; }
-  if (G.breath > 0.82) breathe = true; else if (G.breath < 0.12) breathe = false;
-  P.hold('Space', o.bad ? 1 : !breathe);
-  P.hold('ArrowLeft', !o.bad && G.drift > 0.2); P.hold('ArrowRight', !o.bad && G.drift < -0.2);
+// ch5_daybia: greedy counter-hopping — catch the returning glass with the least
+// time left, else push for the customer nearest the taps. bad = mash Space blind.
+pol.ch5_daybia = (c, o) => {
+  const G = c.st && c.st.G; if (!G || G.phase !== 'play' || c.st.over) return;
+  if (o.bad) { if (Math.random() < 0.02) P.tap('Space'); return; }
+  if ((c.st.botT = (c.st.botT || 0) - 1 / 60) > 0) return;
+  let best = -1, bt = 1e9;                                               // seconds until each counter goes wrong
+  for (let l = 0; l < 4; l++) {
+    let t = 1e9;
+    for (const g of G.gl) if (g.lane === l && g.st === 'back') t = Math.min(t, (c.st.api.SEND - g.s) / c.st.api.GLB);
+    const w = G.kids.filter((k) => k.lane === l && k.st === 'walk').length, f = G.gl.filter((g) => g.lane === l && g.st === 'out').length;
+    if (w > f) t = Math.min(t, Math.min(...G.kids.filter((k) => k.lane === l && k.st === 'walk').map((k) => (c.st.api.TAPU - k.s) / k.v)) * 0.4);
+    if (t < bt) { bt = t; best = l; }
+  }
+  if (best < 0 || bt > 1e8) return;
+  if (best !== G.lane) { P.tap((best - G.lane + 4) % 4 <= 2 ? 'ArrowDown' : 'ArrowUp'); c.st.botT = 0.1; return; }
+  const w = G.kids.filter((k) => k.lane === best && k.st === 'walk').length, f = G.gl.filter((g) => g.lane === best && g.st === 'out').length;
+  if (w > f) { P.tap('Space'); c.st.botT = 0.18; }
 };
 
 // ch5_dapchuot: tap the arrow toward the oldest 'up' rat; bad = mash random keys,

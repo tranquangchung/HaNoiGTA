@@ -105,6 +105,7 @@ export function create(ctx) {
   function uiBusy() {
     const v = ctx.player && ctx.player.state && ctx.player.state.vehicle;
     if (v && v.isBoat) { busyWhy = 'boat'; return true; }   // the boat has its own key line on the same spot
+    if (ctx.freeCam) { busyWhy = 'minigame'; return true; }          // a mini-game has its own camera and keys
     if (ctx.state.paused) { busyWhy = 'paused'; return true; }
     if (!ctx.state.started) { busyWhy = 'notstarted'; return true; }
     for (const id of BUSY) {

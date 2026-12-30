@@ -1,4 +1,4 @@
-import { troDzo } from './tro_dzo.js';
+import { troDaybia } from './tro_daybia.js';
 import { troDibao } from './tro_dibao.js';
 import { troDendo } from './tro_dendo.js';
 import { troDapchuot } from './tro_dapchuot.js';
@@ -143,7 +143,7 @@ export const SPOTS = {
 
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
-  ch5_dzo: troDzo,
+  ch5_daybia: troDaybia,
   ch5_dibao: troDibao,
   ch5_dendo: troDendo,
   ch5_dapchuot: troDapchuot,
@@ -157,8 +157,7 @@ export const CHAPTER = {
   quote: 'Mãi keo anh em ơi, dzô!',
   missions: [
     {
-      id: 'ch5m21', num: 21, title: 'Dzô đúng nhịp', type: 'ch5_dzo', cost: 90000,
-      needLine: { sp: 'Béo', vi: 'Khoan, ví mày có {M} à? Bàn này hết {N} cơ! Đi kiếm thêm đi, anh em giữ ghế cho. Ghế thôi nhé, bia thì không đợi.' },
+      id: 'ch5m21', num: 21, title: 'Dzô!', type: 'ch5_daybia',
       giver: {
         name: 'Béo (bia hơi Tạ Hiện)', short: 'Béo',
         where: { vi: 'Bia hơi Tạ Hiện, bàn nhựa ngoài vỉa hè', en: 'Ta Hien beer street, plastic table on the sidewalk' },
@@ -167,28 +166,31 @@ export const CHAPTER = {
         objEn: 'Find Beo — Ta Hien beer street (Q to talk)',
       },
       intro: [
-        { sp: 'Béo', vi: 'Minh ơi, bàn bên thách mình thi uống! Thua là trả tiền bia cả hai bàn!' },
-        { sp: 'Minh', vi: 'Thế thắng thì sao?' },
-        { sp: 'Béo', vi: 'Thắng thì... mày chỉ phải trả bàn mình thôi.' },
+        { sp: 'Béo', vi: 'Minh! Tao trông quán bia hộ chú tao, mà khách vào đông quá!' },
+        { sp: 'Minh', vi: 'Thế mày làm gì?' },
+        { sp: 'Béo', vi: 'Tao uống thử xem bia có ngon không.' },
       ],
       objective: {
-        vi: 'Thi uống với bàn bên. Béo hô DZÔ! thì giữ Space để tu, nhả ra để thở. Cốc lệch khỏi miệng thì bấm ← → kéo về.',
-        en: 'Out-drink the next table. On "DZÔ!" hold Space to drink, let go to breathe. Arrows pull the glass back to your mouth.',
+        vi: 'Mũi tên lên, xuống để đổi quầy, Space để đẩy cốc bia cho khách. Nhớ đỡ cốc không trượt về. Vỡ 3 cốc hoặc khách chạm tới vòi bia là làm lại.',
+        en: 'Up/Down arrows switch counters, Space pushes a beer glass to a customer. Remember to catch the glass sliding back. Break 3 glasses or let a customer reach the taps and you start over.',
       },
       params: {},
       success: [
-        { sp: '', vi: 'Bàn bên gục cả ba. Hóa đơn được đặt xuống, cả bàn im bặt quay sang nhìn Minh.' },
-        { sp: 'Béo', vi: 'Mày mời mà?' },
+        { sp: 'Minh', vi: 'Phục vụ xong bốn mươi cốc rồi đấy! Bia ngon không?' },
+        { sp: 'Béo', vi: 'Tao chưa chắc. Cho tao thử cốc nữa.' },
       ],
       fail: [
-        { sp: '', vi: 'Minh gục trước. Bàn bên gọi thêm một đĩa nem, tính vào hóa đơn của Minh.' },
-        { sp: 'Béo', vi: 'Dậy đi Minh! Uống lại ván nữa, tao không mang ví!' },
+        { sp: 'Béo', vi: 'Vỡ hết cốc rồi! Tao phải uống bằng bát à?' },
       ],
-      joke: 'Béo mời, Minh trả. Đúng nhịp như mọi lần.',
+      joke: '',
       captions: [
-        CAP('Hôm nay khao anh em. Mai ăn mì tôm.', '@beo_tahien', 'hôm nay Minh khao, mai Minh khóc 🍺'),
-        CAP('Mãi keo 🍻 (keo dính ví)', '@coi_hangbo', 'mai lại keo tiếp'),
-        CAP('Tôi không say. Tôi chỉ đang nhìn thế giới hơi nghiêng.', '@me_Minh', 'về nhà ngay'),
+        {
+          text: 'Đẩy bốn mươi cốc bia. Không uống giọt nào.',
+          comments: [
+            { user: '@beo_tahien', text: 'Tao uống hộ rồi' },
+            { user: '@chu_cua_beo', text: 'Sao thùng bia vơi một nửa thế?' },
+          ],
+        },
       ],
     },
     {
