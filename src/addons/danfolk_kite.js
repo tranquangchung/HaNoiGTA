@@ -200,9 +200,9 @@ export function create(ctx) {
 
   // ---- play state
   let active = false;
-  const K = { t: 0, alt: 0, line: 0, lift: 0, lat: 0, latV: 0, wind: 0, gust: 0, side: 0, strain: 0, snap: 0, down: 0, passed: 0, won: 0, next: 0 };
+  const K = { t: 0, alt: 0, line: 0, lift: 0, lat: 0, latV: 0, wind: 0, gust: 0, side: 0, strain: 0, snap: 0, down: 0, passed: 0, won: 0, next: 0, wait: 0, cheer: 0 };
   function relaunch() {
-    Object.assign(K, { alt: 9, line: 14, lift: 0.65, lat: 0, latV: 0, wind: 0.8, gust: 0.8, side: 0, strain: 0, snap: 0, down: 0, passed: 0, won: 0, next: K.t + 5 });
+    Object.assign(K, { alt: 9, line: 14, lift: 0.65, lat: 0, latV: 0, wind: 0.8, gust: 0.8, side: 0, strain: 0, snap: 0, down: 0, passed: 0, won: 0, next: K.t + 5, wait: 0, cheer: 0 });
     sndLift();
   }
   function startPlay() {
@@ -237,10 +237,11 @@ export function create(ctx) {
     const why = blockedWhy();
     if (why) { endPlay('interrupt'); return; }
     K.t += h;
+    if (K.wait) return;
     if (K.down > 0) {                                  // lying in the grass or gone with the wind
       K.down -= h;
       if (K.snap >= 1) { K.alt += 9 * h; K.line += 26 * h; } else K.alt = Math.max(0, K.alt - 22 * h);
-      if (K.down <= 0) relaunch();
+      if (K.down <= 0) { K.down = 0; K.wait = 1; }     // the next kite goes up when the player says so
       return;
     }
     if (K.t > K.next) {                                // the wind changes its mind every few seconds
@@ -282,8 +283,8 @@ export function create(ctx) {
         `Passed ${who}'s kite (${m} m)!`, '#8be28b');
     }
     if (!K.won && K.alt >= GOAL) {
-      K.won = 1; sndLift();
-      toast(`🏆 ${GOAL} m! Diều cao nhất bãi sông Hồng. Ba đứa trẻ gọi Minh là "đại ca diều".`, `🏆 ${GOAL} m! The highest kite on the Red River.`, '#f1c40f');
+      K.won = 1; K.cheer = K.t + 8; sndLift();
+      toast(`🏆 ${GOAL} m! Diều cao nhất bãi sông Hồng. Ba đứa trẻ gọi Minh là "đại ca diều". Thả tiếp phá kỷ lục, hoặc bấm B cất diều.`, `🏆 ${GOAL} m! The highest kite on the Red River. Fly on for a record, or press B to stop.`, '#f1c40f');
     }
     if (K.alt > store.kiteBest) { store.kiteBest = K.alt; saveT -= h; if (saveT <= 0) { saveT = 2; save(); } }
   }
@@ -296,7 +297,11 @@ export function create(ctx) {
   let meterT = 0, kt = 0;
   function frame(dt) {
     // step the kids' idle clips — raw charLib spawns are not auto-updated
-    for (const k of kids) if (k.p && k.p.char && k.p.char.update) k.p.char.update(dt);
+    kids.forEach((k, i) => {
+      if (!k.p) return;
+      if (k.p.char && k.p.char.update) k.p.char.update(dt);
+      k.p.group.position.y = active && K.t < K.cheer ? Math.abs(Math.sin(K.t * 6 + i)) * 0.3 : 0;
+    });
     const p = ps();
     if (p) {
       const d = Math.hypot(p.x - SPOT.x, p.z - SPOT.z);
@@ -345,12 +350,14 @@ export function create(ctx) {
       document.body.appendChild(meterEl);
     }
     if (meterEl) meterEl.style.display = on ? '' : 'none';
+    const jb = document.getElementById('st-panel'); if (jb) jb.style.visibility = on ? 'hidden' : '';   // the job box would lie over this line in a small window
     if (on) refreshMeter();
   }
   function refreshMeter() {
     if (!mTxt) return;
+    if (K.wait) { mTxt.textContent = `🪁 ${K.snap >= 1 ? 'Diều bay mất rồi' : 'Diều rơi rồi'} · J thả diều mới · B nghỉ · kỷ lục ${Math.round(store.kiteBest)} m`; meterEl.style.borderColor = 'rgba(255,255,255,.25)'; return; }
     const w = K.wind > 1.02 ? 'MẠNH, thả ↓' : K.wind < 0.72 ? 'yếu, giật ↑' : 'vừa', n = Math.round(K.snap * 6);
-    const to = K.passed < RIVALS.length ? 'vượt diều ' + RIVALS[K.passed][0] + ' ' + RIVALS[K.passed][1] + ' m' : K.won ? 'nhất bãi rồi!' : 'lên ' + GOAL + ' m';
+    const to = K.passed < RIVALS.length ? 'vượt diều ' + RIVALS[K.passed][0] + ' ' + RIVALS[K.passed][1] + ' m' : K.won ? 'phá kỷ lục ' + Math.round(store.kiteBest) + ' m' : 'lên ' + GOAL + ' m';
     mTxt.textContent = `🪁 Cao ${Math.round(K.alt)} m · đích: ${to} · gió ${w} · dây căng ${'▮'.repeat(n)}${'▯'.repeat(6 - n)} · B ra`;
     meterEl.style.borderColor = K.strain > 1 ? '#ff5a3c' : 'rgba(255,255,255,.25)';
   }
@@ -365,7 +372,7 @@ export function create(ctx) {
     lastSeen[e.code] = performance.now();
     if (e.code === 'Escape' || e.code === 'KeyB') { endPlay('exit'); return true; }
     if (e.auto || e.repeat) return true;                    // held feed: consumed, no tap action
-    if (e.code === 'Space' && K.down > 0) { relaunch(); return true; }
+    if ((e.code === 'KeyJ' || e.code === 'Space') && (K.wait || K.down > 0)) { if (K.wait) relaunch(); return true; }
     return /^(Arrow(Up|Down|Left|Right)|Space|Enter)$/.test(e.code);
   }
 
@@ -398,7 +405,7 @@ export function create(ctx) {
   ctx.danfolk.kite = {
     spot: SPOT,
     start: () => { if (canPlay()) startPlay(); },
-    state: () => ({ active, alt: K.alt, line: K.line, lat: K.lat, down: K.down > 0, snap: K.snap, wind: K.wind, strain: K.strain, passed: K.passed, won: !!K.won, best: store.kiteBest }),
+    state: () => ({ active, alt: K.alt, line: K.line, lat: K.lat, down: K.down > 0, wait: !!K.wait, snap: K.snap, wind: K.wind, strain: K.strain, passed: K.passed, won: !!K.won, best: store.kiteBest }),
   };
 
   return {
@@ -409,7 +416,7 @@ export function create(ctx) {
       { key: 'B', vi: 'Chơi / dừng thả diều ở bãi sông gần cầu Long Biên', en: 'Play / stop kite flying at the riverside spot by Long Bien' },
       { key: '← / →', vi: 'Giữ diều khỏi bị gió tạt', en: 'Steer the kite left / right' },
       { key: '↑ / ↓', vi: 'Giật dây khi gió yếu / thả dây khi gió mạnh (thả thì diều bay cao thêm)', en: 'Tug in a lull / let string out in a gust (more string = higher)' },
-      { key: 'Space', vi: 'Thả lại khi diều rơi (không phạt)', en: 'Relaunch after a crash (no penalty)' },
+      { key: 'J', vi: 'Thả diều mới khi diều rơi hoặc đứt dây (không phạt)', en: 'Relaunch after a crash (no penalty)' },
       { key: 'Esc / B', vi: 'Ra khỏi trò chơi', en: 'Exit the game' },
     ],
   };

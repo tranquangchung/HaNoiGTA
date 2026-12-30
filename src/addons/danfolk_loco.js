@@ -184,13 +184,13 @@ export function create(ctx) {
 
   // ---- play state
   let active = false;
-  const H = { cell: 0, round: ROUND, bal: 0, air: 0, dur: 0, x0: 0, x1: 0, to: 0, slip: 0, slipMsg: null };
+  const H = { cell: 0, round: ROUND, bal: 0, air: 0, dur: 0, x0: 0, x1: 0, to: 0, slip: 0, slipMsg: null, won: 0, wonAt: 0, best: false };
   let upHeld = false;
   function startPlay() {
     if (active || !canPlay()) return;
     if (!ac) audioInit();
     if (!root) build();
-    active = true;
+    active = true; H.won = 0;
     H.cell = 0; H.round = ROUND; H.bal = 0; H.air = 0; H.slip = 0; upHeld = false;
     redrawGrid();
     placeAtCell();   // stand on the chalk row, not wherever walk-up left us
@@ -244,18 +244,19 @@ export function create(ctx) {
     sndWin();
     const best = !store.hopBest || t < store.hopBest;
     if (best) { store.hopBest = t; save(); }
-    toast(`🏆 Vượt hết 10 ô trong ${t.toFixed(1)}s${best ? ' — KỶ LỤC MỚI!' : ''} — có ô mới rồi, chơi lại đi`,
-      `🏆 All 10 cells in ${t.toFixed(1)}s${best ? ' — NEW RECORD!' : ''} — fresh grid next`, '#f1c40f');
+    toast(`🏆 Vượt hết 10 ô trong ${t.toFixed(1)}s${best ? ' — KỶ LỤC MỚI!' : ''} Bấm J chơi ván nữa.`,
+      `🏆 All 10 cells in ${t.toFixed(1)}s${best ? ' — NEW RECORD!' : ''} Press J for another go.`, '#f1c40f');
     if (kids[0]) toast('Nhóc lò cò: "Anh nhảy nhanh như thỏ ấy!"', 'Hopping kid: "You hop like a rabbit!"');
-    resetPass();
+    H.won = t; H.wonAt = performance.now(); H.best = best;   // stay on the last cell and enjoy it: J starts the next go
   }
 
   // ---- fixed-step update
   function update(h) {
     if (!active) return;
     if (blockedWhy()) { endPlay('interrupt'); return; }
-    H.round -= h;
     const p = ps();
+    if (H.won) { p.x = cellX(N - 1); p.z = SPOT.z; return; }
+    H.round -= h;
     if (H.air > 0) {
       H.air = Math.max(0, H.air - h);
       p.x = H.x0 + (H.x1 - H.x0) * (1 - H.air / H.dur); p.z = SPOT.z; p.heading = Math.PI / 2;
@@ -275,7 +276,7 @@ export function create(ctx) {
   let meterT = 0;
   function frame(dt) {
     // step the kids' idle/sit clips — raw charLib spawns are not auto-updated
-    for (const k of kids) if (k.char && k.char.update) k.char.update(dt);
+    kids.forEach((k, i) => { if (k.char && k.char.update) k.char.update(dt); k.group.position.y = H.won && active ? Math.abs(Math.sin(performance.now() / 170 + i)) * 0.28 : 0; });
     const p = ps();
     if (p) {
       const d = Math.hypot(p.x - SPOT.x, p.z - SPOT.z);
@@ -285,10 +286,12 @@ export function create(ctx) {
       if (active) {
         // along the row from behind, so the next cells and the pebbles are in view
         ctx.freeCam = { p: [p.x - 3.8, (p.y > 1 ? 1 : 0) + 2.6, SPOT.z - 1.7], l: [p.x + 2.6, 0.5, SPOT.z] };
+        if (H.won) ctx.freeCam = { p: [p.x + 4.4, 1.9, SPOT.z - 1.2], l: [p.x - 1, 1.15, SPOT.z + 0.4] };   // round to the front for the cheering
         // one foot up; the free leg swings and the arms balance as time runs out
         const pc = ctx.player.pchar, gb = (n) => pc && pc.group.getObjectByName(n);
         const ul = gb('UpperLegR'), ll = gb('LowerLegR'), al = gb('UpperArmL'), ar = gb('UpperArmR');
-        const down = H.slip > 0 || (H.cell === 0 && !H.air), sway = down || H.air ? 0 : (1 - H.bal / BALANCE) * Math.sin(performance.now() / 70) * 0.35;
+        const down = H.won || H.slip > 0 || (H.cell === 0 && !H.air), sway = down || H.air ? 0 : (1 - H.bal / BALANCE) * Math.sin(performance.now() / 70) * 0.35;
+        if (H.won && al && ar) { al.rotation.z += 2.5; ar.rotation.z -= 2.5; }   // both arms up
         if (ul && ll && !down) { ul.rotation.x = -0.75; ll.rotation.x = 1.5; }
         if (al && ar && !down && !ctx.state.paused) { al.rotation.z += 0.7 + sway; ar.rotation.z -= 0.7 - sway; }
       }
@@ -315,10 +318,12 @@ export function create(ctx) {
       document.body.appendChild(meterEl);
     }
     if (meterEl) meterEl.style.display = on ? '' : 'none';
+    const jb = document.getElementById('st-panel'); if (jb) jb.style.visibility = on ? 'hidden' : '';   // the job box would lie over this line in a small window
     if (on) refreshMeter();
   }
   function refreshMeter() {
     if (!mTxt) return;
+    if (H.won) { mTxt.textContent = `🏆 Xong 10 ô trong ${H.won.toFixed(1)}s${H.best ? ', kỷ lục mới!' : `, kỷ lục ${store.hopBest.toFixed(1)}s`} · J chơi ván nữa · B nghỉ`; return; }
     const next = H.cell + 1, k = Math.max(0, Math.ceil(H.bal / BALANCE * 5));
     const tip = pebbles.includes(next) ? 'Ô trước có SỎI: giữ ↑ rồi bấm J' : 'Bấm J để nhảy';
     mTxt.textContent = `🦩 Ô ${Math.min(next, N)}/${N} · ${tip} · thăng bằng ${H.cell ? '▮'.repeat(k) + '▯'.repeat(5 - k) : '▮▮▮▮▮'} · còn ${Math.max(0, H.round).toFixed(0)}s · B/Esc ra`;
@@ -335,7 +340,11 @@ export function create(ctx) {
     lastSeen[e.code] = performance.now();
     if (e.code === 'Escape' || e.code === 'KeyB') { endPlay('exit'); return true; }
     if (e.auto || e.repeat) return true;
-    if (e.code === 'KeyJ' || e.code === 'KeyK' || e.code === 'Space') { hop(upHeld); return true; }
+    if (e.code === 'KeyJ' || e.code === 'KeyK' || e.code === 'Space') {
+      if (H.won) { if (performance.now() - H.wonAt > 700) { H.won = 0; redrawGrid(); resetPass(); } }   // a late extra tap does not skip the cheering
+      else hop(upHeld);
+      return true;
+    }
     if (e.code === 'ArrowUp') { upHeld = true; return true; }
     return /^(Arrow(Left|Right|Down)|Enter)$/.test(e.code);
   }
@@ -370,7 +379,7 @@ export function create(ctx) {
   ctx.danfolk.loco = {
     spot: SPOT,
     start: () => { if (canPlay()) startPlay(); },
-    state: () => ({ active, cell: H.cell, pebbles: pebbles.slice(), best: store.hopBest, air: H.air, slip: H.slip, bal: H.bal }),
+    state: () => ({ active, cell: H.cell, won: H.won, pebbles: pebbles.slice(), best: store.hopBest, air: H.air, slip: H.slip, bal: H.bal }),
     press: () => hop(false), jump: () => hop(true),
   };
 

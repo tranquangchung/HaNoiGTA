@@ -12,6 +12,8 @@ async def run(g):
         if k == 1: print('cho', await g.js("JSON.stringify([GH.player.state.x,GH.player.state.y,GH.player.state.z,GH.city.groundY(GH.player.state.x,GH.player.state.z)].map(v=>+v.toFixed(2)))")); await g.shot('dung')
         if await g.js("T.some(t=>/Vượt hết/.test(t))") in (True, 'true'): break
     print('KQ thang', await g.js("JSON.stringify([T.slice(-3),L.state()])"))
+    print('KQ an mung 5 giay', await g.js("(()=>{const x=GH.player.state.x;ST(300);__render();__render();return JSON.stringify([L.state().cell,!!L.state().won,+(GH.player.state.x-x).toFixed(2),[...document.querySelectorAll('div')].map(e=>e.children.length?'':e.textContent).filter(t=>/ván nữa/.test(t))])})()")); await g.shot('mung')
+    await asyncio.sleep(.8); print('KQ J van moi', await g.js("PILOT.tap('KeyJ');ST(5);JSON.stringify([L.state().cell,L.state().won,L.state().active])"))
     print('KQ dung lau', await g.js("T.length=0;PILOT.tap('KeyJ');ST(240);JSON.stringify([T,L.state().cell])"))
     print('KQ nhay coc', await g.js("T.length=0;while(L.state().pebbles.includes(1))1;PILOT.hold('ArrowUp',1);PILOT.tap('KeyJ');ST(90);PILOT.hold('ArrowUp',0);JSON.stringify([T,L.state().cell])"))
     print('KQ dam soi', await g.js("T.length=0;for(let i=0;i<9&&!T.length;i++){PILOT.tap('KeyJ');ST(32);if(L.state().slip>0)ST(60)}JSON.stringify([T,L.state().cell])"))
