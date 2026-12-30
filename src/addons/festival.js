@@ -12,6 +12,7 @@
 // Nothing is built while no festival is on; everything is disposed when it ends.
 // Test hooks: ctx.festival = { today(), setDay(n), fireworksNow(kind), stats() }.
 import { getLib } from '../world/35_chars.js';
+import { buildLion } from './lan.js';
 
 const SAVE_KEY = 'hanoi36_festival';
 const DPM = 2, YEAR = DPM * 12, START_DAY = 12;
@@ -268,37 +269,8 @@ export function create(ctx) {
       return out;
     }
     const red = bag.mat(new THREE.MeshLambertMaterial({ color: 0xd42a1e, emissive: 0x200400 }));
-    const gold = bag.mat(new THREE.MeshLambertMaterial({ color: 0xf2c230, emissive: 0x201400 }));
-    const white = bag.mat(new THREE.MeshLambertMaterial({ color: 0xffffff }));
-    const dark = bag.mat(new THREE.MeshLambertMaterial({ color: 0x22252b }));
-    const pink = bag.mat(new THREE.MeshLambertMaterial({ color: 0xf5b49a }));
-    const box = (w, h, d) => bag.geo(new THREE.BoxGeometry(w, h, d));
-    const lion = new THREE.Group();
-    const head = new THREE.Group();
-    head.add(new THREE.Mesh(box(1.0, 0.8, 0.9), red));
-    const brow = new THREE.Mesh(box(1.06, 0.18, 0.3), gold); brow.position.set(0, 0.32, 0.35); head.add(brow);
-    const eyeG = bag.geo(new THREE.SphereGeometry(0.12, 8, 6));
-    for (const sx of [-0.27, 0.27]) { const e = new THREE.Mesh(eyeG, white); e.position.set(sx, 0.18, 0.47); head.add(e); }
-    const horn = new THREE.Mesh(bag.geo(new THREE.ConeGeometry(0.1, 0.35, 6)), gold); horn.position.set(0, 0.55, 0.1); head.add(horn);
-    const jaw = new THREE.Mesh(box(0.9, 0.16, 0.6), gold); jaw.position.set(0, -0.42, 0.18); head.add(jaw);
-    const beard = new THREE.Mesh(box(0.6, 0.3, 0.06), white); beard.position.set(0, -0.62, 0.42); head.add(beard);
-    lion.add(head);
-    const segGeo = box(0.95, 0.65, 0.62);
-    const segs = [];
-    for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(segGeo, k % 2 ? gold : red); lion.add(m); segs.push(m); }
-    const legGeo = bag.geo(new THREE.CylinderGeometry(0.08, 0.08, 0.85, 6)); legGeo.translate(0, -0.42, 0);
-    const legs = [];
-    for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(legGeo, dark); lion.add(m); legs.push(m); }
-    // Ông Địa: big pink round face, yellow robe
-    const ongDia = new THREE.Group();
-    const face = new THREE.Mesh(bag.geo(new THREE.SphereGeometry(0.36, 12, 10)), pink); face.position.y = 1.45; ongDia.add(face);
-    const robe = new THREE.Mesh(bag.geo(new THREE.CylinderGeometry(0.28, 0.42, 1.2, 8)), gold); robe.position.y = 0.6; ongDia.add(robe);
-    const fan = new THREE.Mesh(box(0.5, 0.35, 0.02), white); fan.position.set(0.4, 1.2, 0.1); ongDia.add(fan);
-    // drum cart
-    const drum = new THREE.Group();
-    const dr = new THREE.Mesh(bag.geo(new THREE.CylinderGeometry(0.42, 0.42, 0.5, 14)), red); dr.rotation.x = Math.PI / 2; dr.position.y = 1.0; drum.add(dr);
-    const cart = new THREE.Mesh(box(0.9, 0.12, 0.9), dark); cart.position.y = 0.55; drum.add(cart);
-    bag.group.add(lion, ongDia, drum);
+    const L = buildLion(THREE, bag), ongDia = L.ongDia, drum = L.drum;
+    bag.group.add(L.lion, ongDia, drum);
     // walkers from the char lib (drummer + flag bearers); capsules if the lib is absent
     const lib = getLib();
     const walkers = [];
@@ -355,23 +327,16 @@ export function create(ctx) {
       update(h) {
         st.t += h;
         st.s += 1.15 * h;
-        const rear = Math.max(0, Math.sin(st.t * 0.8)) ** 6;      // periodic rear-up
-        const hp = place(head, st.s, 1.05 + 0.18 * Math.sin(st.t * 7) + rear * 1.1);
-        st.x = hp.x; st.z = hp.z; st.h = hp.h;
-        head.rotation.y += 0.35 * Math.sin(st.t * 2.3);
-        head.rotation.x = -0.25 * rear;
-        for (let k = 0; k < segs.length; k++) {
-          place(segs[k], st.s - 0.75 * (k + 1), 0.95 + 0.12 * Math.sin(st.t * 7 - k * 0.9) + rear * (0.6 - k * 0.15));
-        }
-        for (let k = 0; k < 4; k++) {
-          const l = legs[k];
-          place(l, st.s - (k < 2 ? 0.2 : 2.6), 0.85);
-          l.position.x += Math.cos(tmp.h) * (k % 2 ? 0.25 : -0.25);
-          l.position.z -= Math.sin(tmp.h) * (k % 2 ? 0.25 : -0.25);
-          l.rotation.x = 0.6 * Math.sin(st.t * 7 + k * Math.PI);
-        }
+        at(st.s, tmp); st.x = tmp.x; st.z = tmp.z; st.h = tmp.h;
+        L.lion.visible = Math.hypot(ctx.camera.position.x - st.x, ctx.camera.position.z - st.z) < 160;
+        if (L.lion.visible) L.pose(st.t, st.s, at);
+        // where the troupe stands: traffic waits behind it (25_traffic.js listFolk)
+        const TP = ctx.parade || (ctx.parade = []);
+        [3.2, 0, -1.5, -3, -6.5, -8.5].forEach((d2, k) => { const p = TP[k] || (TP[k] = { x: 0, z: 0 }); at(st.s + d2, tmp); p.x = tmp.x; p.z = tmp.z; });
+        TP.t = st.t;
+        const rz = ongDia.rotation.z;
         place(ongDia, st.s + 3.2, 0.05 * Math.abs(Math.sin(st.t * 4)));
-        fan.rotation.z = 0.6 * Math.sin(st.t * 5);
+        ongDia.rotation.z = rz; ongDia.rotation.y += Math.PI + 0.5 * Math.sin(st.t * 0.9);      // dances backwards, facing the lion
         place(drum, st.s - 6.5, 0);
         walkers.forEach((ch, k) => {
           place(ch.group, st.s - 8.2 - k * 1.6, 0);
@@ -418,6 +383,7 @@ export function create(ctx) {
         kidIM.instanceMatrix.needsUpdate = true;
       },
       dispose() {
+        ctx.parade = null;
         for (const ch of walkers) {
           if (ch.fallback) continue;
           if (ch.mixer) { ch.mixer.stopAllAction(); ch.mixer.uncacheRoot(ch.group); }
