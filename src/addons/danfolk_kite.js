@@ -1,11 +1,16 @@
 // danfolk_kite.js — Thả diều: kids fly kites on the riverside grass by Long Bien bridge.
-// The player joins in: ← → steer the kite, ↑ ↓ reel in / let out string; wind drifts gently.
-// A crash just means relaunch (Space or auto), no penalty. Best altitude in localStorage.
+// The player joins in and has to read the wind: a gust strains the string (let it
+// out with ArrowDown or it snaps), a lull drops the kite (tug with ArrowUp),
+// ArrowLeft/Right hold it against the side wind. Pass the three kids' kites, then
+// reach GOAL metres. Best altitude in localStorage.
 // Spot (975,-180). NPCs built <120 m, torn down >150 m. Play 6:00-21:00, rest in rain.
 import { getLib } from '../world/35_chars.js';
 
 const SAVE_KEY = 'hanoi36_danfolk';
 const SPOT = { x: 975, z: -180 };
+const GOAL = 80;                    // m
+const RIVALS = [['Tí', 25], ['Bống', 42], ['Cu Bin', 60]];   // the kids' kites, m
+const DIR = { x: 0.8, z: -0.6 };    // downwind: over the river
 const R_INVITE = 14, R_BUILD = 120, R_TEARDOWN = 150;
 
 export function create(ctx) {
@@ -118,88 +123,104 @@ export function create(ctx) {
     if (p.char && p.char.dispose) { try { p.char.dispose(); } catch { /* ok */ } }
   }
 
-  // ---- kite mesh: diamond + curling tail + string
+  // ---- kite mesh: a flat paper diamond on two bamboo sticks, with a ribbon tail
   function diamond(size, c1, c2) {
-    const g = new THREE.Group();
-    const m1 = new THREE.MeshLambertMaterial({ color: c1 });
-    const m2 = new THREE.MeshLambertMaterial({ color: c2 });
-    const a = new THREE.Mesh(new THREE.ConeGeometry(size, size * 1.3, 4), m1);
-    const b = new THREE.Mesh(new THREE.ConeGeometry(size, size * 1.3, 4), m2);
-    a.rotation.x = Math.PI; a.position.y = -size * 0.65;   // points down
-    b.position.y = size * 0.65;                              // points up
-    g.add(a, b);
+    const g = new THREE.Group(), w = size * 0.8, u = size, d = -size * 1.35;
+    const half = (x, c) => {
+      const o = new THREE.BufferGeometry();
+      o.setAttribute('position', new THREE.Float32BufferAttribute([0, u, 0, x, u * 0.25, 0, 0, d, 0], 3));
+      o.computeVertexNormals();
+      return new THREE.Mesh(o, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+    };
+    const wood = new THREE.MeshBasicMaterial({ color: 0x6b4a2a });
+    const a = new THREE.Mesh(new THREE.BoxGeometry(0.05, u - d, 0.05), wood), b = new THREE.Mesh(new THREE.BoxGeometry(w * 2, 0.05, 0.05), wood);
+    a.position.y = (u + d) / 2; b.position.y = u * 0.25;
+    g.add(half(-w, c1), half(w, c2), a, b);
+    const N_T = 12, rib = new THREE.PlaneGeometry(0.28, 1, 1, N_T);
+    const tl = new THREE.Mesh(rib, new THREE.MeshBasicMaterial({ color: c1, side: THREE.DoubleSide }));
+    tl.position.y = d; g.add(tl);
+    g.userData.wave = (t, side) => {
+      const P = rib.attributes.position;
+      for (let i = 0; i <= N_T; i++) {
+        const f = i / N_T, x = Math.sin(t * 5 - f * 7) * 0.35 * f * size + side * f * f * size;
+        P.setXYZ(i * 2, x - 0.12, -f * size * 3.2, Math.cos(t * 4 - f * 6) * 0.2 * f); P.setXYZ(i * 2 + 1, x + 0.12, -f * size * 3.2, Math.cos(t * 4 - f * 6) * 0.2 * f);
+      }
+      P.needsUpdate = true;
+    };
     return g;
   }
-  let kite = null, tail = [], string = null, stringGeo = null;
+  function makeString(parent) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(13 * 3), 3));
+    const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xf4f4f4 }));
+    l.frustumCulled = false; parent.add(l);
+    return l;
+  }
+  function hang(l, x0, y0, z0, x1, y1, z1, sag) {      // a string droops when it is slack
+    const a = l.geometry.attributes.position;
+    for (let i = 0; i < 13; i++) { const f = i / 12; a.setXYZ(i, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f - sag * 4 * f * (1 - f), z0 + (z1 - z0) * f); }
+    a.needsUpdate = true;
+  }
+  // where a kite of that height and string stands in the picture
+  const _k = new THREE.Vector3();
+  const spotOf = (x, z, alt, line, lat) => { const d = 16 + line * 0.5; return _k.set(x + DIR.x * d - DIR.z * lat, 1.5 + alt * 0.5, z + DIR.z * d + DIR.x * lat); };
+  const yawIn = Math.atan2(-DIR.x, -DIR.z);
+  let kite = null, string = null;
   function buildKite() {
-    kite = new THREE.Group(); kite.scale.setScalar(1.7);
-    kite.add(diamond(1.2, 0xe74c3c, 0xf1c40f));
-    for (let i = 0; i < 8; i++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.5),
-        new THREE.MeshLambertMaterial({ color: i % 2 ? 0x3498db : 0xe67e22 }));
-      tail.push(s); kite.add(s);
-    }
+    kite = diamond(2.1, 0xe74c3c, 0xffc928);
     ctx.scene.add(kite);
-    stringGeo = new THREE.BufferGeometry();
-    stringGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-    string = new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: 0xdddddd }));
-    ctx.scene.add(string);
+    string = makeString(ctx.scene);
   }
-  function killKite() {
-    if (kite) { ctx.scene.remove(kite); kite = null; }
-    if (string) { ctx.scene.remove(string); string = null; }
-    if (stringGeo) { stringGeo.dispose(); stringGeo = null; }
-    tail = [];
-  }
+  function dropObj(o) { if (o) { o.traverse((c) => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }); if (o.parent) o.parent.remove(o); } }
+  function killKite() { dropObj(kite); dropObj(string); kite = string = null; }
 
   // ---- NPC kids + their own mini kites
   let root = null; const kids = [];
   function build() {
     if (root) return;
     root = new THREE.Group(); ctx.scene.add(root);
-    const spots = [[-5, 4, 0.5], [4, 6, 2.2], [-2, -7, 4.1]];
+    const face = Math.atan2(DIR.x, DIR.z), spots = [[-3.5, -5, face], [3, 4.5, face], [-1, 9, face]];
     const poses = ['stand', 'stand', 'stand'];   // the sit and crouch clips keep the hips up: without a seat they float
     const shirts = [0xe74c3c, 0x2ecc71, 0xf39c12];
     spots.forEach((s, i) => {
       const p = spawnPerson(poses[i], SPOT.x + s[0], SPOT.z + s[1], s[2], shirts[i]);
       root.add(p.group);
-      const mk = diamond(0.55, 0x9b59b6, 0x1abc9c);
-      mk.position.set(SPOT.x + s[0] + 5, 12 + i * 6, SPOT.z + s[1] + 8);
+      const mk = diamond(1.3, [0x9b59b6, 0x2ecc71, 0x2f8fe0][i], [0xf5a3d0, 0xf4f4f4, 0xffc928][i]);
       root.add(mk);
-      kids.push({ p, mini: mk, ph: i * 2.1 });
+      const ln = makeString(root);
+      kids.push({ p, mini: mk, ln, x: SPOT.x + s[0], z: SPOT.z + s[1], alt: RIVALS[i][1], ph: i * 2.1 });
     });
   }
   function teardown() {
     if (!root) return;
-    for (const k of kids) { disposePerson(k.p); if (k.mini.parent) k.mini.parent.remove(k.mini); }
+    for (const k of kids) { disposePerson(k.p); dropObj(k.mini); dropObj(k.ln); }
     kids.length = 0;
     ctx.scene.remove(root); root = null;
   }
 
   // ---- play state
   let active = false;
-  const K = { t: 0, alt: 30, line: 40, lat: 0, latV: 0, wind: 0, crashed: 0, best0: 0 };
+  const K = { t: 0, alt: 0, line: 0, lift: 0, lat: 0, latV: 0, wind: 0, gust: 0, side: 0, strain: 0, snap: 0, down: 0, passed: 0, won: 0, next: 0 };
+  function relaunch() {
+    Object.assign(K, { alt: 9, line: 14, lift: 0.65, lat: 0, latV: 0, wind: 0.8, gust: 0.8, side: 0, strain: 0, snap: 0, down: 0, passed: 0, won: 0, next: K.t + 5 });
+    sndLift();
+  }
   function startPlay() {
     if (active || !canPlay()) return;
     if (!ac) audioInit();
     active = true;
-    K.t = 0; K.alt = 30; K.line = 40; K.lat = 0; K.latV = 0; K.crashed = 0; K.best0 = store.kiteBest;
+    K.t = 0; relaunch();
+    try { ctx.player.teleport(SPOT.x, SPOT.z, Math.atan2(DIR.x, DIR.z)); } catch { /* core */ }
     buildKite();
     meter(true);
-    sndLift();
-    toast('🪁 Thả diều! ← → nghiêng diều · ↑ ↓ kéo/thả dây · Space thả lại khi rơi · B/Esc ra',
-      '🪁 Kite up! ← → steer · ↑ ↓ reel in/let out · Space relaunch · B/Esc to stop', '#f1c40f');
-    if (kids[0]) toast('Thằng bé: "Anh giữ dây cho chắc nhé, gió đang lên kìa!"',
-      'Kid: "Hold the string tight — the wind is picking up!"');
-  }
-  function relaunch() {
-    K.alt = 28; K.line = 38; K.lat = 0; K.latV = 0; K.crashed = 0;
-    sndLift();
+    toast('🪁 Gió mạnh: giữ ↓ thả dây kẻo đứt. Gió yếu: giữ ↑ giật dây kẻo rơi. ← → giữ diều khỏi tạt.',
+      '🪁 Gust: hold ↓ to let string out or it snaps. Lull: hold ↑ to tug. ← → hold it straight.', '#f1c40f');
   }
   function endPlay(why) {
     if (!active) return;
     active = false;
     killKite();
+    ctx.freeCam = null;
     meter(false);
     if (K.alt > store.kiteBest) { store.kiteBest = K.alt; save(); }
     if (why === 'exit') toast('🪁 Cất diều thôi — hôm khác thả tiếp!',
@@ -216,39 +237,63 @@ export function create(ctx) {
     const why = blockedWhy();
     if (why) { endPlay('interrupt'); return; }
     K.t += h;
-    K.wind = Math.sin(K.t * 0.10) * 0.55 + Math.sin(K.t * 0.037 + 2.1) * 0.35;
-    const L = heldOf('ArrowLeft') ? 1 : 0, Rt = heldOf('ArrowRight') ? 1 : 0;
-    const Up = heldOf('ArrowUp') ? 1 : 0, Dn = heldOf('ArrowDown') ? 1 : 0;
-    if (K.crashed > 0) {
-      K.crashed -= h;
-      K.alt = Math.max(0.6, K.alt - 26 * h);
-      if (K.crashed <= 0) { relaunch(); toast('Bọn trẻ: "Diều lên lại rồi kìa!"', 'Kids: "Up it goes again!"'); }
+    if (K.down > 0) {                                  // lying in the grass or gone with the wind
+      K.down -= h;
+      if (K.snap >= 1) { K.alt += 9 * h; K.line += 26 * h; } else K.alt = Math.max(0, K.alt - 22 * h);
+      if (K.down <= 0) relaunch();
       return;
     }
-    K.latV += ((Rt - L) * 7 + K.wind * 2.4 - K.lat * 0.5) * h;
-    K.latV -= K.latV * 1.5 * h;
-    K.lat += K.latV * h;
-    K.lat = Math.max(-24, Math.min(24, K.lat));
-    const prev = K.line;
-    K.line += (Dn - Up) * 7 * h;
-    K.line = Math.max(10, Math.min(90, K.line));
+    if (K.t > K.next) {                                // the wind changes its mind every few seconds
+      const strong = K.gust < 0.9 ? Math.random() < 0.65 : Math.random() < 0.25;
+      K.gust = strong ? 1.15 + Math.random() * 0.3 : 0.35 + Math.random() * 0.4;
+      K.side = (Math.random() * 2 - 1) * (strong ? 1 : 0.5);
+      K.next = K.t + 3.5 + Math.random() * 3;
+      if (strong) sndGust();
+    }
+    K.wind += (K.gust - K.wind) * Math.min(1, h * 1.1);
+    const L = heldOf('ArrowLeft') ? 1 : 0, Rt = heldOf('ArrowRight') ? 1 : 0;
+    const Up = heldOf('ArrowUp') ? 1 : 0, Dn = heldOf('ArrowDown') ? 1 : 0;
+    K.latV += ((Rt - L) * 11 + K.side * K.wind * 6 - K.lat * 0.35) * h;
+    K.latV -= K.latV * 1.6 * h;
+    K.lat = Math.max(-16, Math.min(16, K.lat + K.latV * h));
+    const lean = Math.abs(K.lat) / 16;
+    K.line = Math.max(8, Math.min(110, K.line + (Dn ? 2 + 5 * Math.min(1, K.wind) : Up ? -3 : 0) * h));
+    // lift: wind and a tug raise the kite, loose string and a hard lean lose it
+    K.lift += (K.wind * 0.62 + Up * 0.36 - Dn * 0.24 - lean * 0.35 - 0.46) * 0.55 * h;
+    K.lift = Math.max(0, Math.min(0.86, K.lift));
+    K.alt = K.line * K.lift;
+    K.strain = K.wind * (Dn ? 0.55 : Up ? 1.25 : 0.88) + lean * 0.1;
+    K.snap = Math.max(0, Math.min(1, K.snap + (K.strain > 1 ? (K.strain - 0.75) * 1.1 : -0.7) * h));
     if ((Up && !prevUp) || (Dn && !prevDn)) sndTickSoft();
     prevUp = !!Up; prevDn = !!Dn;
-    K.alt = K.line * (0.85 + 0.35 * Math.max(0, K.wind)) - Math.abs(K.lat) * 0.12;
-    if (K.alt < 5 || (K.line < 12 && Math.abs(K.lat) > 8)) {
-      K.crashed = 1.5;
-      sndCrash();
-      toast('💥 Diều cắm đầu xuống cỏ — nhặt lên thả lại thôi, không sao!',
-        '💥 The kite nose-dived into the grass — relaunch, no big deal!');
+    if (K.snap >= 1) {
+      K.down = 3; sndCrash();
+      toast('Phựt! Đứt dây rồi, diều bay sang Gia Lâm. Gió mạnh thì phải thả dây ra chứ!',
+        'Snap! The string broke and the kite is off to Gia Lam. Let string out in a gust!', '#ff9d5c');
+    } else if (K.alt < 3) {
+      K.down = 1.8; sndCrash();
+      toast('Diều cắm đầu xuống bãi cỏ! Gió yếu thì giữ ↑ mà giật dây.',
+        'The kite nose-dived! In a lull hold ↑ and tug.', '#ff9d5c');
     }
-    if (K.alt > store.kiteBest) { store.kiteBest = K.alt; save(); }
+    if (K.passed < RIVALS.length && K.alt > RIVALS[K.passed][1]) {
+      const [who, m] = RIVALS[K.passed++];
+      sndLift();
+      toast(`Vượt diều của ${who} (${m} m) rồi! ${K.passed < RIVALS.length ? 'Tiếp theo là diều của ' + RIVALS[K.passed][0] + '.' : 'Giờ lên tới ' + GOAL + ' m là nhất bãi!'}`,
+        `Passed ${who}'s kite (${m} m)!`, '#8be28b');
+    }
+    if (!K.won && K.alt >= GOAL) {
+      K.won = 1; sndLift();
+      toast(`🏆 ${GOAL} m! Diều cao nhất bãi sông Hồng. Ba đứa trẻ gọi Minh là "đại ca diều".`, `🏆 ${GOAL} m! The highest kite on the Red River.`, '#f1c40f');
+    }
+    if (K.alt > store.kiteBest) { store.kiteBest = K.alt; saveT -= h; if (saveT <= 0) { saveT = 2; save(); } }
   }
+  let saveT = 0;
+  const sndGust = () => blip(180, 420, 0.7, 'sine', 0.12);
   let prevUp = false, prevDn = false;
-  const _dir = new THREE.Vector3();
   const sndTickSoft = () => blip(700, 900, 0.06, 'sine', 0.06);
 
   // ---- per-frame: kite placement, tail curl, kids, build/teardown, meter
-  let meterT = 0;
+  let meterT = 0, kt = 0;
   function frame(dt) {
     // step the kids' idle clips — raw charLib spawns are not auto-updated
     for (const k of kids) if (k.p && k.p.char && k.p.char.update) k.p.char.update(dt);
@@ -265,29 +310,22 @@ export function create(ctx) {
       if (!want && root && d > R_TEARDOWN) teardown();
       if (root) {
         for (const k of kids) {
-          k.mini.position.x += Math.sin(K.t * 0.7 + k.ph) * 0.01;
-          k.mini.position.y = 12 + Math.sin(K.t * 0.5 + k.ph) * 2 + k.ph;
-          k.mini.rotation.z = Math.sin(K.t * 0.9 + k.ph) * 0.25;
+          kt += dt / kids.length;
+          const a = k.alt + Math.sin(kt * 0.5 + k.ph) * 1.5, m = spotOf(k.x, k.z, a, a * 1.35, Math.sin(kt * 0.35 + k.ph) * 3);
+          k.mini.position.copy(m); k.mini.rotation.set(0.35, yawIn, Math.sin(kt * 0.9 + k.ph) * 0.2, 'YXZ'); k.mini.userData.wave(kt + k.ph, 0.4);
+          hang(k.ln, k.x + DIR.x * 0.35, 1.15, k.z + DIR.z * 0.35, m.x, m.y, m.z, 1);
         }
       }
       if (active && kite && p) {
-        // straight ahead of the lens and low enough to stay in the picture (it used
-        // to fly off to the east, outside the view)
-        const cd = ctx.camera.getWorldDirection(_dir), cl = Math.hypot(cd.x, cd.z) || 1, fx = cd.x / cl, fz = cd.z / cl;
-        const kx = p.x + fx * 30 - fz * K.lat * 0.7, ky = Math.max(1, 1 + Math.min(K.alt, 60) * 0.13), kz = p.z + fz * 30 + fx * K.lat * 0.7;
-        kite.position.set(kx, ky, kz);
-        kite.rotation.z = -K.latV * 0.06;
-        kite.rotation.y = Math.atan2(p.x - kx, p.z - kz);
-        for (let i = 0; i < tail.length; i++) {
-          const s = tail[i];
-          const f = (i + 1) / tail.length;
-          s.position.set(-f * 3.2, -f * 2.2 + Math.sin(K.t * 3 + i * 0.8) * 0.35 * f, Math.sin(K.t * 2.2 + i) * 0.5 * f);
-          s.rotation.z = Math.sin(K.t * 3 + i) * 0.5;
-        }
-        const a = stringGeo.attributes.position;
-        a.setXYZ(0, p.x, p.y + 1.3, p.z);
-        a.setXYZ(1, kx, ky - 0.8, kz);
-        a.needsUpdate = true;
+        const m = spotOf(p.x, p.z, K.alt, K.line, K.lat);
+        kite.position.copy(m);
+        kite.rotation.set(K.down > 0 && K.snap < 1 ? 1.3 : 0.35, yawIn, K.latV * 0.09 + Math.sin(K.t * 2.3) * 0.05 * K.wind, 'YXZ');
+        kite.userData.wave(K.t * (0.6 + K.wind * 0.6), -K.latV * 0.12);
+        const g0 = p.y + 1.2;
+        hang(string, p.x + DIR.x * 0.35, g0, p.z + DIR.z * 0.35, K.snap >= 1 ? p.x + DIR.x * 9 : m.x, K.snap >= 1 ? 0.2 : m.y, K.snap >= 1 ? p.z + DIR.z * 9 : m.z, K.snap >= 1 ? 0 : Math.max(0, 1 - K.strain) * 4);
+        string.material.color.setHex(K.strain > 1 ? 0xff5a3c : 0xf4f4f4);
+        ctx.freeCam = { p: [p.x - DIR.x * 5.2 - DIR.z * 1.6, p.y + 1.5, p.z - DIR.z * 5.2 + DIR.x * 1.6],
+          l: [p.x + DIR.x * 16, p.y + 5.6 + Math.min(K.alt, GOAL) * 0.075, p.z + DIR.z * 16] };
       }
     }
     meterT += dt;
@@ -311,7 +349,10 @@ export function create(ctx) {
   }
   function refreshMeter() {
     if (!mTxt) return;
-    mTxt.textContent = '🪁 Cao ' + Math.round(K.alt) + ' m · Kỷ lục ' + Math.round(store.kiteBest) + ' m · B/Esc ra';
+    const w = K.wind > 1.02 ? 'MẠNH, thả ↓' : K.wind < 0.72 ? 'yếu, giật ↑' : 'vừa', n = Math.round(K.snap * 6);
+    const to = K.passed < RIVALS.length ? 'vượt diều ' + RIVALS[K.passed][0] + ' ' + RIVALS[K.passed][1] + ' m' : K.won ? 'nhất bãi rồi!' : 'lên ' + GOAL + ' m';
+    mTxt.textContent = `🪁 Cao ${Math.round(K.alt)} m · đích: ${to} · gió ${w} · dây căng ${'▮'.repeat(n)}${'▯'.repeat(6 - n)} · B ra`;
+    meterEl.style.borderColor = K.strain > 1 ? '#ff5a3c' : 'rgba(255,255,255,.25)';
   }
 
   // ---- keys while flying
@@ -324,7 +365,7 @@ export function create(ctx) {
     lastSeen[e.code] = performance.now();
     if (e.code === 'Escape' || e.code === 'KeyB') { endPlay('exit'); return true; }
     if (e.auto || e.repeat) return true;                    // held feed: consumed, no tap action
-    if (e.code === 'Space' && K.crashed > 0) { relaunch(); return true; }
+    if (e.code === 'Space' && K.down > 0) { relaunch(); return true; }
     return /^(Arrow(Up|Down|Left|Right)|Space|Enter)$/.test(e.code);
   }
 
@@ -357,7 +398,7 @@ export function create(ctx) {
   ctx.danfolk.kite = {
     spot: SPOT,
     start: () => { if (canPlay()) startPlay(); },
-    state: () => ({ active, alt: K.alt, line: K.line, lat: K.lat, crashed: K.crashed > 0, best: store.kiteBest }),
+    state: () => ({ active, alt: K.alt, line: K.line, lat: K.lat, down: K.down > 0, snap: K.snap, wind: K.wind, strain: K.strain, passed: K.passed, won: !!K.won, best: store.kiteBest }),
   };
 
   return {
@@ -366,8 +407,8 @@ export function create(ctx) {
     helpTitle: '🪁 THẢ DIỀU (KITE)',
     help: [
       { key: 'B', vi: 'Chơi / dừng thả diều ở bãi sông gần cầu Long Biên', en: 'Play / stop kite flying at the riverside spot by Long Bien' },
-      { key: '← / →', vi: 'Nghiêng diều sang trái / phải', en: 'Steer the kite left / right' },
-      { key: '↑ / ↓', vi: 'Kéo dây cho diều lên cao / thả dây cho xuống', en: 'Reel in to climb / let out to drop' },
+      { key: '← / →', vi: 'Giữ diều khỏi bị gió tạt', en: 'Steer the kite left / right' },
+      { key: '↑ / ↓', vi: 'Giật dây khi gió yếu / thả dây khi gió mạnh (thả thì diều bay cao thêm)', en: 'Tug in a lull / let string out in a gust (more string = higher)' },
       { key: 'Space', vi: 'Thả lại khi diều rơi (không phạt)', en: 'Relaunch after a crash (no penalty)' },
       { key: 'Esc / B', vi: 'Ra khỏi trò chơi', en: 'Exit the game' },
     ],
