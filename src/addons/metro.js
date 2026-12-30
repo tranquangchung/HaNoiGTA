@@ -589,7 +589,7 @@ export function create(ctx) {
     const hud = ctx.hud;
     hudSaved = { toast: hud && hud.toast ? hud.toast : null, way: [], els: [] };
     if (hudSaved.toast) hud.toast = () => {};
-    for (const id of ['nb-hint', 'tr-panel', 'tp-tip', 'st-arrow', 'st-dest']) {
+    for (const id of ['nb-hint', 'tr-panel', 'tp-tip', 'st-dest']) {
       const el = document.getElementById(id);
       if (el) { el.style.visibility = 'hidden'; hudSaved.els.push(el); }
     }
@@ -605,7 +605,7 @@ export function create(ctx) {
   function hudOn() {
     if (!hudSaved) return;
     if (ctx.hud && hudSaved.toast) ctx.hud.toast = hudSaved.toast;
-    for (const id of ['nb-hint', 'tr-panel', 'tp-tip', 'st-arrow', 'st-dest']) {
+    for (const id of ['nb-hint', 'tr-panel', 'tp-tip', 'st-dest']) {
       const el = document.getElementById(id);
       if (el) el.style.visibility = '';
     }

@@ -698,9 +698,9 @@ export function create(ctx) {
     // how to deliver — the offer box vanishes and the flag is far away)
     // VIEC code72: shape+text wording, not colour names (item 3/5)
     toast(o.kind === 'ong'
-      ? `Nhận đơn — đến ĐIỂM ĐÓN (ô vuông) đón khách: ${o.spotA.vi} · cách ${dm(o.routeP.len)}`
-      : `Nhận đơn ${o.goods} — đến ĐIỂM ĐÓN (ô vuông) lấy hàng: ${o.spotA.vi} · cách ${dm(o.routeP.len)}`,
-      'Order accepted — follow the PICKUP square and the minimap arrow', GUIDE_COL.grap.css);
+      ? `Nhận đơn rồi. Theo cờ xanh trên bản đồ đón khách: ${o.spotA.vi} · cách ${dm(o.routeP.len)}`
+      : `Nhận đơn ${o.goods} — theo cờ xanh trên bản đồ lấy hàng: ${o.spotA.vi} · cách ${dm(o.routeP.len)}`,
+      'Order accepted — follow the green flag on the map', GUIDE_COL.grap.css);
     return true;
   }
   // The customer steps off whenever the rider leaves the bike (fuel, a patch, a
@@ -1124,7 +1124,7 @@ export function create(ctx) {
     o.ptB = { x: o.ptA.x, z: o.ptA.z };                   // target flips to ptA
     clearMarks();
     putMark(o.ptA.x, o.ptA.z, GUIDE_COL.grap.hex, 'Đón');  // square at the sender — returning goods (VIEC code72)
-    toast('Không ai đợi — quay lại ĐIỂM ĐÓN (ô vuông) trả hàng cho người gửi', 'Nobody waits — return to the PICKUP square', '#ffb347');
+    toast('Không ai đợi — theo cờ xanh trên bản đồ quay lại trả hàng cho người gửi', 'Nobody waits — follow the green flag back to the sender', '#ffb347');
   }
 
   let askN = null;
