@@ -659,6 +659,7 @@ function step(H, dt) {
   }
   // leo ghế lượt 3
   if (H.mode === 'jump') jumpStep(H, dt);
+  else if (!(st && st.ll && st.ll.fansT >= 0)) H.ro.root.position.y *= Math.max(0, 1 - dt * 6);   // cut short in mid-air: come down
   // kết cục
   if (H.outro) outroStep(H, dt);
   hideCrowd(H);   // chạy cuối mỗi khung: crowd.update đã re-show hình nộm gần
