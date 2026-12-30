@@ -152,8 +152,8 @@ export function buildProps(THREE, city, opts = {}) {
   group.add(noCast(acMesh));
 
   // ================= lanterns (visible by day, emissive at night) =================
-  // code145: 6x3 sphere = 24 tris (was 8x6 = 80) — still reads round at 0.3 m
-  const lanGeo = new THREE.SphereGeometry(0.3, 6, 3); lanGeo.scale(1, 0.82, 1);
+  // 10x6: looked like a cut gem at the old 6x3, still cheap (instanced)
+  const lanGeo = new THREE.SphereGeometry(0.3, 10, 6); lanGeo.scale(1, 0.82, 1);
   const lanMat = new THREE.MeshStandardMaterial({
     color: 0xc8352a, emissive: 0xff4a20, emissiveIntensity: 0.3, roughness: 0.5, metalness: 0,
   });
