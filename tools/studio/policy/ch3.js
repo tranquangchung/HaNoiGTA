@@ -173,10 +173,10 @@ pol.ch3_wave = (c, o) => {
     if (!mounted()) return;
     const s = c.st, b = P.beacons();
     const t = s.phase === 'pickup' ? (b[0] || s.pick || P.pos())
-      : ((s.wps && s.wps[s.i]) || b[0] || P.pos());
-    if (s.phase === 'ride' && s.kemAt && s.kemAt.indexOf(s.i) >= 0) {
+      : (s.goal || b[0] || P.pos());
+    if (s.phase === 'ride' && s.goal && s.goal.ice) {
       const p = P.pos();
-      if (Math.hypot(t.x - p.x, t.z - p.z) < 8) {
+      if (Math.hypot(t.x - p.x, t.z - p.z) < 11) {
         P.relAll();
         if (Math.abs(p.s || 0) > 1) P.hold('Space', 1); else P.tap('KeyB');
         return;

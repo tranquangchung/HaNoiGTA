@@ -86,6 +86,13 @@ function makePhoStall(K) {
   return g;
 }
 // xe kem: thùng + cột + ống kem + bóng kem
+function makeCone(K) {
+  const T = K.THREE, g = new T.Group();
+  const c = new T.Mesh(new T.ConeGeometry(0.045, 0.14, 8), new T.MeshLambertMaterial({ color: 0xd9a05b })); c.rotation.x = Math.PI; c.position.y = 0.07; g.add(c);
+  const b = new T.Mesh(new T.SphereGeometry(0.06, 10, 8), new T.MeshLambertMaterial({ color: 0xfff3e0 })); b.position.y = 0.17; g.add(b);
+  const u = new T.Mesh(new T.SphereGeometry(0.045, 10, 8), new T.MeshLambertMaterial({ color: 0xff8fb1 })); u.position.y = 0.23; g.add(u);
+  return g;
+}
 function makeIceCart(K) {
   const g = new K.THREE.Group();
   g.add(box(K, 0xe8e4d8, 1.6, 1.0, 0.9, 0, 0.5, 0));
@@ -94,14 +101,17 @@ function makeIceCart(K) {
     M(K, 'lam', 0x9a9a9a));
   pole.scale.set(0.08, 1.6, 0.08); pole.position.set(0, 1.8, 0);
   g.add(pole);
-  const cone = new K.THREE.Mesh(G(K, 'cone', (T) => new T.ConeGeometry(0.5, 1, 8)),
-    M(K, 'lam', 0xd9a05b));
-  cone.scale.set(0.3, 0.4, 0.3); cone.position.set(0, 2.6, 0); cone.rotation.x = Math.PI;
-  g.add(cone);
-  const scoop = new K.THREE.Mesh(G(K, 'sph', (T) => new T.SphereGeometry(0.5, 8, 6)),
-    M(K, 'lam', 0xfff3e0));
-  scoop.scale.set(0.34, 0.3, 0.34); scoop.position.set(0, 2.85, 0);
-  g.add(scoop);
+  for (let k = 0; k < 8; k++) {                 // striped umbrella
+    const t = new K.THREE.Mesh(new K.THREE.ConeGeometry(1.35, 0.5, 2, 1, true, (k * Math.PI) / 4, Math.PI / 4), new K.THREE.MeshLambertMaterial({ color: k % 2 ? 0xffffff : 0xff5f8f, side: K.THREE.DoubleSide }));
+    t.position.y = 2.65; g.add(t);
+  }
+  const big = makeCone(K); big.scale.setScalar(3.2); big.position.set(0.55, 1.15, 0); g.add(big);
+  if (typeof document !== 'undefined' && document.createElement) try {      // KEM on both long sides
+    const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+    const x = c.getContext('2d'); x.fillStyle = '#ff5f8f'; x.fillRect(0, 0, 256, 96); x.fillStyle = '#fff'; x.font = '900 74px system-ui'; x.textAlign = 'center'; x.fillText('KEM', 128, 75);
+    const m = new K.THREE.MeshBasicMaterial({ map: new K.THREE.CanvasTexture(c) });
+    for (const q of [1, -1]) { const b = new K.THREE.Mesh(new K.THREE.PlaneGeometry(1.3, 0.5), m); b.position.set(0, 0.52, q * 0.465); if (q < 0) b.rotation.y = Math.PI; g.add(b); }
+  } catch (e) { /* no canvas: a plain cart */ }
   return g;
 }
 // code131 (SUA ch3m12): true when a traffic vehicle/ped is within r metres of
@@ -411,28 +421,43 @@ const TOPIC_SETS = [
 ];
 
 // cột sáng ở mốc kế tiếp; mốc có xe kem thì ghi rõ tên
-function dateBeacon(st, K) {
-  const w = st.wps[st.i];
-  const ice = st.kemAt.indexOf(st.i) >= 0;
-  K.setBeacon([Object.assign({ x: w.x, z: w.z, color: K.KIT.uiGold, h: 12 }, ice ? { label: 'Xe kem' } : null)]);
+// next place to go: an ice-cream cart close by, else the nearest part of the lake road not ridden yet
+// (either way round is fine), else the cart that was missed
+function dateGoal(st, K) {
+  const cart = (max) => {
+    let b = null, bd = max;
+    for (const c of st.carts) { if (c.sold) continue; const d = K.dist(c.x, c.z); if (d < bd) { bd = d; b = c; } }
+    return b;
+  };
+  let g = cart(70);
+  if (!g) { let bd = 1e9; for (const w of st.wps) { if (w.been) continue; const d = K.dist(w.x, w.z); if (d < bd) { bd = d; g = w; } } }
+  return g || cart(1e9);
 }
-const nearIce = (st, K) => K.dist(st.wps[st.i].x, st.wps[st.i].z) < 10 && K.speed() < 2;
+function dateBeacon(st, K) {
+  const g = dateGoal(st, K);
+  if (!g || g === st.goal) return;
+  st.goal = g;
+  K.setBeacon([Object.assign({ x: g.x, z: g.z, color: K.KIT.uiGold, h: 12 }, g.ice ? { label: 'Xe kem' } : null)]);
+}
+const iceHere = (st, K) => st.carts.find((c) => !c.sold && K.dist(c.x, c.z) < 11 + 2);
 const ICE_LINES = [
   ['Kem cốm đấy anh. Để em nếm thử hộ anh nhé... ơ, hết rồi.', 'Young-rice flavour. Let me taste it for you... oh, all gone.'],
   ['Que này kem sữa dừa. Cho anh ngửi một cái thôi nhé.', 'Coconut milk. You may smell it once.'],
 ];
-// mua một cây kem: dừng hẳn cạnh xe kem rồi bấm B, hoặc đứng yên 2 giây. Hết tiền thì cô ấy trả.
+// mua một cây kem ở bất kỳ xe kem nào chưa mua: dừng cạnh xe rồi bấm B, hoặc đứng yên 1,5 giây. Hết tiền thì cô ấy trả.
 function buyIce(h, st, def, K) {
   const P = def.params;
-  const d = K.dist(st.wps[st.i].x, st.wps[st.i].z);
-  if (d < 45 && st.kemTip !== st.i) {
-    st.kemTip = st.i;
+  for (const c of st.carts) {
+    if (c.sold || c.told || K.dist(c.x, c.z) > 45) continue;
+    c.told = true;
     K.toast(loveName(K) + ': "Xe kem kìa anh! Dừng lại, dừng lại!"', 'Her: "Ice cream! Stop, stop!"', '#ffd166');
   }
-  if (!nearIce(st, K)) { st.kemT = 0; return false; }
+  const cart = iceHere(st, K);
+  if (!cart || K.speed() > 2.5) { st.kemT = 0; return false; }
   st.kemT += h;
-  if (st.kemT < 2) return false;
+  if (st.kemT < 1.5) return false;
   st.kemT = 0;
+  cart.sold = true;
   const bal = walletOf(K);
   if (bal !== null && bal < P.kemPrice) {
     K.toast('Minh mở ví: không đủ tiền mua kem. ' + loveCap(K) + ' rút ví: "Để em trả. Anh nợ em một cuốc xe."',
@@ -446,6 +471,10 @@ function buyIce(h, st, def, K) {
   }
   st.kem++;
   st.hudK = st.kem;
+  if (st.h && st.h.grp && !st.h.gone && K.ctx.scene) {        // she really holds it
+    const c = makeCone(K), side = st.kem === 1 ? 1 : -1;
+    c.scale.setScalar(1.5); c.position.set(0.26 * side, 1.12, 0.3); st.h.grp.add(c);
+  }
   return true;
 }
 
@@ -1320,11 +1349,11 @@ export const TYPES = {
         wps.push(w);
       }
       if (!wps.length) wps.push(K.snapPoint(lk.x + lk.rx * 1.09, lk.z) || { x: lk.x + lk.rx, z: lk.z });
-      st.wps = wps;
+      st.wps = wps; st.carts = []; st.goal = null;
       st.i = 0;
       // hai xe kem ở 1/3 và 2/3 vòng, tính theo số mốc thật (mốc trùng đã bỏ nên chỉ số cứng có thể không tồn tại)
       st.kemAt = [Math.floor(wps.length / 3), Math.floor((2 * wps.length) / 3)].filter((k, i, a) => k < wps.length && a.indexOf(k) === i);
-      st.kemT = 0; st.kemTip = -1;
+      st.kemT = 0;
       st.aff = P.aff0;
       st.kem = 0;
       st.evT = 0;
@@ -1344,7 +1373,17 @@ export const TYPES = {
         const w = wps[k];
         if (!w) continue;
         const ox = w.x - lk.x, oz = w.z - lk.z, ol = Math.hypot(ox, oz) || 1;
-        K.addProp(makeIceCart(K), w.x + (ox / ol) * 7, w.z + (oz / ol) * 7);
+        // facing the road, clear of trees and houses, the seller behind it
+        const col = K.ctx.city && K.ctx.city.colliders, tx = -oz / ol, tz = ox / ol;
+        let cx = w.x + (ox / ol) * 7, cz = w.z + (oz / ol) * 7;
+        for (const t of [0, 4, -4, 8, -8, 12, -12]) {
+          const qx = w.x + (ox / ol) * 7 + tx * t, qz = w.z + (oz / ol) * 7 + tz * t;
+          if (col && (col.query(qx, qz, 1.6) || []).length) continue;
+          cx = qx; cz = qz; break;
+        }
+        const cart = makeIceCart(K); K.addProp(cart, cx, cz); cart.rotation.y = Math.atan2(ox, oz);
+        st.carts.push({ x: cx, z: cz, ice: true, sold: false });
+        if (K.realPerson) { const p = K.realPerson(0x7fd8c0, 'Chú bán kem'); if (p) { K.addProp(p, cx + (ox / ol) * 1.1, cz + (oz / ol) * 1.1); p.rotation.y = Math.atan2(-ox, -oz); } }
       }
       if (st.h) K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 14, label: 'Đón khách' }]);
       else { st.phase = 'ride'; dateBeacon(st, K); }
@@ -1402,31 +1441,26 @@ export const TYPES = {
         else fin();
         return;
       }
-      // tới mốc vòng hồ
-      if (st.i < st.wps.length) {
-        const w = st.wps[st.i];
-        const ice = st.kemAt.indexOf(st.i) >= 0;
-        if (ice ? buyIce(h, st, def, K) : K.dist(w.x, w.z) < P.wpR) {
-          st.i++;
-          st.hudI = st.i;
-          if (st.i >= st.wps.length) {
-            st.done = true;
-            K.save.ch3 = K.save.ch3 || {};
-            K.save.ch3.affection = Math.round(st.aff);
-            K.persist();
-            // LOI #56: đủ một vòng — cô ấy xuống xe, bước vào lề rồi mới hiện kết.
-            const fin = () => K.succeed([{
-              sp: '',
-              vi: 'Đủ một vòng hồ, hết hai cây kem. ' + loveName(K) + ' bước xuống xe rồi mà cứ đứng đấy, chưa chịu về.',
-            }]);
-            const hh = st.h;
-            if (hh && !hh.gone && hh.st === 'seat') hh.alight({ after: fin });
-            else fin();
-            return;
-          }
-          dateBeacon(st, K);
-        }
+      // vòng hồ: đi chiều nào cũng tính; kem mua ở xe nào trước cũng được
+      buyIce(h, st, def, K);
+      for (const w of st.wps) if (!w.been && K.dist(w.x, w.z) < P.wpR) { w.been = true; st.i++; }
+      st.hudI = st.i; st.hudK = st.kem;
+      if (st.i >= st.wps.length && st.carts.every((c) => c.sold)) {
+        st.done = true;
+        K.save.ch3 = K.save.ch3 || {};
+        K.save.ch3.affection = Math.round(st.aff);
+        K.persist();
+        // LOI #56: đủ một vòng — cô ấy xuống xe, bước vào lề rồi mới hiện kết.
+        const fin = () => K.succeed([{
+          sp: '',
+          vi: 'Đủ một vòng hồ, hết hai cây kem. ' + loveName(K) + ' bước xuống xe rồi mà cứ đứng đấy, chưa chịu về.',
+        }]);
+        const hh = st.h;
+        if (hh && !hh.gone && hh.st === 'seat') hh.alight({ after: fin });
+        else fin();
+        return;
       }
+      dateBeacon(st, K);
       // cứ ~30s chạy tới là cô ấy đưa một chủ đề — chọn 1/3 để giữ tình cảm
       if (st.i < st.wps.length && spd > P.moveSpeed && st.evT >= P.topicEvery && st.evIdx < TOPIC_SETS.length) {
         st.evT = 0;
@@ -1452,17 +1486,18 @@ export const TYPES = {
 
     // B cạnh xe kem: mua luôn, khỏi chờ
     key(e, st, def, K) {
-      if (e.code !== 'KeyB' || st.done || st.phase !== 'ride' || st.kemAt.indexOf(st.i) < 0) return false;
-      if (!nearIce(st, K)) return false;
-      st.kemT = 99;
+      if (e.code !== 'KeyB' || st.done || st.phase !== 'ride' || !st.carts) return false;
+      if (!iceHere(st, K)) return st.carts.some((c) => c.sold && K.dist(c.x, c.z) < 13);     // bought here already: no service menu
+      if (K.speed() > 2.5) K.toast('Dừng xe lại đã rồi mua kem.', 'Stop first, then buy.', '#ffd166');
+      else st.kemT = 99;
       return true;
     },
 
     hud(st, def, en) {
       const tot = (st.wps && st.wps.length) || def.params.wps;
       const aff = Math.round(st.hudA || 0);
-      const kem = (st.hudK || 0) + '/' + ((st.kemAt && st.kemAt.length) || 2);
-      if (st.phase === 'ride' && !st.done && st.kemAt.indexOf(st.i) >= 0) {
+      const kem = (st.hudK || 0) + '/' + ((st.carts && st.carts.length) || 2);
+      if (st.phase === 'ride' && !st.done && st.goal && st.goal.ice) {
         return en ? { prog: 'Stop by the ice-cream cart (B to buy) · ice cream ' + kem + ' · affection ' + aff + '%', bar: aff / 100 }
           : { prog: 'Dừng cạnh xe kem, bấm B để mua · kem ' + kem + ' · tình cảm ' + aff + '%', bar: aff / 100 };
       }
