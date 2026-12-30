@@ -281,6 +281,45 @@ function lawPost(st, def, cap, K) {
 // khoe (người chơi chỉ chọn caption)": thoại choices => K.succeed(pre,
 // {captions:[chosen]}) — KHÔNG có opts.who (khác 47 Béo đăng, 50 anh Phong đăng).
 // Headless (test bản đồ thật): openTalk chỉ gọi after => mặc định caption đầu.
+// the 300 fake handbags: a Christmas tree of them behind Béo and Còi; it shrinks as bags fall off
+const BAG_N = 96, BAG_COL = [0x8a5a2b, 0xc9a227, 0x7a2e2e, 0x2b2b30, 0xd9b38c, 0xb5475d];
+function bagTree(K) {
+  const T = K.THREE;
+  if (!T.InstancedMesh || !T.TorusGeometry || !T.Object3D) return null;
+  const g = new T.Group(), body = new T.InstancedMesh(new T.BoxGeometry(0.27, 0.2, 0.11), new T.MeshLambertMaterial({ color: 0xffffff }), BAG_N),
+    ring = new T.InstancedMesh(new T.TorusGeometry(0.075, 0.012, 5, 10, Math.PI), new T.MeshLambertMaterial({ color: 0xe8c25a }), BAG_N), o = new T.Object3D(), c = new T.Color();
+  let i = 0;
+  for (let lay = 0; i < BAG_N; lay++) {
+    const R = Math.max(0.1, 0.62 - lay * 0.055), n = Math.max(3, Math.round(R * 21));
+    for (let k = 0; k < n && i < BAG_N; k++, i++) {
+      const a = (k + (lay % 2) * 0.5) / n * Math.PI * 2;
+      o.position.set(Math.sin(a) * R, lay * 0.17, Math.cos(a) * R * 0.8); o.rotation.set(-0.25, a, ((i * 7) % 5 - 2) * 0.07); o.updateMatrix();
+      body.setMatrixAt(i, o.matrix); body.setColorAt(i, c.setHex(BAG_COL[(i * 5 + lay) % BAG_COL.length]));
+      o.translateY(0.1); o.updateMatrix(); ring.setMatrixAt(i, o.matrix);
+    }
+  }
+  body.frustumCulled = ring.frustumCulled = false; body.castShadow = true;
+  g.add(body, ring); g.userData.set = (n) => { body.count = ring.count = n; };
+  return g;
+}
+function bagTick(st, P, K, h) {
+  const b = st.tree;
+  if (!b) return;
+  const ps = K.ctx.player && K.ctx.player.state, v = ps && ps.vehicle, on = K.onScooter() && v && v.group;
+  if (on && b.parent !== v.group) { v.group.add(b); b.position.set(0, 0.62, -1.42); }
+  b.userData.set(Math.ceil(BAG_N * st.left / P.bags));
+  const want = Math.min(1, st.sway / P.swayMax) * 0.42 * -Math.sign((v && v.state && v.state.steer) || 1);
+  b.rotation.z += (want - b.rotation.z) * Math.min(1, h * 5);
+}
+function bagSpill(st, K) {
+  const ps = K.ctx.player && K.ctx.player.state;
+  if (!st.tree || !ps) return;
+  const hd = ps.heading || 0;
+  for (let i = 0; i < 7; i++) {
+    const x = K.px() - Math.sin(hd) * (1.6 + i * 0.35) + Math.cos(hd) * (((i * 5) % 7) / 3.5 - 1), z = K.pz() - Math.cos(hd) * (1.6 + i * 0.35) - Math.sin(hd) * (((i * 5) % 7) / 3.5 - 1);
+    const m = blk(K, BAG_COL[i % BAG_COL.length], 0.27, 0.11, 0.2, x, (ps.y || groundAt(K, x, z)) + 0.07, z); m.rotation.y = i * 1.7; placeMine(st, K, m);
+  }
+}
 function dropWin(st, def, K) {
   st.won = true;
   // LOI #56: Béo & Còi xuống xe, bước vào lề rồi mới mở thoại kết
@@ -1087,6 +1126,7 @@ export const TYPES = {
       t.crewNag = null;
       // VIEC: chồng túi chao nghiêng theo cua — nghiêng quá thì rơi túi
       t.left = P.bags;   // túi còn giữ được
+      t.tree = bagTree(K);
       t.sway = 0;
       t.prevH = null;    // heading lượt trước để tính độ cua
       t.warned = false;  // toast cảnh báo chao nghiêng (một lần mỗi chặng)
@@ -1104,6 +1144,7 @@ export const TYPES = {
     tick(h, st, def, K) {
       if (K.dead()) return;
       if (st.won) return; // thoại đang mở: không phán nữa (khung cũng pause đồng hồ)
+      bagTick(st, def.params, K, h);
       // LOI #56: đóng băng đồng hồ 300s cho tới khi Béo & Còi ngồi sau đủ
       if (!crewGate(h, st, K,
         'Chưa đón Béo với Còi! Hàng ở chỗ hai đứa nó hết đấy!',
@@ -1129,6 +1170,7 @@ export const TYPES = {
       if (st.sway >= P.swayMax) {
         st.sway = 0;
         st.left = Math.max(0, st.left - P.dropN);
+        bagSpill(st, K);
         K.toast('Nghiêng quá! Rơi ' + P.dropN + ' túi rồi, còn ' + st.left + '/' + P.bags + ' túi. Đi chậm lại!',
           'Too much tilt! ' + P.dropN + ' bags hit the road — ' + st.left + '/' + P.bags + ' left. Ease into the corners!', '#ff4d6d');
         if (st.left <= 0) {
@@ -1169,6 +1211,7 @@ export const TYPES = {
         : { prog: 'Giao hàng ' + n + '/' + P.cps.length + ' · còn ' + st.left + ' túi · ' + t + ' giây' + sway, bar: Math.max(0, st.time / P.time) };
     },
     end(st, def, K) {
+      if (st.tree) { unprop(st.tree); st.tree.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); st.tree = null; }
       clearMine(st);
     },
   },
