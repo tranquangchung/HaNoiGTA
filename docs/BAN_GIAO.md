@@ -37,6 +37,13 @@
 
 Lệnh báo DỪNG thì sửa nguyên nhân, không sửa lệnh để đi qua. Đóng gói không nhận: `import.meta` (kể cả trong ghi chú), ghi chú cùng dòng với `import`, và `import('./x.js').then(...).catch(...)` ở đầu dòng. Viết `const M = import('./x.js').catch(() => null);` rồi `M.then(...)`.
 
+## Tình trạng sáng 30/12/2026
+- Mới sửa: xe chờ người đi bộ, một mức say và một mức phạt cho mọi trạm đo cồn, trực thăng công an, bánh xe phân khối lớn, múa lân (`lan.js`), múa rối nước (`roi_nuoc.js`), thả diều và lò cò bấm B được, phím V đổi góc nhìn ở mọi phương tiện.
+- `tools/studio/pha_luat.py` là người chơi phá luật: bấm loạn phím trong cả 50 nhiệm vụ. Chạy theo phần bằng K và N, hoặc một nhiệm vụ bằng ID.
+- Nhánh `wip/chua-duyet`: quán cà phê đường tàu (`pho_tau.js`) và phần dò vật cản vô hình, CHƯA duyệt, phải xem ảnh và chơi thử trước khi ghép.
+- Chờ chủ game gật: nhiệm vụ 50 thành cuộc rượt đuổi thật, cảnh "Ngày ra tù" sau phần kết, giờ mở cửa ban đêm, bãi đáp trực thăng cạnh kho gốm Bát Tràng, đợt 2 đổi cách chơi (10, 12, 16, 18, 25, 27, 36, 48), rút ngắn thời gian chờ việc của số lạ.
+- Còn lại: thỉnh thoảng xe vẫn sượt qua người đi bộ; ngoại ô nhìn từ trên cao còn trống; vài bài kiểm cũ (đói, chú giải bản đồ, giá xe ôm) viết theo luật trước nên báo trượt.
+
 ## Cách làm chủ game muốn
 - Trả lời tiếng Việt, ngắn, dễ hiểu, không thuật ngữ. Chưa kiểm thì nói chưa kiểm.
 - Chơi như người thật rồi mở ảnh ra xem. Bài thử báo đạt chưa đủ. Thử cả đồ hoạ Thấp.
