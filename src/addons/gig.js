@@ -1192,7 +1192,7 @@ export function create(ctx) {
       // pickup, yellow at the drop. Scale with map size (MS) like other layers.
       // Orders run 300-900 m: outside the ±250 m minimap the flag would be off
       // the frame, so pin it to the edge (same trick as the story star).
-      const fh = big ? Math.max(26, MS / 20) : MS / 14;  // flag height in px
+      const fh = big ? Math.max(32, MS / 14) : MS / 14;  // flag height in px
       const pad = fh + 6;
       // both maps are square: only a spot really outside the frame is moved,
       // along the line from the centre, so it still shows the right direction
@@ -1202,7 +1202,9 @@ export function create(ctx) {
         const r = Math.max(Math.abs(dx), Math.abs(dy)), lim = MS / 2 - pad;
         return r > lim ? [MS / 2 + dx * lim / r, MS / 2 + dy * lim / r] : [x, y];
       };
-      const flag = (x, y, col) => {
+      const flag = (x, y, col) => { if (big && g.topFlags) g.topFlags.push(() => paintFlag(x, y, col)); else paintFlag(x, y, col); };   // big map: above the player's arrow
+      const paintFlag = (x, y, col) => {
+        g.save();
         g.lineCap = 'round'; g.lineJoin = 'round';
         // pole: dark rim + light core, else it vanishes on the dark map
         g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - fh);
@@ -1217,6 +1219,7 @@ export function create(ctx) {
         g.closePath();
         g.strokeStyle = '#141414'; g.lineWidth = big ? 3.2 : 2.4; g.stroke();
         g.fillStyle = col; g.fill();
+        g.restore();
       };
       const [ax, ay] = pin(o.ptA.x, o.ptA.z);
       const [bx, by] = pin(o.ptB.x, o.ptB.z);

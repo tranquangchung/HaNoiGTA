@@ -1774,7 +1774,9 @@ export function createHUD(ctx) {
       const lb = g.__lastBuf;
       if (lb && Math.hypot(lb.x - x, lb.y - y) < 2) lb.name = name;
     };
+    g.topFlags = [];
     drawMapLayers(g, W2M, S, true, bigZoom);
+    const topFlags = g.topFlags; delete g.topFlags;
     if (g.__buf.length) bigIconFlush(g);   // VIEC code97 l2 muc 1: nudge-or-merge, never drop
     delete g.__big; delete g.__buf; delete g.__minR; delete g.__jit;
     delete g.keep; delete g.markOK; delete g.note; delete g.__kinds;
@@ -1798,6 +1800,7 @@ export function createHUD(ctx) {
       g.fill(); g.stroke();
       g.restore();
     }
+    for (const f of topFlags) f();
     placeNames();
     delete g.fillText; delete g.strokeText;
     // VIEC code72 lượt 2 (mục 4): hover a marker -> its place name pops up

@@ -737,12 +737,14 @@ export function create(ctx) {
   // ---- sao nhấp nháy + tuyến đường trên minimap và bản đồ lớn (lớp .storyDest luôn sáng) ----
   function mapFlag(g, W2M, S, big, x, z, color, label) {
     let [mx, my] = W2M(x, z);
-    const H = big ? Math.max(30, S / 18) : S / 11, W = H * 0.72;      // a real flag, bigger than every dot around it
+    const H = big ? Math.max(38, S / 12) : S / 11, W = H * 0.72;      // a real flag, bigger than every dot around it
     mx = clamp(mx, 6, S - W - 4); my = clamp(my, H + 4, S - 5);        // off the small map: the flag waits at its edge
     const r = W;
     if (big && g.keep) g.keep(mx - 4, my - H - 2, mx + W + 2, my + 4);
+    const paint = () => {
     g.save();
     g.lineJoin = 'round'; g.lineCap = 'round';
+    if (big) { g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = H * 0.24; g.beginPath(); g.moveTo(mx, my); g.lineTo(mx, my - H); g.lineTo(mx + W, my - H * 0.9); g.lineTo(mx + W, my - H * 0.44); g.lineTo(mx, my - H * 0.4); g.stroke(); }   // white rim: stands out from the orange dots
     g.strokeStyle = '#1a1206'; g.lineWidth = H * 0.16; g.beginPath(); g.moveTo(mx, my); g.lineTo(mx, my - H); g.stroke();
     g.beginPath(); g.moveTo(mx, my - H); g.lineTo(mx + W, my - H * 0.9); g.lineTo(mx + W * 0.82, my - H * 0.68); g.lineTo(mx + W, my - H * 0.44); g.lineTo(mx, my - H * 0.4); g.closePath();
     g.lineWidth = H * 0.1; g.stroke(); g.fillStyle = cssCol(color); g.fill();
@@ -751,6 +753,8 @@ export function create(ctx) {
     for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, q = H * (k % 2 ? 0.07 : 0.17); g.lineTo(mx + W * 0.42 + Math.cos(a) * q, my - H * 0.69 + Math.sin(a) * q); }
     g.closePath(); g.fill();
     g.restore();
+    };
+    if (big && g.topFlags) g.topFlags.push(paint); else paint();      // on the big map after the player's arrow, never under it
     if (!big || !label) return;
     g.font = '800 ' + Math.round(S / 48) + 'px system-ui';
     g.textAlign = 'left'; g.textBaseline = 'middle';
