@@ -263,7 +263,8 @@ export function create(ctx) {
     const c = nearestCafe(st.x, st.z, 6);
     if (c && !S.seat) {                         // a drink comes with a stool
       const w = sitWhy();
-      if (w) toast(w, 'Not allowed to sit right now'); else sitDown(c);
+      if (w) toast(w, 'Not allowed to sit right now');
+      else { if (ctx.hud.shopClose) ctx.hud.shopClose(); sitDown(c); }
     }
     return true;
   }
