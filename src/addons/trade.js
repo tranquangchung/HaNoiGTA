@@ -9,6 +9,8 @@
 // daily trend). Selling many diamonds at once makes the police ask questions.
 import { GOODS, MARKETS, SHOPS, PAWN, CAPACITY, BUY_Q, DAYS_PER_MONTH, START_DAY, seasonInfo, festival } from './trade_data.js';
 import { drawIcon, addSpots } from './mapicons.js';
+import { people } from './nguoi_that.js';
+import { buildScooter } from '../world/36_scooter.js';
 
 const SAVE_KEY = 'hanoi36_trade';
 const MAIN_SAVE = 'hanoi36_save';
@@ -494,6 +496,7 @@ export function create(ctx) {
 
   // thief on a scooter (robbery event) — tiny shared-material model
   const thug = new THREE.Group();
+  let thugMan = null;
   {
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 1.6), new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.6 }));
     body.position.y = 0.5; thug.add(body);
@@ -501,6 +504,11 @@ export function create(ctx) {
     torso.position.set(0, 1.2, -0.15); thug.add(torso);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshStandardMaterial({ color: 0xc81e1e, emissive: 0x500000 }));
     head.position.set(0, 1.68, -0.12); thug.add(head);
+    try {                                   // a proper bike with a real rider; the boxes stay as the stand-in
+      const bike = buildScooter(THREE, { color: 0x1b1b1f, rider: false });
+      thug.add(bike); thug.remove(body);
+      thugMan = people(ctx).add({ pose: 'drive', tpl: 3, shirt: 0x3b3b40, pants: 0x1b1b1f, hat: 2, hatColor: 0xc81e1e }, (on) => { torso.visible = head.visible = !on; });
+    } catch (e) { /* keep the boxes */ }
     const c = document.createElement('canvas'); c.width = 256; c.height = 64;
     const g = c.getContext('2d');
     g.fillStyle = 'rgba(160,0,0,.9)'; roundRect(g, 2, 2, 252, 60, 12); g.fill();
@@ -1244,7 +1252,8 @@ ${fest ? `<div class="fest">🏮 ${esc(fest[0])} · ${esc(fest[1])}</div>` : ''}
       const gy = ctx.city && ctx.city.groundY ? ctx.city.groundY(rob.x, rob.z) : 0;
       thug.position.set(rob.x, gy, rob.z);
       thug.rotation.y = rob.h || 0;
-    }
+      if (thugMan) thugMan.set(rob.x - Math.sin(thug.rotation.y) * 0.15, gy + 0.02, rob.z - Math.cos(thug.rotation.y) * 0.15, thug.rotation.y, rob.sp);
+    } else if (thugMan) thugMan.hide();
     // panel lifecycle: close when walking away, dying, pausing or another overlay opens
     if (mode) {
       const ps = pstate();
