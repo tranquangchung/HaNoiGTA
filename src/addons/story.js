@@ -606,7 +606,7 @@ export function create(ctx) {
   function showDestLabel() {
     if (!hasDom || !el.dest || !ctx.camera) return hideDestLabelEl();
     // a floating name only for a moving person nobody could tell from the crowd; flags speak for themselves
-    if (destCat !== 'grap' && !(destCat === 'mission' && destBare && destD < 60)) { destInView = false; return hideDestLabelEl(); }
+    if (!(destCat === 'mission' && destBare && destD < 60)) { destInView = false; return hideDestLabelEl(); }
     try {
       const cam = ctx.camera;
       const yaw = ctx.player && ctx.player.camera && typeof ctx.player.camera.yaw === 'number'
@@ -1239,12 +1239,6 @@ export function create(ctx) {
       '#st-p-prog{margin-top:6px;font-size:11.5px;opacity:.92}',
       '#st-p-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:5px;overflow:hidden;display:none}',
       '#st-p-fill{height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,#ffd166,#ff4d6d)}',
-      // mũi tên chỉ hướng người phát nhiệm vụ ở mép màn hình + khoảng cách (khi ở xa)
-      '#st-arrow{position:absolute;left:0;top:0;width:0;height:0;z-index:20;display:none;pointer-events:none}',
-      '#st-a-g{position:absolute;left:-12px;top:-12px;width:24px;height:24px;transform-origin:12px 12px;',
-      '  filter:drop-shadow(0 1px 2px rgba(0,0,0,.9))}',
-      '#st-a-t{position:absolute;left:-60px;top:14px;width:120px;text-align:center;white-space:nowrap;',
-      '  font:800 11.5px system-ui;color:#ffd166;text-shadow:0 1px 2px #000,0 0 5px #000}',
       '#st-prompt{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);z-index:22;display:none;',
       '  padding:7px 15px;border-radius:9px;background:rgba(8,14,30,.88);border:1px solid rgba(255,209,102,.55);',
       '  color:#ffd166;font:800 13.5px system-ui;text-shadow:0 1px 2px #000;pointer-events:none;text-align:center}',
@@ -1302,12 +1296,6 @@ export function create(ctx) {
     // prompt tương tác
     el.prompt = elH('div', null, root, ''); el.prompt.id = 'st-prompt';
     // mũi tên mép màn hình (chỉ hướng người phát nhiệm vụ khi ở xa)
-    el.arrow = elH('div', null, root,
-      '<div id="st-a-g"><svg width="24" height="24" viewBox="0 0 24 24">' +
-      '<path d="M12 1 L22 22 L12 17 L2 22 Z" fill="#ffd166" stroke="#0a0c14" stroke-width="1.6"/></svg></div>' +
-      '<div id="st-a-t"></div>'); el.arrow.id = 'st-arrow';
-    el.aG = el.arrow.querySelector('#st-a-g');
-    el.aT = el.arrow.querySelector('#st-a-t');
     // LOI #40: mark tên + khoảng cách trên đích khi đích nằm trong khung nhìn
     el.dest = elH('div', null, root, '<b id="st-d-n"></b><span id="st-d-m"></span>'); el.dest.id = 'st-dest';
     el.dN = el.dest.querySelector('#st-d-n');
@@ -1779,67 +1767,6 @@ export function create(ctx) {
     }
     return ebRects;
   }
-  // VIEC code54 #5: "quay lại" only after facing >120° away from the way to
-  // go for 1.5 s CONTINUOUSLY (was: instant at >132°, flipped ~15 times while
-  // walking straight at the marker). backT = seconds the condition has held.
-  const BACK_ANG = 2.0944, BACK_T = 1.5;
-  let backT = 0, backOn = false;
-  function showArrowTo(x, z, d, dt) {
-    const dx = x - px(), dz = z - pz();
-    const cam = ctx.player && ctx.player.camera;
-    const yaw = cam && typeof cam.yaw === 'number' ? cam.yaw : (pst().heading || 0);
-    const cfx = Math.sin(yaw), cfz = Math.cos(yaw);
-    const F = dx * cfx + dz * cfz;        // thành phần trước mặt
-    const R = -dx * cfz + dz * cfx;       // thành phần bên phải màn hình
-    const th = Math.atan2(R, F);
-    if (Math.abs(th) > BACK_ANG) backT += Math.min(dt || 0, 0.1); else { backT = 0; backOn = false; }
-    if (backT >= BACK_T) backOn = true;
-    const vw = window.innerWidth || 1280, vh = window.innerHeight || 720;
-    const m = 72;                          // lề mép màn hình
-    const hw = Math.max(40, vw / 2 - m), hh = Math.max(40, vh / 2 - m);
-    const sx = Math.sin(th), sy = -Math.cos(th);
-    const t = Math.min(hw / Math.max(1e-6, Math.abs(sx)), hh / Math.max(1e-6, Math.abs(sy)));
-    let X = vw / 2 + sx * t, Y = vh / 2 + sy * t;
-    // LOI #45: the edge clamp knows nothing about the top-left HUD chip column,
-    // so a giver in the top-left quadrant clamps the marker ONTO the chips
-    // (R23 shots ch6m28/ch10m50: arrow + "70m" over the NÓNG row, probe q45
-    // measured 4061/4101 px² pre-fix). Nudge out of the column along the
-    // clamped edge instead of hiding — the direction hint survives; the column
-    // rect is measured live (chipColRect, cached 0.5 s). Marker bbox ≈
-    // (X±46, Y-12..Y+30): 24px rotated glyph + distance label below it.
-    const av = chipColRect();
-    if (av && X - 46 < av.r + 6 && X + 46 > av.l - 6 && Y - 12 < av.b + 6 && Y + 30 > av.t - 6) {
-      if (Y <= m + 4) X = av.r + 52;   // clamped on top edge: slide right of column
-      else Y = av.b + 18;              // clamped on left edge: slide below column
-    }
-    // Same for the other boxes: take the shortest slide that clears the box,
-    // stays on screen and does not land on another one.
-    const boxes = edgeBoxes();
-    // VIEC code72: edge needle also says where it leads (short category tag)
-    const enA = !!(ctx.state && ctx.state.lang === 'en');
-    const tagA = destTag || (destCat === 'side' ? '' : (enA ? 'Mission · ' : 'Nhiệm vụ · '));
-    const hwM = (backOn ? 62 : 46) + (tagA ? 42 : 0);   // half width of the text under the arrow
-    const over = (px_, py_, r) => px_ - hwM < r.right + 4 && px_ + hwM > r.left - 4 && py_ - 14 < r.bottom + 4 && py_ + 32 > r.top - 4;
-    if (Y < 78) Y = 78;                         // below the row of buttons along the top
-    const clear = (px_, py_) => px_ > 48 && px_ < vw - 48 && py_ > 77 && py_ < vh - 36 && !boxes.some((r) => over(px_, py_, r)) &&
-      !(av && over(px_, py_, { left: av.l, right: av.r, top: av.t, bottom: av.b }));
-    if (boxes.some((r) => over(X, Y, r))) {
-      let bx = X, by = Y, bd = Infinity;
-      for (const r of boxes) for (const [cx, cy] of [[r.left - hwM - 6, Y], [r.right + hwM + 6, Y], [X, r.top - 43], [X, r.bottom + 20]]) {
-        const dd = Math.hypot(cx - X, cy - Y);
-        if (dd < bd && clear(cx, cy)) { bd = dd; bx = cx; by = cy; }
-      }
-      X = bx; Y = by;
-    }
-    el.arrow.style.transform = 'translate(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px)';
-    el.aG.style.transform = 'rotate(' + (th * 180 / Math.PI).toFixed(1) + 'deg)';
-    if (el.aT.dataset.gc !== String(destColor)) {   // pointer and words in the colour of the flag they lead to
-      el.aT.dataset.gc = String(destColor);
-      el.aT.style.color = cssCol(destColor); el.aG.querySelector('path').setAttribute('fill', cssCol(destColor));
-    }
-    el.aT.textContent = tagA + (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm') + (backOn ? ' · quay lại' : '');
-    el.arrow.style.display = 'block';
-  }
   // VIEC lỗi 28: đang đi tàu / thuyền / ca nô / trực thăng (truy đuổi) hoặc đang
   // chơi trò phụ (bốc đầu, trộm chó, thả diều, đá cầu, đua) →
   // mũi tên + đường dẫn ẩn đi, xuống khỏi trò là hiện lại.
@@ -1861,25 +1788,6 @@ export function create(ctx) {
     } catch { /* addon optional */ }
     return false;
   }
-  function arrowTick(dt) {
-    const hide = () => { if (el.arrow && el.arrow.style.display !== 'none') el.arrow.style.display = 'none'; backT = 0; backOn = false; };
-    if (!hasDom || !el.arrow) return hide();
-    if (rideBusy()) return hide();          // VIEC lỗi 28
-    // LOI #40: mũi tên mép màn hình bám theo ĐÍCH hiện hành (destOn — cùng nguồn với
-    // sao/trên minimap): khi đích trong khung nhìn → ẩn (đã có mark #st-dest),
-    // ngoài khung → mũi tên + khoảng cách. Idle: đích = người phát nhiệm vụ.
-    if (!destOn) return hide();
-    if (destCat !== 'grap') return hide();   // user, 2026-12-30: no pointer for missions, the flag on the map is enough
-    if (destInView) return hide();
-    const minD = 10;        // out of view and close is when people circle around it: keep pointing
-    if (destD < minD) return hide();
-    // far away: point along the street to take, not through the houses at the goal
-    if (aimOn && (destD > 22 || !direct())) {
-      return showArrowTo(aimX, aimZ, goD(), dt);
-    }
-    return showArrowTo(destX, destZ, goD(), dt);
-  }
-
   // ---------------- vòng đời nhiệm vụ ----------------
   let cur = null; // { def, st } — đang chơi
   function cleanupMission() {
@@ -3286,7 +3194,6 @@ export function create(ctx) {
     if (!domBuilt) return;
     typeTick(dt);
     panelTick();
-    arrowTick(dt);
     cueTick(dt);
   }
 
