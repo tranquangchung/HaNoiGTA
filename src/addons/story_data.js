@@ -24,6 +24,7 @@ import { CHAPTER as CH10, SPOTS as SPOTS_CH10, TYPES as TYPES_CH10 } from './sto
 import { HOURS, GATES } from './story_pay.js';
 // minigame kéo co ch1m4: lõi + mount + glue nằm trong 1 file (0 import nội bộ)
 import { TYPES as TYPES_KEOCO } from './tro_keoco.js';
+import { troBatGa } from './tro_batga.js';
 
 // ---- Mở đầu: phòng giam (nguyên văn) ----
 export const INTRO = {
@@ -154,46 +155,36 @@ const CH1 = {
       ],
     },
 
-    // ---- 3. Kẽ hở bé tí (park_gap) ----
+    // ---- 3. Gà sổng chuồng (ch1_batga) ----
     {
-      id: 'ch1m3', num: 3, title: 'Kẽ hở bé tí', type: 'park_gap', hoso: false, needBike: true,
+      id: 'ch1m3', num: 3, title: 'Gà sổng chuồng', type: 'ch1_batga', hoso: false,
       giver: {
-        name: 'Ông Tài (chủ chiếc xe máy bên trái)',
+        name: 'Ông Tài',
         where: { vi: 'Phố Hàng Mã, gần chợ', en: 'Hang Ma st., near the market' },
         spot: 'hangma',
       },
       intro: [
-        { sp: 'Ông Tài', vi: 'Kẽ giữa hai xe này bé tí. Cháu đỗ lọt vào được thì bác phục.' },
-        { sp: 'Ông Tài', vi: 'Mà quệt vào xe nào là đền xe đấy nhé. Cái bên trái là xe bác, đắt lắm.' },
-        { sp: 'Minh', vi: 'Chắc... dễ mà bác?' },
+        { sp: 'Ông Tài', vi: 'Minh ơi, gà của bác sổng chuồng rồi! Bắt hộ bác với!' },
       ],
       objective: {
-        vi: 'Đỗ xe vào khe giữa hai xe máy ở Hàng Mã: dừng yên trong khe 1,5 giây, không chạm xe nào. Chạm là phải làm lại.',
-        en: 'Park in the gap between two scooters on Hang Ma: hold still inside for 1.5 s without touching either (touch = retry).',
+        vi: 'Đuổi theo ba con gà, tới gần bấm Space để nhào ra chụp.',
+        en: 'Chase the three chickens — get close and press Space to lunge.',
       },
-      // fix(v1-mis): touchR 1.7 -> 1.0. off (tu slot den moi xe) = touchR + gap (story.js)
-      // nen HINH hai xe giu nguyen (off = 2.0); chi mien an toan theo truc mo rong tu
-      // 2*(off-touchR) = 0.6 m len 2*gap = 2.0 m. gap truoc day khong noi nao doc (dead data).
-      params: { hold: 1.5, slotR: 2.4, touchR: 1.0, gap: 1.0 },
-      // gag: đỗ xong không ra được xe (hiện bằng thoại + camera)
-      gag: [
-        { sp: 'Minh', vi: 'Ơ... vào được rồi. Mà giờ ra kiểu gì?' },
-        { sp: 'Minh', vi: 'Hai bên sát quá, xuống xe cũng không được. Chắc tối nay ngủ luôn ở đây.' },
-      ],
       success: [
-        { sp: '', vi: 'Vừa khít từng phân. Cả phố Hàng Mã đứng xem, im phăng phắc.' },
+        { sp: '', vi: 'Ông Tài gật gù ôm lấy ba con gà. Cô hàng xóm xông ra lúc nào không ai thấy.' },
       ],
       fail: [
-        { sp: '', vi: 'Xước vào xe ai đó rồi. Thử lại — từ từ thôi!' },
+        { sp: '', vi: 'Gà vẫn còn ngoài chuồng. Nghỉ một lát rồi bắt tiếp nhé!' },
       ],
-      joke: 'Đỗ vừa khít. Rồi Minh nhận ra: mình quên tính đường ra.',
+      joke: 'Bắt đủ ba con. Riêng con thứ ba, cả phố Hàng Mã không ai thấy nó đi đâu về đâu.',
       captions: [
-        CAP('Đỗ xe đẳng cấp thế giới 😎',
-          '@hangma_shop', 'anh ơi 3 tiếng rồi xe anh vẫn chắn cửa em'),
-        CAP('Ai có cần cẩu cho mượn tí.',
-          '@ai_hoi', 'có cần cẩu, 2 triệu/giờ'),
-        CAP('Vào được là tài. Ra được là... tính sau.',
-          '@baTu_nuocche', 'giống đời mày'),
+        {
+          text: 'Bắt gà hộ, suýt bị bắt theo gà.',
+          comments: [
+            { user: '@hangma_shop', text: 'trả con gà mái đây rồi nói chuyện' },
+            { user: '@baTu_nuocche', text: 'gà rán hay gà luộc thế cháu' },
+          ],
+        },
       ],
     },
 
@@ -302,14 +293,8 @@ export const CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9, CH10];
 // Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
 export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9, ...SPOTS_CH10 };
 export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_CH10, ...TYPES_KEOCO };
-
-// LOI #40 item 1 (2026-12-22): ngoại lệ dẫn đường — ch4 famFireBa có stage
-// 'ba_wrong' CỐ Ý để người chơi đi tìm (bà bán nhầm bánh), nên mark/route phải
-// tắt trong đúng stage đó. Patch tại đây để KHÔNG sửa story_ch4.js (file của Q4).
-// story.js đọc qua TYPES[cur.def.type].guideOff?.(cur.st) trong destTick().
-if (TYPES.ch4_family && typeof TYPES.ch4_family.guideOff === 'undefined') {
-  TYPES.ch4_family.guideOff = (st) => st && st.stage === 'ba_wrong';
-}
+// ch1 lives inline in this file: register its mission types directly
+TYPES.ch1_batga = troBatGa;
 
 // Q1 (DOT2): hook cho script studio — bản đóng gói (bundle) không còn phát
 // riêng src/addons/story_data.js nên mission/ending/campaign/chaos.py đọc

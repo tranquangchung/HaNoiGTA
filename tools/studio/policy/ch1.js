@@ -13,6 +13,27 @@ pol.ch3_flood = (c, o) => { if (!mounted()) return; P.drive(c.st.end, o.bad ? 14
 // ch1m4 kéo co: tap ← → on the drum beat (once per beat — the core ignores repeats in one window),
 // hold ↓ while the other side shouts "Hò dô!". o.bad = mash keys -> slip -> lose the round.
 let kcLast = 0;
+// ch1m3 batga: chase on foot, sprint only while stamina allows; Space to lunge.
+// o.bad: one deliberate whiff from ~4 m out before playing it properly.
+let batgaMissed = false;
+pol.ch1_batga = (c, o) => {
+  const s = c.st; if (!s || !s.chickens) return;
+  const ps = GH.player.state;
+  if (ps.vehicle && !ps.onFoot) { P.relAll(); P.tapE(); return; }
+  let t = null, bd = 1e9;
+  for (const k of s.chickens) {
+    if (k.caught) continue;
+    const d = Math.hypot(k.x - ps.x, k.z - ps.z);
+    if (d < bd) { bd = d; t = k; }
+  }
+  if (!t) return;
+  if (o.bad && !batgaMissed && bd < 4.6) { batgaMissed = true; P.relAll(); P.tap('Space'); return; }
+  // direct steer (PILOT.drive routes over the road graph, useless in this mid-block spot)
+  GH.player.camera.yaw = Math.atan2(t.x - ps.x, t.z - ps.z) + (P.st.yawFix || 0);
+  P.hold('ArrowUp', true);
+  P.hold('ShiftLeft', ps.stamina > 15 && bd > 2.4);
+  if (bd < (t.stt === 'peck' ? 3.0 : 2.1)) { P.relAll(); P.tap('Space'); }
+};
 pol.ch1_keoco = (c, o) => {
   const kc = c.st && c.st.kc, G = kc && kc.G; if (!G) return;
   if (G.phase !== 'pull') { P.relAll(); return; }

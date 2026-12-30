@@ -1997,7 +1997,6 @@ export function create(ctx) {
     }
     else if (def.type === 'bread') initBread(st, def, spot);
     else if (def.type === 'taxi_map') initTaxiMap(st, def, spot);
-    else if (def.type === 'park_gap') initParkGap(st, def, spot);
     else if (def.type === 'taxi_chain5') initChain(st, def, spot);
     else { toast('Loại nhiệm vụ chưa hỗ trợ', 'Unsupported mission type', '#ff4d6d'); failToIdle(); return; }
     if (cur) toast('Nhiệm vụ: ' + plainTitle(def.title), 'Mission: ' + plainTitle(def.title), '#ffd166');
@@ -2128,53 +2127,6 @@ export function create(ctx) {
     openTalk([{ sp: 'John', vi: ASK[Math.min(st.leg, ASK.length - 1)] }], {
       choices: opts, onPick, after: () => onPick(null, 0),
     });
-  }
-
-  // ---- 3. park_gap: đỗ vào kẽ hai xe, không chạm, giữ yên ----
-  function initParkGap(st, def, spot) {
-    st.hold = 0;
-    const P = def.params || {};
-    st.slot = snapPoint(spot.x, spot.z);
-    // VIEC 2026-12-29 (đồ đạc giữa lòng đường): chuyển kẽ đỗ sang chỗ trống gần đó
-    // — cả kẽ xe (slot ± off) nằm ngoài tim đường, đầu xe hướng ra đường; ông Tài
-    // đứng phía sau lưng xe (phía ngược đường), vẫn tra chỗ trống cho người.
-    let _pkSeats = [];
-    try { _pkSeats = (ctx.sidejobs && ctx.sidejobs.seats && ctx.sidejobs.seats()) || []; } catch (e) { _pkSeats = []; }
-    const _cs = clearSpot(ctx.city, st.slot.x, st.slot.z, 3.2, 25, _pkSeats);
-    if (_cs) st.slot = { x: _cs.x, z: _cs.z, y: st.slot.y };
-    const d = _cs ? Math.atan2(_cs.fx, _cs.fz) : 0.6; // hướng kẽ xe: hướng ra đường (cũ: 0.6 cứng)
-    const ux = Math.cos(d), uz = Math.sin(d);
-    // fix(v1-mis): off la literal 2.0, khong lien quan gi den touchR 1.7 => mien an toan
-    // theo truc chi rong 2*(off - touchR) = 0.6 m (do that 0.56 m trong probe S14).
-    // updPark (:1033-1046) vet cham-xe TRUOC vong slot va return ngay voi st.hold = 0, nen
-    // nguoi choi phai dung cách tâm <= 0.3 m roi giu 1.5 s o toc do < 0.6 — khong lam duoc.
-    // Probe S1/S5/S13 khong thay vi ho tele CHINH XAC vao beacon (a = b = 0 => luon an toan).
-    // params.gap (1.0) truoc day là dead data, khong noi nao doc. Nay no là khoang cho nguoi
-    // choi moi ben: off = touchR + gap => bang truc = 2*gap = 2.0 m, con HINH hai xe va vi
-    // tri prop giu nguyen nhan (off = 1.0 + 1.0 = 2.0), chi bo rong mien an toan ra.
-    const off = (P.touchR || 1.7) + (P.gap == null ? 1.0 : P.gap);
-    // fix(v1-mis): snapPoint() dop ve NODE duong gan nhat — 20_city.js:2203 nearest() tra ve
-    // node gan nhat cua canh (khong phai diem chieu tren duong). resolveSpot() (:79-86) DA dop
-    // spot ve chinh node do roi, nen slot +/- off (2.0 m) deu dop ve CUNG mot node: hai xe "do"
-    // nam chung mot cho, ke hop mat, va st.scootPos = [N0, N0]. Dan dat nguoi chơi theo beacon
-    // (beacon dat dung slot) la nam trong touchR 1.7 => "Cham xe roi! Giu yen lai tu dau" chay
-    // lien tuc, hold khong bao gio tang. Chi slot moi can snap; hai xe lech dung off met.
-    const p1 = { x: st.slot.x + ux * off, z: st.slot.z + uz * off, y: st.slot.y };
-    const p2 = { x: st.slot.x - ux * off, z: st.slot.z - uz * off, y: st.slot.y };
-    st.scootPos = [p1, p2];
-    const s1 = makeParkedScooter(KIT.scooter[0], 'air');   // ông Tài's: the expensive one
-    const s2 = makeParkedScooter(KIT.scooter[4], 'cub');
-    addProp(s1, p1.x, p1.z); s1.rotation.y = Math.PI / 2 - d;
-    addProp(s2, p2.x, p2.z); s2.rotation.y = Math.PI / 2 - d;
-    st.watcher = makeNpc(KIT.shirt[2], false, 'Ông Tài');
-    // sau lưng kẽ xe theo hướng ra đường; nếu chỗ đó bí thì giữ vị trí cũ
-    let _wx = spot.x - ux * 3.5, _wz = spot.z - uz * 3.5;
-    if (_cs) {
-      const _w = clearSpot(ctx.city, st.slot.x - _cs.fx * 3.5, st.slot.z - _cs.fz * 3.5, 0.6, 10, _pkSeats);
-      if (_w) { _wx = _w.x; _wz = _w.z; }
-    }
-    addProp(st.watcher, _wx, _wz);
-    setBeacon([{ x: st.slot.x, z: st.slot.z, color: 0x8aff6a, h: 10 }]);
   }
 
   // ---- 5. taxi_chain5: 5 khách quanh hồ Gươm, mỗi khách một tính ----
@@ -2441,7 +2393,6 @@ export function create(ctx) {
     if (T && typeof T.tick === 'function') { T.tick(h, cur.st, cur.def, K); return; }
     if (t === 'bread') updBread(h);
     else if (t === 'taxi_map') updTaxiMap(h);
-    else if (t === 'park_gap') updPark(h);
     else if (t === 'taxi_chain5') updChain(h);
   }
 
@@ -2565,37 +2516,6 @@ export function create(ctx) {
         }
       }
     }
-  }
-
-  function updPark(h) {
-    const st = cur.st, P = cur.def.params;
-    // Dong kiem tra o cuoi ham yeu cau onScooter() nhung muc tieu (story_data.js:139-142) khong
-    // noi dieu nay. Dung trong ke tren chan = khong tien do, khong toast (vong duoi return truoc)
-    // -> nhiem vu km kien. Bao mot lan duy nhat, truoc vong cham-xe.
-    if (!st.noSeat && !onScooter() && dist(st.slot.x, st.slot.z) < P.slotR) {
-      st.noSeat = true;
-      // item 14 (2026-12-22): tight-space hint -> corner stack
-      toast('Phải ngồi trên xe máy mới đỗ được vào kẽ hở', 'You must be sitting on a scooter to park in the gap', '#ffd166', { corner: true });
-    }
-    let touching = false;
-    for (const sp of st.scootPos) {
-      if (dist(sp.x, sp.z) < P.touchR) { touching = true; break; }
-    }
-    if (touching) {
-      // Truoc chi toast khi hold > 0: cham xe khi chua bat dau giu = im lang, nguoi choi khong
-      // biet minh da pha luuat "cham = thu lai". st.touched = 1 toast/van cham-xe (roi xe -> reset).
-      if (st.hold > 0 || !st.touched) {
-        st.touched = true;
-        toast('Chạm xe rồi! Giữ yên lại từ đầu...', 'You touched a scooter — hold from scratch...', '#ff4d6d', { corner: true });
-      }
-      st.hold = 0;
-      return;
-    }
-    st.touched = false;
-    if (dist(st.slot.x, st.slot.z) < P.slotR && pSpd() < 0.6 && onScooter()) {
-      st.hold += h;
-      if (st.hold >= P.hold) succeed(cur.def.gag || []);
-    } else st.hold = Math.max(0, st.hold - h * 1.5);
   }
 
 
@@ -2813,9 +2733,6 @@ export function create(ctx) {
         : (en ? 'Waypoint ' : 'Điểm chỉ đường ') + (st.leg + 1) + '/' + P.legs;
       prog = leg + ' — ' + Math.ceil(st.time) + 's';
       bar = st.time / P.time;
-    } else if (def.type === 'park_gap') {
-      prog = (en ? 'Hold still: ' : 'Giữ yên: ') + st.hold.toFixed(1) + '/' + P.hold + 's';
-      bar = st.hold / P.hold;
     } else if (def.type === 'taxi_chain5') {
       const q = def.quirks[st.idx] || {};
       prog = (en ? 'Ride ' : 'Cuốc ') + (st.idx + 1) + '/5 (' + q.name + ') — ' +

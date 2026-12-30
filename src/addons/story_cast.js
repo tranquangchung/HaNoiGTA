@@ -21,6 +21,7 @@ const CAST = {
   'Tùng': { tpl: 3, shirt: 0x3fa34d, pants: 0x1b1e26, hair: 0xe04b3a },
   'Cô ấy': { tpl: 7, shirt: 0xf7a8c4, pants: 0xf5f0ea, hair: 0x2a1a14 },
   'Cô bán hàng': { tpl: 6, shirt: 0x2f9e8f, pants: 0x2c2c34, hair: BLACK },
+  'Cô hàng xóm': { tpl: 6, shirt: 0xcf5a2e, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
   'Thương lái': { tpl: 2, shirt: 0xa8632f, pants: 0x4a3b2c },
   'Thợ bánh': { tpl: 1, shirt: 0xf4f1ea, pants: 0x55606e, add: ['chef'] },
   'Bà bán quà': { tpl: 6, shirt: 0xb5523b, pants: 0x1f1f24, hair: GREY, add: ['cone'], sy: 0.94 },
