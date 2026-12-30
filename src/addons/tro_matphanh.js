@@ -937,6 +937,26 @@ function driveAuto(st, K, h) {
     s.vx *= k; s.vz *= k; s.speed *= k;
   }
 }
+// Pinned against a wall / tree / parked car, or far off the road: the brakeless
+// bike cannot reverse and the rider cannot get off, so the run had no way to end.
+// The bang costs one notch of speed and the bike bounces back to mid-road.
+function unstick(st, K, h) {
+  const veh = st._veh;
+  if (!veh || st.glance > 0) return;
+  const pinned = st.real < 1 && st.spd > 1.2;
+  st.pinT = pinned || Math.abs(st.e) > 16 ? (st.pinT || 0) + h : 0;
+  if (st.pinT < 1) return;
+  st.pinT = 0;
+  st.spd = Math.max(0, st.spd - st.pack.notch);
+  const p = pointAt(st, (st.s + 5) % st.plen), v = veh.state;
+  v.x = p.x; v.z = p.z; v.heading = p.h;
+  v.speed = Math.min(4, st.spd); v.vx = Math.sin(p.h) * v.speed; v.vz = Math.cos(p.h) * v.speed;
+  st.jolt = 0.35;
+  if (K.ctx.audio && K.ctx.audio.impact) K.ctx.audio.impact('wall', 5);
+  K.toast('Đâm kẹt rồi! Xe bật ra đường, chạy chậm đi một chút.', 'Stuck! The bike bounced back onto the road, a bit slower.', '#ffd166');
+}
+// metres ridden from the shop along the ring; negative = the wrong way round
+const rideD = (st) => (st.s > st.plen / 2 ? st.s - st.plen : st.s);
 function driveStop(st, K, h) {
   const veh = st._veh;
   if (!veh) return;
@@ -1009,7 +1029,7 @@ function init(st, def, spot, K) {
   st.sheetArmed = 0; st.sheetDone = 0; st.sheetT = 0; st.sheetHits = 0; st.dense = 0;
   st.lostT = 0; st.heroT = 0; st.hero = null; st._keepHero = 0;
   st._veh = null; st.brk = null;
-  st.jolt = 0; st.glance = 0; st.brkTalk = 0; st.dB = null; st.dNext = 0;
+  st.jolt = 0; st.pinT = 0; st.glance = 0; st.brkTalk = 0; st.dB = null; st.dNext = 0;
   st._K.ctx.freeCam = null;
   const anchor = { x: spot.x || 0, z: spot.z || 0 };
   buildPath(K, st, anchor);
@@ -1061,8 +1081,12 @@ function tick(h, st, def, K) {
       }
       return;
     }
-    st.nagCd = 0;
-    if (st.s >= st.sFall && st.s < st.sFall + 200) {
+    st.nagCd = Math.max(0, st.nagCd - h);
+    if ((rideD(st) < -25 || rideD(st) > st.sFall + 200) && !st.nagCd) {
+      st.nagCd = 8;
+      K.toast('Lạc đường rồi! Quay lại chỗ cột cờ vàng gần tiệm anh Cường.', 'Off course! Go back to the gold flag near the shop.', '#ffd166');
+    }
+    if (rideD(st) >= st.sFall && rideD(st) < st.sFall + 200) {
       st.spd = st.pack.start; // gói nhanh khởi động cao hơn
       brakeFall(st, K, st.sFall);
       st.phase = 'auto';
@@ -1091,6 +1115,7 @@ function tick(h, st, def, K) {
       st.spd = Math.min(st.pack.spdMax, st.spd + 0.88 * h);
     }
     driveAuto(st, K, h);
+    unstick(st, K, h);
     tickObs(st, K, h);
     tickNpcs(st, K, h);
     tickPeds(st, K, h);
@@ -1170,10 +1195,10 @@ function hud(st, def, en) {
     return { prog: en ? 'Pick your 500k brake pack' : 'Chọn gói phanh 500k', bar: -1 };
   }
   if (st.phase === 'ride') {
-    const left = Math.max(0, Math.round(st.sFall - st.s));
+    const left = Math.round(Math.abs(st.sFall - rideD(st)));
     return {
       prog: en ? 'To the big road — ' + left + ' m' : 'Leo ra đường lớn — còn ' + left + ' m',
-      bar: clamp(st.s / st.sFall, 0, 1),
+      bar: clamp(rideD(st) / st.sFall, 0, 1),
     };
   }
   if (st.phase === 'auto' || st.phase === 'sheet') {
@@ -1181,7 +1206,7 @@ function hud(st, def, en) {
     let hs = '';
     for (let i = 0; i < pk.hearts; i++) hs += i < st.hearts ? '♥' : '♡';
     return {
-      prog: hs + '  ' + (en ? 'SPEED' : 'TỐC ĐỘ'),
+      prog: hs + '  ' + (en ? 'Hit soft stuff until this bar is empty' : 'Tông đồ mềm cho thanh này về 0 là thắng'),
       bar: clamp(st.spd / pk.spdMax, 0, 1),
     };
   }
