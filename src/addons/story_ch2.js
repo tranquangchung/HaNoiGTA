@@ -1,3 +1,4 @@
+import { troMuoiDua } from './tro_muoidua.js';
 // story_ch2.js — Chương 2 — Ăn uống & vỉa hè (nhiệm vụ 6–10).
 // Nguồn: KICH_BAN_50.md — MỌI DÒNG KỊCH BẢN CHỐT ĐỂ NGUYÊN VĂN (joke, caption).
 // Phần còn lại (lời thoại mở đầu, lựa chọn, params, thưởng) do Q1 viết theo
@@ -33,8 +34,6 @@ let CG_MOD = null;
 const CGF = import('./tro_cuopghe.js').catch(() => null);
 CGF.then((m) => { CG_MOD = m; });
 // caption 2 comment (nhiệm vụ 9)
-// m10: mười đứa trên một chiếc xe (tro_muoidua.js) — import tĩnh, file luôn có
-import { troMuoiDua } from './tro_muoidua.js';
 
 // các quán quanh hồ Gươm — bán kính 1.22 (ngoài bờ, khung sẽ snap về
 // đường gần nhất khi có đồ thị đường).
