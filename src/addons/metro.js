@@ -701,7 +701,7 @@ export function create(ctx) {
       }
     }
     persist();
-    elRide.textContent = `METRO · ${stations[from].vi} → ${stations[to].vi} · ← → nhìn quanh · C đổi góc nhìn · O / Esc: bỏ qua (skip)`;
+    elRide.textContent = `METRO · ${stations[from].vi} → ${stations[to].vi} · ← → nhìn quanh · V đổi góc nhìn · O / Esc: bỏ qua (skip)`;
     elRide.style.display = 'block';
     return 'ok';
   }
@@ -829,7 +829,7 @@ export function create(ctx) {
     const c = e.code;
     if (ride) {
       if ((c === 'KeyO' || c === 'Escape') && !e.repeat) { skipRide(); return true; }
-      if (c === 'KeyC' && !e.repeat) { ride.view = (ride.view + 1) % 3; ride.yaw = 0; return true; }
+      if ((c === 'KeyV' || c === 'KeyC') && !e.repeat) { ride.view = (ride.view + 1) % 3; ride.yaw = 0; return true; }
       if (c === 'ArrowLeft') { ride.yaw = Math.min(2.8, ride.yaw + 0.1); return true; }
       if (c === 'ArrowRight') { ride.yaw = Math.max(-2.8, ride.yaw - 0.1); return true; }
       return RIDE_BLOCK.has(c);
@@ -931,7 +931,7 @@ export function create(ctx) {
   return {
     id: 'metro',
     help: [
-      { key: 'E', vi: 'Tàu điện trên cao (vé 8.000₫): E mở bảng, ↑↓ chọn ga đến, E lên tàu; khi đang đi: ← → nhìn quanh, C đổi góc, O/Esc bỏ qua', en: 'Skytrain (8,000₫ ticket): E opens the board, ↑↓ pick a station, E boards; mid-ride: arrows look, C cycles views, O/Esc skips' },
+      { key: 'E', vi: 'Tàu điện trên cao (vé 8.000₫): E mở bảng, ↑↓ chọn ga đến, E lên tàu; khi đang đi: ← → nhìn quanh, V đổi góc, O/Esc bỏ qua', en: 'Skytrain (8,000₫ ticket): E opens the board, ↑↓ pick a station, E boards; mid-ride: arrows look, V cycles views, O/Esc skips' },
     ],
     key, update, frame,
     stations, train, pillars,

@@ -94,6 +94,12 @@ export function create(ctx) {
         'Wheelies are for scooters and motorbikes only — in a car, just... no', '#ff9d5c');
       return;
     }
+    const nailsApi = (ctx.addons || []).find((a) => a && a.id === 'nails');
+    if (nailsApi && nailsApi.isFlat && nailsApi.isFlat()) {
+      toast('Lốp đang dính đinh, bốc đầu là lật ngay. Vá bánh đã rồi tính!',
+        'Flat tyre, no wheelie. Patch it first!', '#ff8f8f');
+      return;
+    }
     if (ps.dead || ctx.state.paused) return;
     active = true; veh = v;
     // body = the pitch node inside group (buildVehicle: group.add(body) first)

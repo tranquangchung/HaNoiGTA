@@ -47,10 +47,10 @@ const CONTROLS = {
   // VIEC code68: WASD is not bound anywhere (main.js KEY map = arrows only);
   // listing it on the title screen sent new players pressing dead keys.
   vi: [['↑ ↓ ← →', 'Đi bộ / lái xe'], ['Chuột', 'Nhìn xung quanh'], ['Shift', 'Chạy nhanh / tăng tốc'], ['Space', 'Phanh xe'],
-    ['E', 'Lên / xuống xe'], ['Q', 'Nói chuyện, nhận nhiệm vụ'], ['L', 'Xem nhiệm vụ'], ['M', 'Bản đồ lớn'],
+    ['E', 'Lên / xuống xe'], ['Q', 'Nói chuyện, nhận nhiệm vụ'], ['L', 'Xem nhiệm vụ'], ['M', 'Bản đồ lớn'], ['V', 'Đổi góc nhìn'],
     ['I', 'Điện thoại: mở to / thu gọn'], ['C', 'Mở Facebook trên điện thoại'], ['Esc', 'Tạm dừng'], ['F1', 'Cách chơi và tất cả các phím']],
   en: [['↑ ↓ ← →', 'Walk / drive'], ['Mouse', 'Look around'], ['Shift', 'Sprint / nitro'], ['Space', 'Brake'],
-    ['E', 'Get on / off a vehicle'], ['Q', 'Talk, take a mission'], ['L', 'Mission board'], ['M', 'Big map'],
+    ['E', 'Get on / off a vehicle'], ['Q', 'Talk, take a mission'], ['L', 'Mission board'], ['M', 'Big map'], ['V', 'Change view'],
     ['I', 'Phone: enlarge / dock'], ['C', 'Open Facebook on the phone'], ['Esc', 'Pause'], ['F1', 'How to play and all keys']],
 };
 
