@@ -1707,7 +1707,7 @@ export function buildTraffic(THREE, city, opts = {}) {
         d.group.rotation.y = d.h;
         // player-vs-train: LETHAL (user 2026-12-09 "tàu đâm không chết"). The
         // body spans ~+11 m ahead to ~−27 m behind the head point, so sample
-        // it along the heading; r² 6.5 ≈ 2.55 m (half-width 1.45 + player .35).
+        // it as a box along the heading.
         if (pp) {
           const sh = Math.sin(d.h), ch2 = Math.cos(d.h);
           const gx = d.group.position.x, gz = d.group.position.z;
@@ -1717,17 +1717,13 @@ export function buildTraffic(THREE, city, opts = {}) {
             if (ahead > 0 && ahead < 170 && side < 3.2 && simT - (d.warnT === undefined ? -9 : d.warnT) > 2.5) {
               d.warnT = simT;
               if (audio && audio.horn) audio.horn('bus');
-              if (ctx.hud && ctx.hud.toast) ctx.hud.toast('TÀU ĐANG TỚI! Tránh khỏi đường ray!', 'TRAIN COMING! Get off the rails!', '#ff5544');
+              if (ctx.hud && ctx.hud.toast) { if (side < 1.8) ctx.hud.toast('TÀU ĐANG TỚI! Tránh khỏi đường ray!', 'TRAIN COMING! Get off the rails!', '#ff5544'); else ctx.hud.toast('Tàu tới! Cứ đứng sát tường, đừng ra gần đường ray.', 'Train! Stay against the wall, off the rails.', '#ffd24a'); }
             }
-            for (let s = 8; s >= -26; s -= 8.5) {
-              const cx2 = gx + sh * s, cz2 = gz + ch2 * s;
-              const dx2 = pp.x - cx2, dz2 = pp.z - cz2;
-              if (dx2 * dx2 + dz2 * dz2 < 6.5) {
-                _imp.kind = 'train'; _imp.speed = 40; _imp.x = cx2; _imp.z = cz2;
-                _imp.fault = 'player';                    // shared scratch: never inherit the vehicle site's fault
-                applyImpact(ctx, pp, _imp);
-                break;
-              }
+            // the real carriage box, half-width 1.45 plus a shoulder: flat against a house front is safe
+            if (ahead < 11.2 && ahead > -27.2 && side < 1.65) {
+              _imp.kind = 'train'; _imp.speed = 40; _imp.x = pp.x; _imp.z = pp.z;
+              _imp.fault = 'player';                    // shared scratch: never inherit the vehicle site's fault
+              applyImpact(ctx, pp, _imp);
             }
           }
         }
