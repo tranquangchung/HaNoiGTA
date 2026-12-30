@@ -10,26 +10,17 @@ pol.taxi_chain5 = (c, o) => {
   P.drive(b, v, 2);
 };
 pol.ch3_flood = (c, o) => { if (!mounted()) return; P.drive(c.st.end, o.bad ? 14 : 5, 2); };
-// ch1m4 redline5: stop at the white line on red. A GREEN light scores nothing — must stop at every light.
-const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
-let stuck = 0, rev = 0, revS = false;
-pol.redline5 = (c, o) => {
-  if (!mounted()) return;
-  const s = c.st, t = s.targets && s.targets[s.i]; if (!t) return;
-  const p = P.pos();
+// ch1m4 kéo co: tap ← → on the drum beat (once per beat — the core ignores repeats in one window),
+// hold ↓ while the other side shouts "Hò dô!". o.bad = mash keys -> slip -> lose the round.
+let kcLast = 0;
+pol.ch1_keoco = (c, o) => {
+  const kc = c.st && c.st.kc, G = kc && kc.G; if (!G) return;
+  if (G.phase !== 'pull') { P.relAll(); return; }
   if (o.bad) {
-    // Careless play: full throttle, no braking — crossing a red light at speed fails the mission.
-    // On green we cross anyway, u-turn and cross again until a red comes around. Stuck -> reverse.
-    if (Math.abs(p.s) < 0.6) stuck += 1 / 60; else stuck = 0;
-    if (stuck > 1.5) { stuck = 0; rev = 1; revS = Math.random() < 0.5; }
-    if (rev > 0) { rev -= 1 / 60; P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); P.hold('ArrowLeft', revS); P.hold('ArrowRight', !revS); return; }
-    const a = wrap(Math.atan2(t.x - p.x, t.z - p.z) - p.h);
-    P.hold('ArrowUp', 1); P.hold('ArrowDown', 0); P.hold('ArrowLeft', a > 0.08); P.hold('ArrowRight', a < -0.08);
+    if (G.t - kcLast > 0.05) { kcLast = G.t; P.tap(Math.random() < 0.5 ? 'ArrowLeft' : 'ArrowRight'); }
     return;
   }
-  // Good play: slow to 2.5 m/s from 45m out (under the 5 m/s red-run speed), stop 7m short of the
-  // line and hold still 0.8s — repeat at every light, green included.
-  const D = Math.hypot(t.x - p.x, t.z - p.z);
-  P.drive(t, D < 45 ? 2.5 : 9.5, 7);
+  P.hold('ArrowDown', !!G.shout.on);
+  if (G.beatT - G.t <= 0.05) P.tap(G.want === 'L' ? 'ArrowLeft' : 'ArrowRight');
 };
 })();

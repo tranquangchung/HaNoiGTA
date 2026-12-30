@@ -1998,7 +1998,6 @@ export function create(ctx) {
     else if (def.type === 'bread') initBread(st, def, spot);
     else if (def.type === 'taxi_map') initTaxiMap(st, def, spot);
     else if (def.type === 'park_gap') initParkGap(st, def, spot);
-    else if (def.type === 'redline5') initRedline(st, def, spot);
     else if (def.type === 'taxi_chain5') initChain(st, def, spot);
     else { toast('Loại nhiệm vụ chưa hỗ trợ', 'Unsupported mission type', '#ff4d6d'); failToIdle(); return; }
     if (cur) toast('Nhiệm vụ: ' + plainTitle(def.title), 'Mission: ' + plainTitle(def.title), '#ffd166');
@@ -2178,69 +2177,6 @@ export function create(ctx) {
     setBeacon([{ x: st.slot.x, z: st.slot.z, color: 0x8aff6a, h: 10 }]);
   }
 
-  // ---- 4. redline5: 3 ngã tư quanh Hàng Da, dừng đúng vạch khi đèn đỏ ----
-  // code133: mỗi ngã tư một thử thách (ngã tư 2: xe sau bấm còi giục, ngã tư 3:
-  // bà gánh băng qua lúc đèn vàng sát giờ). Vượt đèn = trừ một strike tại chính
-  // ngã tư đó, sai đủ P.strikes lần mới thua — bỏ hết kiểu "sai 1 lần hỏng cả chuỗi".
-  function initRedline(st, def, spot) {
-    const P = def.params;
-    st.i = 0; st.count = 0; st.done = false; st.watch = { stopT: 0 }; st.bump = null;
-    st.strikes = 0; st.chalKind = null; st.chalT = 0;
-    st.targets = pickLights(spot, P.need, P.areaR, P.minSep);
-    if (!st.targets.length) {
-      toast('Quanh Hàng Da chưa thấy đèn đỏ nào — chưa làm được nhiệm vụ này',
-        'No red-light system found near Hang Da on this map', '#ff4d6d');
-      failToIdle();
-      return;
-    }
-    st.watcher = makeNpc(KIT.shirt[1], false, 'Chú bảo vệ');
-    addProp(st.watcher, spot.x, spot.z);
-    setBeacon([{ x: st.targets[0].x, z: st.targets[0].z, color: 0xff4d6d, h: 16 }]);
-  }
-  function pickLights(center, n, areaR, minSep) {
-    const city = ctx.city || {};
-    const cand = [];
-    const poles = city.lightsPoles;
-    if (poles && poles.length) {
-      for (const p of poles) if (p && typeof p.x === 'number') cand.push({ x: p.x, z: p.z });
-    }
-    const R = city.roads;
-    if (!cand.length && R && R.nodes) {
-      for (const nd of R.nodes) {
-        if (!nd || typeof nd.x !== 'number') continue;
-        if (nd.type && nd.type !== 'j') continue;
-        cand.push({ x: nd.x, z: nd.z });
-      }
-    }
-    if (!cand.length) return [];
-    const tr = ctx.traffic;
-    const hasLights = !!(tr && typeof tr.lightsAt === 'function');
-    let list = cand.filter((c) => Math.hypot(c.x - center.x, c.z - center.z) < areaR);
-    if (hasLights) {
-      // fix(v1-mis): lightsAt() trả null (không phải undefined) khi không có cột đèn nào trong
-      // bán kính (25_traffic.js:175), nên `!== undefined` luôn đúng => bộ lọc chết, mục tiêu
-      // không đèn vẫn được chọn vào "5 ngã tư". Dùng đúng phép kiểm truthy như redlight.js:98.
-      list = list.filter((c) => {
-        try { return !!tr.lightsAt(c.x, c.z, 2); } catch (e) { return false; }
-      });
-    }
-    list.sort((a, b) =>
-      Math.hypot(a.x - center.x, a.z - center.z) - Math.hypot(b.x - center.x, b.z - center.z));
-    const out = [];
-    let sep = minSep;
-    while (out.length < n && sep >= 25) {
-      out.length = 0;
-      for (const c of list) {
-        if (out.length >= n) break;
-        let ok = true;
-        for (const o of out) if (Math.hypot(c.x - o.x, c.z - o.z) < sep) { ok = false; break; }
-        if (ok) out.push(c);
-      }
-      sep *= 0.6;
-    }
-    return out;
-  }
-
   // ---- 5. taxi_chain5: 5 khách quanh hồ Gươm, mỗi khách một tính ----
   function initChain(st, def, spot) {
     const P = def.params;
@@ -2358,8 +2294,7 @@ export function create(ctx) {
     }
     if (firstWin) {
       save.done.push(def.id); persist();
-      // 📒 def.hoso === true: khung ghi sổ anh Phong bằng hosoVi/hosoEn.
-      // (ch1m4 tự ghi qua hosoAdd trong updBump và không có hosoVi → không ghi trùng.)
+      // 📒 def.hoso === true: khung ghi sổ anh Phong bằng hosoVi/hosoEn (ch1m4 kéo co).
       if (def.hoso && def.hosoVi) {
         try { if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('story', def.hosoVi, def.hosoEn || def.hosoVi); }
         catch (e) { /* guard */ }
@@ -2464,49 +2399,6 @@ export function create(ctx) {
       'The passenger got off mid-ride — go back to the pickup point.');
   }
 
-  // ---- redline5: xe CSGT (anh Phong) chạm nhẹ sau lần dừng cuối ----
-  function phongSequence() {
-    if (!cur || cur.def.type !== 'redline5') return;
-    const st = cur.st;
-    const car = makePoliceCar();
-    const hd = pst().heading || 0;
-    const cx = px() - Math.sin(hd) * 8, cz = pz() - Math.cos(hd) * 8;
-    addProp(car, cx, cz);
-    st.bump = { car, t: 0, hit: false, talked: false };
-    toast('Xe công an phía sau chạm nhẹ vào xe mình...', 'A police car gently bumps you from behind...', '#38e1ff');
-  }
-  function updBump(h) {
-    if (!cur || cur.def.type !== 'redline5') return;
-    const st = cur.st;
-    const b = st.bump;
-    if (!b) return;
-    if (!b.hit) {
-      const dx = px() - b.car.position.x, dz = pz() - b.car.position.z;
-      const d = Math.hypot(dx, dz) || 0.001;
-      if (d > 2.3) {
-        const sp = Math.min(6.5, 2 + b.t * 7);
-        b.car.position.x += (dx / d) * sp * h;
-        b.car.position.z += (dz / d) * sp * h;
-        b.car.rotation.y = Math.atan2(dx, dz);
-      } else b.hit = true;
-      b.t += h;
-      if (b.t > 6) b.hit = true; // an toàn: không bao giờ kẹt nhiệm vụ
-    }
-    if (b.hit && !b.talked) {
-      b.talked = true;
-      const def = cur.def;
-      openTalk([def.phong], {
-        closable: false,
-        after: () => {
-          if (def.hoso && ctx.hoso && ctx.hoso.add) {
-            try { ctx.hoso.add('story', def.hosoAdd.vi, def.hosoAdd.en); } catch (e) { /* guard */ }
-          }
-          succeed();
-        },
-      });
-    }
-  }
-
   // ---------------- cập nhật theo nhiệm vụ ----------------
   let bikeNagT = 20;   // nag đầu tiên tới sớm (~5 s) sau khi nhận việc
   function bikeNag(h) {
@@ -2550,7 +2442,6 @@ export function create(ctx) {
     if (t === 'bread') updBread(h);
     else if (t === 'taxi_map') updTaxiMap(h);
     else if (t === 'park_gap') updPark(h);
-    else if (t === 'redline5') { updRed(h); updRedChal(h); updBump(h); }
     else if (t === 'taxi_chain5') updChain(h);
   }
 
@@ -2707,121 +2598,6 @@ export function create(ctx) {
     } else st.hold = Math.max(0, st.hold - h * 1.5);
   }
 
-  function redState(tgt) {
-    const tr = ctx.traffic;
-    if (!tr || typeof tr.lightsAt !== 'function') return undefined;
-    try { return tr.lightsAt(tgt.x, tgt.z, 3); } catch (e) { return undefined; }
-  }
-
-  function updRed(h) {
-    const st = cur.st, P = cur.def.params;
-    if (st.done || st.bump) return;
-    const tgt = st.targets[st.i];
-    if (!tgt) return;
-    const d = dist(tgt.x, tgt.z);
-    if (d > P.stopR * 2.2) { st.watch.stopT = 0; return; }
-    const s = pSpd();
-    const col = redState(tgt);
-    // fix(v1-mis): traffic.lightsAt() trả về null (KHÔNG phải undefined) khi không có cột đèn
-    // nào trong bán kính (25_traffic.js:169-176). So sánh === undefined làm nhánh dự phòng bên
-    // dưới không bao giờ chạy -> mục tiêu không đèn không cách nào hoàn thành được; ch1m4
-    // (redline5) không có đồng hồ nên nhiệm vụ kẹt vĩnh viễn. == null bắt cả hai giá trị.
-    if (col == null) {
-      // dự phòng: map không có đèn → chỉ cần dừng đúng chỗ
-      if (d < P.stopR && s < P.stopSpeed) {
-        st.watch.stopT += h;
-        if (st.watch.stopT >= P.stopHold) redPassed();
-      } else st.watch.stopT = Math.max(0, st.watch.stopT - h * 2);
-      return;
-    }
-    if (col === 'red') {
-      if (d < P.stopR && s > P.runSpeed) { redStrike(); return; } // code133: vượt đèn = 1 strike, không thua luôn
-      if (d < P.stopR && s < P.stopSpeed) {
-        st.watch.stopT += h;
-        if (st.watch.stopT >= P.stopHold) redPassed();
-      } else st.watch.stopT = Math.max(0, st.watch.stopT - h);
-    } else st.watch.stopT = Math.max(0, st.watch.stopT - h * 2);
-  }
-  // code133: vượt đèn đỏ chỉ trừ một strike tại chính ngã tư đó; beacon giữ nguyên
-  // đích cũ nên người chơi quay lại dừng đúng vạch là xong. Đủ P.strikes lần mới thua.
-  function redStrike() {
-    const st = cur.st, P = cur.def.params;
-    st.strikes = (st.strikes || 0) + 1;
-    st.watch.stopT = 0;
-    redClearChal(st);
-    const n = P.strikes || 3;
-    if (st.strikes >= n) { failMission(); return; }
-    toast('Vượt đèn đỏ! Làm lại ngã tư này (' + st.strikes + '/' + n + ')',
-      'Ran the red! Retry this crossing (' + st.strikes + '/' + n + ')', '#ff4d6d');
-  }
-  // code133: thử thách per ngã tư — đạo cụ tạo một lần lúc init, ẩn/hiện để khỏi
-  // dispose material chung của cast (bài học pax: dropProp người = chết material).
-  function redMakeChal(st) {
-    st.hornProp = addProp(makeParkedScooter(0x2b6cb0), 0, 0);
-    st.hornProp.visible = false;
-    st.grannyProp = addProp(makeNpc(0xb0623d, true, 'Bà gánh'), 0, 0);
-    st.grannyProp.visible = false;
-  }
-  function redClearChal(st) {
-    if (!st.chalKind) return;
-    if (st.hornProp) st.hornProp.visible = false;
-    if (st.grannyProp) st.grannyProp.visible = false;
-    st.chalKind = null; st.chalT = 0;
-  }
-  function updRedChal(h) {
-    // code133: updRed có thể kết thúc nhiệm vụ ngay tick này (cur -> null), giống updBump
-    if (!cur) return;
-    const st = cur.st, P = cur.def.params;
-    if (st.done || st.bump || !st.targets) return;
-    if (!st.hornProp) redMakeChal(st);
-    const tgt = st.targets[st.i];
-    if (!tgt) return;
-    const d = dist(tgt.x, tgt.z);
-    if (d > P.stopR * 2.2) { redClearChal(st); return; }
-    const kind = st.i === 1 ? 'horn' : st.i === 2 ? 'granny' : null;
-    if (!kind) { redClearChal(st); return; }
-    let col = redState(tgt);
-    if (col == null) col = 'red';
-    if (!st.chalKind) {
-      if (kind === 'horn' && col === 'red') {
-        st.chalKind = 'horn'; st.chalT = 0;
-        // xe máy đậu ngay sau lưng, bấm còi giục cho qua đèn đỏ
-        const ps = ctx.player.state;
-        const hh = (ps.vehicle && !ps.onFoot) ? ps.vehicle.state.heading : (ps.heading || 0);
-        st.hornProp.visible = true;
-        st.hornProp.position.set(tgt.x - Math.sin(hh) * 6.5, st.hornProp.position.y, tgt.z - Math.cos(hh) * 6.5);
-        try { if (ctx.audio && ctx.audio.honk) ctx.audio.honk(); } catch (e) { /* no audio */ }
-        toast('Xe sau bấm còi: "Đi đi còn chờ gì nữa!" Kệ nó, đèn vẫn đỏ, cứ đứng im.',
-          'A scooter honks behind: "Move it!" — the light is still red, holding still wins', '#ffd166');
-      } else if (kind === 'granny' && col === 'amber') {
-        st.chalKind = 'granny'; st.chalT = 0;
-        st.grannyProp.visible = true;
-        st.grannyProp.position.set(tgt.x - 7.5, st.grannyProp.position.y, tgt.z + 1.2);
-        toast('Đèn vàng rồi! Có bà gánh hàng đang băng qua, dừng lại!', 'Amber at the last second: a street vendor crosses!', '#ffd166');
-      }
-    }
-    if (!st.chalKind) return;
-    st.chalT += h;
-    if (st.chalKind === 'granny') st.grannyProp.position.x += 1.35 * h;   // bà đi bộ ngang ~1.35 m/s
-    const col2 = redState(tgt);
-    if ((st.chalKind === 'horn' && col2 !== 'red') || (st.chalKind === 'granny' && col2 !== 'amber') || st.chalT > 18) redClearChal(st);
-  }
-  function redPassed() {
-    const st = cur.st, P = cur.def.params;
-    st.watch.stopT = 0;
-    redClearChal(st);
-    st.count++;
-    st.i++;
-    if (st.count >= P.need) {
-      st.done = true;
-      toast(P.need + '/' + P.need + ' đúng vạch trắng!', P.need + '/' + P.need + ' on the white line!', '#8aff6a');
-      phongSequence();
-      return;
-    }
-    toast('Dừng đúng vạch! ' + st.count + '/' + P.need, 'Stopped on the line! ' + st.count + '/' + P.need, '#8aff6a');
-    const nx = st.targets[st.i];
-    setBeacon(nx ? [{ x: nx.x, z: nx.z, color: 0xff4d6d, h: 16 }] : []);
-  }
 
   function purse() {
     const o = [ctx.player, ctx.state, ctx.player && ctx.player.state].find((q) => q && typeof q.money === 'number');
@@ -3040,11 +2816,6 @@ export function create(ctx) {
     } else if (def.type === 'park_gap') {
       prog = (en ? 'Hold still: ' : 'Giữ yên: ') + st.hold.toFixed(1) + '/' + P.hold + 's';
       bar = st.hold / P.hold;
-    } else if (def.type === 'redline5') {
-      prog = (en ? 'On the line: ' : 'Đúng vạch: ') + st.count + '/' + P.need +
-        (st.strikes ? ' · ' + (en ? 'violations ' : 'vượt đèn ') + st.strikes + '/' + (P.strikes || 3) : '') +
-        (st.bump ? (en ? ' — police car bumping!' : ' — đang bị xe công an đâm!') : '');
-      bar = st.count / P.need;
     } else if (def.type === 'taxi_chain5') {
       const q = def.quirks[st.idx] || {};
       prog = (en ? 'Ride ' : 'Cuốc ') + (st.idx + 1) + '/5 (' + q.name + ') — ' +
@@ -3298,7 +3069,7 @@ export function create(ctx) {
       startMission(m);
       return !!(cur && cur.def.id === m.id);
     },
-    // complete thẳng: redline5 chạy đủ chuỗi anh Phong (hoso + Phây), còn lại succeed()
+    // complete thẳng: succeed() mặc định (ch1m4 kéo co tự succeed qua TYPES.tick)
     complete(id) {
       buildDom();
       if (phase === 'intro') skipIntro();
@@ -3308,12 +3079,6 @@ export function create(ctx) {
       if (dlg) dlgClose(true);
       if (!cur || cur.def.id !== m.id) {
         if (!debug.start(m.id)) return false;
-      }
-      if (cur.def.type === 'redline5' && !cur.st.bump) {
-        cur.st.count = cur.def.params.need;
-        cur.st.done = true;
-        phongSequence();
-        return true;
       }
       succeed();
       return true;

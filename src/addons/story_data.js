@@ -22,6 +22,8 @@ import { CHAPTER as CH8, SPOTS as SPOTS_CH8, TYPES as TYPES_CH8 } from './story_
 import { CHAPTER as CH9, SPOTS as SPOTS_CH9, TYPES as TYPES_CH9 } from './story_ch9.js';
 import { CHAPTER as CH10, SPOTS as SPOTS_CH10, TYPES as TYPES_CH10 } from './story_ch10.js';
 import { HOURS, GATES } from './story_pay.js';
+// minigame kéo co ch1m4: lõi + mount + glue nằm trong 1 file (0 import nội bộ)
+import { TYPES as TYPES_KEOCO } from './tro_keoco.js';
 
 // ---- Mở đầu: phòng giam (nguyên văn) ----
 export const INTRO = {
@@ -195,45 +197,43 @@ const CH1 = {
       ],
     },
 
-    // ---- 4. Đúng vạch trắng 📒 (redline5) ----
+    // ---- 4. Kéo co với công an phường 📒 (ch1_keoco) ----
     {
-      id: 'ch1m4', num: 4, title: 'Đúng vạch trắng 📒', type: 'redline5', hoso: true, needBike: true,
+      id: 'ch1m4', num: 4, title: 'Kéo co với công an phường 📒', type: 'ch1_keoco', hoso: true,
       giver: {
         name: 'Chú bảo vệ (trạm Hàng Da)',
         where: { vi: 'Trạm bảo vệ đầu phố Hàng Da', en: 'Security post, Hang Da st.' },
         spot: 'hangda',
       },
       intro: [
-        { sp: 'Chú bảo vệ', vi: 'Nhóc, tay lái giỏi hay không, nhìn lúc dừng đèn đỏ là biết.' },
-        { sp: 'Chú bảo vệ', vi: 'Đi qua ba ngã tư quanh Hàng Da cho chú xem. Đèn đỏ mà cứ lao là công an tóm đấy.' },
-        { sp: 'Chú bảo vệ', vi: 'Có đứa bấm còi giục, có bà gánh hàng băng ngang. Kệ hết, cứ đèn đỏ là đứng im cho chú.' },
+        { sp: 'Chú bảo vệ', vi: 'Minh ơi, xe cháu đỗ đè vạch trắng, công an sắp cẩu kìa!' },
+        { sp: 'Anh Phong', vi: 'Đè vạch trắng, cẩu!' },
+        { sp: 'Minh', vi: 'Em mới đỗ có năm phút!' },
+        { sp: 'Anh Phong', vi: 'Đội anh đang thiếu đối thủ kéo co. Thắng thì anh tha xe!' },
       ],
       objective: {
-        vi: 'Dừng trước vạch trắng khi đèn đỏ ở 3 ngã tư quanh Hàng Da. Ai bấm còi giục cũng kệ. Vượt đèn đỏ 3 lần là thua.',
-        en: 'Stop on the white line at 3 crossings around Hang Da when the light is red. Each crossing has its own twist; 3 line violations = mission failed.',
+        vi: 'Bấm ← → đều theo nhịp trống để kéo. Họ dồn thì giữ ↓ để trụ.',
+        en: 'Tap the arrow keys on the drum beat to pull. Hold the down key to brace when they surge.',
       },
-      params: { need: 3, areaR: 320, minSep: 70, stopR: 11, stopSpeed: 1.5, runSpeed: 5, stopHold: 0.8, strikes: 3 },
-      // lần gặp đầu tiên với anh Phong (nguyên văn)
-      phong: { sp: 'Anh Phong', vi: 'Dừng đúng vạch, tốt. Tại anh mải nhìn em nên quên phanh. Anh nhớ mặt em rồi đấy.' },
-      // 📒: ghi hồ sơ anh Phong khi xong nhiệm vụ
-      hosoAdd: {
-        vi: 'Dừng đúng vạch đèn đỏ ở 3 ngã tư quanh Hàng Da',
-        en: 'Stopped correctly at red lights, 3 crossings around Hang Da',
-      },
+      // lần gặp đầu tiên với anh Phong — thắng thì được tha xe, thua thì đấu lại
       success: [
-        { sp: '', vi: '3/3 đúng vạch. Và lần đầu tiên trong đời, bị tông vì... đi đúng luật.' },
+        { sp: 'Anh Phong', vi: 'Thôi, tha xe! Nhưng anh nhớ mặt em rồi đấy.' },
       ],
       fail: [
-        { sp: '', vi: 'Vượt đèn đỏ ba lần. Chú bảo vệ lắc đầu: "Mắt cháu mù màu à? Về đi, mai tập lại."' },
+        { sp: '', vi: 'Thua kéo co. Chú bảo vệ thì thào: "Bạn ơi... công an cẩu xe kìa."' },
       ],
-      joke: 'Dừng chuẩn quá, xe sau không kịp phanh nên tông luôn. Xe sau là xe công an. Minh và anh Phong quen nhau như thế.',
+      joke: '',
+      // 📒: ghi hồ sơ anh Phong khi xong nhiệm vụ (story.js ghi qua hosoVi/hosoEn)
+      hosoVi: 'Đỗ xe đè vạch trắng, được tha vì kéo co giỏi',
+      hosoEn: 'Parked over the white line; released for winning the tug of war',
       captions: [
-        CAP('Hôm nay đi đúng luật mà vẫn bị tông. Luật quả táo đi vắng à??? 🍎',
-          '@anhPhong_CSKV', 'Dừng đúng vạch, tốt. Tại anh mải nhìn em nên quên phanh. Anh nhớ mặt em rồi đấy.'),
-        CAP('Bị công an tông xe. Đòi đền thì sợ, không đòi thì xót xe 🥲',
-          '@anhPhong_CSKV', 'em cứ đòi đi'),
-        CAP('Lần đầu trong đời dừng đèn đỏ đủ cả 3 ngã tư. Nói ra không ai tin.',
-          '@anhPhong_CSKV', 'anh tin. Anh đi sau mà.'),
+        {
+          text: 'Kéo co thắng công an phường. Xe còn, tay thì không nhấc nổi.',
+          comments: [
+            { user: '@anhPhong_CSKV', text: 'lần sau đỗ xe cho đúng' },
+            { user: '@beo_tahien', text: 'tao kéo chính đấy nhé' },
+          ],
+        },
       ],
     },
 
@@ -301,7 +301,7 @@ export const CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9, CH10];
 //   3) gộp SPOTS_N/ TYPES_N vào hai registry bên dưới
 // Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
 export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9, ...SPOTS_CH10 };
-export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_CH10 };
+export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_CH10, ...TYPES_KEOCO };
 
 // LOI #40 item 1 (2026-12-22): ngoại lệ dẫn đường — ch4 famFireBa có stage
 // 'ba_wrong' CỐ Ý để người chơi đi tìm (bà bán nhầm bánh), nên mark/route phải
