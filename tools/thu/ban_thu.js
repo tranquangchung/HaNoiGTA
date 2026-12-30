@@ -12,7 +12,9 @@ css.textContent = '#thuB{position:fixed;left:50%;top:6px;transform:translateX(-5
  '#thuP{position:fixed;inset:4vh 6vw;z-index:99999;background:#10162af5;color:#fff;border:2px solid #ffd166;border-radius:14px;padding:16px;overflow:auto;font:15px system-ui;display:none}' +
  '#thuP h3{margin:12px 0 6px;color:#ffd166;font-size:16px}#thuP .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:6px}' +
  '#thuP button{background:#22305a;color:#fff;border:1px solid #4a5c94;border-radius:8px;padding:8px 10px;font:14px system-ui;text-align:left;cursor:pointer}#thuP button:hover{background:#35488a}' +
- '#thuP button.n{background:#7a4b00;border-color:#ffd166}#thuP button.f{background:#1c5a3a;border-color:#6fe0a0}';
+ '#thuP button.n{background:#7a4b00;border-color:#ffd166}#thuP button.f{background:#1c5a3a;border-color:#6fe0a0}' +
+ '#thuP .m{display:flex;gap:4px}#thuP .m>button:first-child{flex:1}#thuP .m>.ok{width:42px;text-align:center;font-weight:800;font-size:18px;color:#5b6ea8;padding:4px}' +
+ '#thuP .m.x>.ok{background:#1fae54;border-color:#7dffab;color:#fff}#thuP .m.x>button:first-child{border-color:#1fae54}';
 document.head.appendChild(css);
 const b = document.createElement('button'), p = document.createElement('div');
 b.id = 'thuB'; b.textContent = 'CHỌN NHIỆM VỤ (F2)'; p.id = 'thuP';
@@ -21,7 +23,20 @@ let was = false;
 const open = (on) => { if (!G() || !G().state) return; if (on && p.style.display !== 'block') was = !!G().state.paused; p.style.display = on ? 'block' : 'none'; G().state.paused = on ? true : was; b.blur(); };
 const btn = (t, f, c) => { const x = document.createElement('button'); x.textContent = t; x.className = c || ''; x.onclick = () => { x.blur(); f(); }; return x; };
 const sec = (t, list) => { const h = document.createElement('h3'), g = document.createElement('div'); h.textContent = t; g.className = 'g'; g.append(...list); p.append(h, g); };
-const mb = (m) => btn(m[0] + '. ' + m[2], () => go(m[0]), NEW.includes(m[0]) ? 'n' : FIX.includes(m[0]) ? 'f' : '');
+// green ticks: missions the owner has played and approved; kept in this browser only
+// OK0 = approved by message; {on, off} = clicks in this browser, so a longer OK0 still shows up later
+const OK0 = [2, 5], rows = [];
+let sv = null; try { sv = JSON.parse(localStorage.getItem('thuDuyet')); } catch (e) { /* private window */ }
+if (Array.isArray(sv)) sv = { on: sv, off: [] };
+sv = sv && sv.on && sv.off ? sv : { on: [], off: [] };
+const OK = new Set([...OK0, ...sv.on].filter((n) => !sv.off.includes(n)));
+const paint = () => { for (const [n, d] of rows) { d.classList.toggle('x', OK.has(n)); d.lastChild.title = OK.has(n) ? 'Đã duyệt, bấm để bỏ tích' : 'Bấm để tích là được rồi'; } const c = document.getElementById('thuDem'); if (c) c.textContent = 'Đã duyệt ' + OK.size + '/50. Chơi xong thấy được thì bấm ô ✓ cạnh tên nhiệm vụ, bấm lại là bỏ tích.'; };
+const tick = (n) => { const on = !OK.has(n); if (on) OK.add(n); else OK.delete(n); sv.on = sv.on.filter((x) => x !== n); sv.off = sv.off.filter((x) => x !== n); sv[on ? 'on' : 'off'].push(n); try { localStorage.setItem('thuDuyet', JSON.stringify(sv)); } catch (e) { /* private window */ } paint(); };
+const mb = (m) => {
+  const d = document.createElement('div'); d.className = 'm'; rows.push([m[0], d]);
+  d.append(btn(m[0] + '. ' + m[2], () => go(m[0]), NEW.includes(m[0]) ? 'n' : FIX.includes(m[0]) ? 'f' : ''), btn('✓', () => tick(m[0]), 'ok'));
+  return d;
+};
 const by = (l) => M.filter((m) => l.includes(m[0])).map(mb);
 // jump to where the errand wants the player next: a few steps short of it, looking at it
 const say = (t) => G().hud.toast(t, '', '#ffd166');
@@ -52,6 +67,7 @@ sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ
   btn('Đầy máu, no bụng', () => { const s = G().player.state; s.health = 100; s.fed = 100; s.stamina = 100; open(false); }),
   btn('Nhảy tới chỗ nhiệm vụ bí ẩn cần (F3)', () => { open(false); jump(); }),
   btn('Đóng (F2)', () => open(false))]);
+{ const c = document.createElement('div'); c.id = 'thuDem'; c.style.cssText = 'margin-top:12px;color:#7dffab;font-weight:700'; p.append(c); }
 sec('Nhiệm vụ làm mới (thay cách chơi)', by(NEW));
 sec('Nhiệm vụ vừa sửa', by(FIX));
 sec('Tất cả 50 nhiệm vụ', M.map(mb));
@@ -64,6 +80,7 @@ sec('Nhiệm vụ bí ẩn của "Số lạ" (bấm là tới nơi, F3 nhảy t�
   G().bian.mature(); G().bian.force(q[0]); G().bian.accept(); setTimeout(jump, 700); })));
 sec('Chỗ chơi: bấm là tới nơi', PLACES.map((q) => btn(q[0], () => { open(false); const P = G().player;
   if (P.state.vehicle && !P.state.onFoot && P.detachVehicle) P.detachVehicle(); hour(q[3]); P.teleport(q[1], q[2], 0); })));
+paint();
 b.onclick = () => open(p.style.display !== 'block');
 for (const t of ['pointerdown', 'mousedown', 'wheel', 'touchstart']) { p.addEventListener(t, (e) => e.stopPropagation()); b.addEventListener(t, (e) => e.stopPropagation()); }
 window.addEventListener('keydown', (e) => {
