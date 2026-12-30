@@ -5,7 +5,7 @@
 // Phây — KHÔNG thưởng tiền. Ngồi trong quán là an toàn tuyệt đối (ghế cách tim
 // đường ray 3.25 m, bán kính tàu đâm ~2.55 m) và làn giữa hai ray để trống
 // cho xe máy chạy xuyên phố.
-// Keys: B = gọi món / rời ghế (qua nearby), V = ngồi xuống / rời ghế (anytime),
+// Keys: B = gọi món, uống là ngồi / đứng dậy (qua nearby),
 // P = chụp ảnh (phím chụp sẵn có — addon này chỉ quan sát, không nuốt phím).
 // Draw budget: 6 lần vẽ tĩnh tại phố này (mỗi quán 3: nội thất merge + mặt biển
 // hiệu + ghế khách kéo được), 0 lần vẽ thêm chỗ khác. 4 nhân vật (chủ quán + khách
@@ -257,9 +257,14 @@ export function create(ctx) {
     if (m.buff) { try { const d = lifeDbg(); if (d && d.setBuff) d.setBuff('coffee', 90); } catch { /* ok */ } }
     S.hasDrink = true;
     toast(m.id === 'trung'
-      ? '☕ Cà phê trứng đây — đắng, ngọt, dậy mùi. Ngồi chờ tàu thì bấm V.'
-      : '🧊 Trà đá đá dài này — giải nhiệt. Ngồi chờ tàu thì bấm V.',
-    m.id === 'trung' ? 'Egg coffee — press V to sit and wait for the train' : 'Iced tea — press V to sit and wait');
+      ? '☕ Cà phê trứng đây: đắng, ngọt, béo ngậy.'
+      : '🧊 Trà đá đây, uống cho mát.',
+    m.id === 'trung' ? 'Egg coffee' : 'Iced tea');
+    const c = nearestCafe(st.x, st.z, 6);
+    if (c && !S.seat) {                         // a drink comes with a stool
+      const w = sitWhy();
+      if (w) toast(w, 'Not allowed to sit right now'); else sitDown(c);
+    }
     return true;
   }
 
@@ -280,7 +285,7 @@ export function create(ctx) {
     const gig = ctx.gig || ctx.grab;
     const ph = gig && gig.state && gig.state.phase;
     // only mid-order phases block ('off'/'idle' = Grap app off or free — sit away)
-    if (ph === 'offer' || ph === 'toPickup' || ph === 'toDrop') return 'Đang giao đơn Grap — ngồi chi cho lỡ, chạy hàng đã!';
+    if (ph === 'offer' || ph === 'toPickup' || ph === 'toDrop') return 'Đang giao đơn Grap — giao xong đã rồi hẵng ngồi!';
     if (ctx.police && ctx.police.heat > 0.001) return 'Công an đang đuổi — chạy ngay, chưa kịp ngồi.';
     return null;
   }
@@ -289,8 +294,8 @@ export function create(ctx) {
     try { if (p.detachVehicle) p.detachVehicle(); } catch { /* ok */ }
     try { p.teleport(c.seat.x, c.seat.z, c.seat.h); } catch { /* ok */ }
     S.seat = c;
-    toast('☕ Ngồi chờ tàu thôi — chỗ này tàu phải né mình. V hoặc B rời ghế bất cứ lúc nào.',
-      'Seated and safe — V or B leaves the chair anytime');
+    toast('Ngồi chờ tàu thôi. Tàu tới thì bấm P chụp ảnh, bấm B để đứng dậy.',
+      'Seated and safe — B leaves the chair anytime');
   }
   function standUp(say) {
     if (!S.seat) return;
@@ -343,16 +348,6 @@ export function create(ctx) {
     if (!st || st.dead) return false;
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return false;
-    if (e.code === 'KeyV') {
-      // sit / leave the chair — leaving works immediately, anytime (VIEC #4)
-      if (S.seat) { standUp(true); return true; }
-      const c = nearestCafe(st.x, st.z, 4.0);
-      if (!c) return false;
-      const w = sitWhy();
-      if (w) { toast(w, 'Not allowed to sit right now'); return true; }
-      sitDown(c);
-      return true;
-    }
     if (e.code === 'KeyP') { tryPhoto(); return false; }   // never swallow: photo mode still toggles
     return false;
   }
@@ -407,7 +402,7 @@ export function create(ctx) {
     if (ctx.addons && ctx.nearby && ctx.nearby.register) {
       ctx.nearby.register({
         id: 'photaucf', key: 'KeyB', r: 4.6,
-        pos() { const p = ps(); if (!p) return null; const c = nearestCafe(p.x, p.z, 30); return c ? c.tab : { x: p.x, z: p.z }; },
+        pos() { const p = ps(); if (!p) return null; const c = nearestCafe(p.x, p.z, 30); return c ? c.tab : null; },
         text() {
           const p = ps();
           if (!p) return null;
@@ -418,9 +413,9 @@ export function create(ctx) {
         greet: {
           name: 'Bà chủ quán cà phê đường tàu',
           lines: [
-            'Ngồi đi em! Cà phê trứng đây — tàu chạy qua quán này mấy chục năm rồi.',
-            'Uống xong thì ngồi chờ tàu coi — tàu sắp tới bấm máy ảnh là vừa.',
-            'Chỗ này tàu liếm gót đó, mà yên tâm, ngồi trong quán thì tàu không với tới đâu.',
+            'Ngồi đi em! Tàu chạy sát quán này mấy chục năm rồi.',
+            'Ngồi uống nước chờ tàu nhé. Nhớ cầm sẵn máy ảnh.',
+            'Tàu đi sát lắm, nhưng cứ ngồi yên trong quán là không sao.',
           ],
         },
         act() {
@@ -440,7 +435,7 @@ export function create(ctx) {
           if (ts && ts.active && ts.kind === 'trainst') return 'Tàu đang lướt qua — bấm P chụp đi!';
           const tn = trNext();
           if (tn >= 1e8) return null;
-          return 'Tàu tới sau ' + Math.ceil(tn) + ' giây — P chụp ảnh · V/B rời ghế';
+          return 'Tàu tới sau ' + Math.ceil(tn) + ' giây — P: chụp ảnh · B: đứng dậy';
         },
         usable() { return !!S.seat; },
         act() { return false; },                                 // Space stays the brake
@@ -478,8 +473,9 @@ export function create(ctx) {
     id: 'pho_tau',
     key, start, update, frame, dispose,
     helpTitle: 'Cà phê đường tàu',
-    help: 'Hai quán cà phê sát đường ray: B gọi món (cà phê trứng 25.000₫, trà đá 5.000₫) · V ngồi chờ tàu / rời ghế bất cứ lúc nào · tàu tới sau ... giây hiện sẵn, tới 10 giây bà chủ hét "Tàu tới! Co chân lại!" · P chụp đúng lúc tàu lướt qua mũi ăn huy hiệu, không thưởng tiền. Ngồi trong quán là an toàn tuyệt đối.',
+    help: 'Hai quán sát đường ray. B: gọi món (cà phê trứng 25.000₫, trà đá 5.000₫) rồi ngồi chờ tàu. Tàu lướt qua thì bấm P chụp ảnh để lấy huy hiệu. B: đứng dậy.',
     get phase() { return S.seat ? 'sitting' : 'idle'; },
+    leave() { standUp(true); },
     get seatId() { return S.seat ? S.seat.id : null; },
     get shots() { return S.shots; },
     debug: {

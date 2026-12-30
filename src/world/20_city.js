@@ -1872,7 +1872,7 @@ export function buildCity(THREE, opts = {}) {
       const rz = -faceE * 0.055;                                         // lean over the rails
       LI.facade.push({ x, y: 0, z, ry, rz, sx: 4.6, sy: h, sz: d, c: shade(fc, 0.88 + rng() * 0.2), cell: (rng() * 4) | 0 });
       const xf = x + faceE * (d / 2);
-      LI.band.push({ x: xf - faceE * 0.14, y: 0.05, z, sx: 0.28, sy: 2.6, sz: 3.9,
+      LI.band.push({ x: xf - faceE * 0.14, y: 0.05, z, rz, sx: 0.28, sy: 2.6, sz: 3.9,
                      c: rng() < 0.5 ? 0x6a5648 : 0x57656d });   // gable shutters, not black holes
       // balcony/rail/plant/awning stay clear of the train envelope (|x-560|<2.45,
       // top 3.7 m) — worst-case house front is x 557.7 / 562.3

@@ -971,6 +971,8 @@ export function create(ctx) {
       // nuốt phím, chỉ hoàn thành hint; xong rồi thì dịch vụ cứ chạy bình thường
       const tp = A('tips'); if (tp && tp.key) tp.key(e);
       if (busyB()) { remindB(); return true; }   // dialog/race/chase: one line only
+      // on a stool by the railway: B always means getting up
+      if (ctx.phoTau && ctx.phoTau.phase === 'sitting') { ctx.phoTau.leave(); return true; }
       const reach = reachable('KeyB');
       if (reach.length) {
         // two DIFFERENT services standing side by side: tiny chooser, no guessing
