@@ -477,8 +477,8 @@ export function create(ctx) {
     ps.x = v.state.x; ps.z = v.state.z; ps.heading = v.state.heading;
     deckCam = false;
     wrapPose();
-    say('Đã mua vé du lịch Hồ Tây (' + fmtVND(FEE) + ') — vòng hồ ~80 s · ←/→ ngó quanh · C đổi góc · O về bến',
-      'West Lake cruise ticket (' + fmtVND(FEE) + ') — ~80 s loop · arrows look around · C swaps camera · O to dock', '#9ad0ff', true);
+    say('Đã mua vé du lịch Hồ Tây (' + fmtVND(FEE) + ') — vòng hồ ~80 s · ←/→ ngó quanh · V đổi góc · O về bến',
+      'West Lake cruise ticket (' + fmtVND(FEE) + ') — ~80 s loop · arrows look around · V swaps camera · O to dock', '#9ad0ff', true);
     stats.boarded++;
     if (!saved.first) {
       saved.first = 1;
@@ -547,7 +547,7 @@ export function create(ctx) {
   function key(e) {
     if (ps.vehicle !== v || ps.dead) return false;
     const code = e.code;
-    if (code === 'KeyC') {
+    if (code === 'KeyV' || code === 'KeyC') {   // V everywhere, same as on foot
       deckCam = !deckCam;
       const cam = player.camera;
       if (deckCam) cam.pitch = 0.15;
@@ -681,7 +681,7 @@ export function create(ctx) {
     help: [
       { key: 'E', vi: 'Ở bến thuyền thiên nga lớn: mua vé du lịch Hồ Tây 30.000₫', en: 'At the big swan dock: buy a West Lake cruise ticket, 30,000₫' },
       { key: '←/→', vi: 'Trên boong: ngó quanh', en: 'On deck: look around' },
-      { key: 'C', vi: 'Đổi góc nhìn: trên boong / ngoài nhìn cả thuyền', en: 'Swap camera: on deck / whole boat' },
+      { key: 'V', vi: 'Đổi góc nhìn: trên boong / ngoài nhìn cả thuyền', en: 'Swap camera: on deck / whole boat' },
       { key: 'O', vi: 'Về bến ngay (Esc cũng được)', en: 'Return to the dock now (Esc works too)' },
     ],
   };

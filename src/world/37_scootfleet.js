@@ -58,7 +58,9 @@ function mergeStatic(THREE, parent) {
 function aimArmsAtBars(THREE, g, c) {
   const bars = g.userData.bars;
   if (!bars) return;
-  if (c.action) { c.update(0.3 * c.action.duration); c.action.paused = true; }
+      // AnimationAction has .time but NO .duration — 0.3*action.duration
+  // was NaN, poisoning mixer time (same fix as biker.js code155 r2)
+  if (c.action) { c.update(0.3 * c.action.getClip().duration); c.action.paused = true; }
   g.updateMatrixWorld(true);
   const wpos = (o) => o.getWorldPosition(new THREE.Vector3());
   // rotate a bone in its parent frame so its world aim maps from -> to
@@ -106,7 +108,7 @@ function aimArmsAtBars(THREE, g, c) {
 function seatRider(THREE, g, c) {
   // code108 L2: freeze the clip FIRST — the mixer rewrites bone positions, so
   // measuring Hips before c.update() put the rider floating above the saddle.
-  if (c.action) { c.update(0.3 * c.action.duration); c.action.paused = true; }
+  if (c.action) { c.update(0.3 * c.action.getClip().duration); c.action.paused = true; }
   c.group.updateMatrixWorld(true);
   const hips = c.group.getObjectByName('Hips');
   const seat = g.userData.seat;
@@ -160,7 +162,7 @@ export function buildScootFleet(THREE, opts = {}) {
   // plastic, body-coloured wheels) -> replaced by passing 'dau'.
   const KIND_PARK = ['air', 'wave', 'dau', 'wave', 'cub', 'air'];
 
-  function makeScooter(x, z, yaw, moving, tpl, kind) {
+  function makeScooter(x, z, yaw, moving, tpl, kind, a0) {
     const col = SCOOT_COLORS[(rng() * SCOOT_COLORS.length) | 0];
     const g = buildScooter(THREE, { color: col });
     mergeStatic(THREE, g);
@@ -169,7 +171,9 @@ export function buildScootFleet(THREE, opts = {}) {
     const wheels = g.children.filter((o) => o.isGroup);
     const rider = addRider(g, tpl);
     group.add(g);
-    const v = { g, wheels, rider, a: 0, speed: moving ? 7.5 + rng() * 3 : 0 };
+      // v.a is the orbit angle update() drives — start each mover at
+    // ITS spawn angle, or all 8 share a=0 and pile up at one point of the ring
+    const v = { g, wheels, rider, a: a0 || 0, speed: moving ? 7.5 + rng() * 3 : 0 };
     (moving ? movers : parked).push(v);
     // code108 L2: lod '' — the '_r' decimated GLBs render as torn shards /
     // slabs at close range (round-2 screenshots); the full mesh is the only
@@ -195,7 +199,7 @@ export function buildScootFleet(THREE, opts = {}) {
     const x = AX * Math.cos(a), z = AZ * Math.sin(a);
     // tangent heading (forward = +Z of the scooter)
     const tx = -AX * Math.sin(a), tz = AZ * Math.cos(a);
-    makeScooter(x, z, Math.atan2(tx, tz), true, (i * 3) % NC, KIND_MOVE[i % KIND_MOVE.length]);
+    makeScooter(x, z, Math.atan2(tx, tz), true, (i * 3) % NC, KIND_MOVE[i % KIND_MOVE.length], a);
   }
   // parked row on the promenade sidewalk just SOUTH of the Thê Húc causeway
   // landing (252,-20): promenade centreline ~x 258.8 at z -21, width 8.5, so

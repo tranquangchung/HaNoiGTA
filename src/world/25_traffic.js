@@ -749,10 +749,12 @@ export function buildTraffic(THREE, city, opts = {}) {
     // clipping through. The box hugs the stall VISUAL (pole span 2.1 m across,
     // ~0.7 m deep) rotated by the heading — the old fat 2.4x2.4 axis-aligned
     // box stuck ~0.9 m past the goods toward the walkway (ghostmap over soft).
+    // Height 1.5: the drawn visual tops out at the vendor hat (y1.44) with the
+    // pole beam at y1.3 — the old 2.1 floated 0.66 m above any geometry.
     if (city && city.colliders && typeof city.colliders.add === 'function') {
       const ch = Math.abs(Math.cos(h)), sh = Math.abs(Math.sin(h));
       const ex = 1.05 * ch + 0.4 * sh, ez = 1.05 * sh + 0.4 * ch;
-      const it = city.colliders.add([x - ex, 0, z - ez], [x + ex, 2.1, z + ez]);
+      const it = city.colliders.add([x - ex, 0, z - ez], [x + ex, 1.5, z + ez]);
       it.soft = true;   // a stuck bike squeezes past
       it.name = 'sạp hàng';   // q49: crash toast should name the stall, not "vật cản"
     }
@@ -860,6 +862,50 @@ export function buildTraffic(THREE, city, opts = {}) {
   }
 
   // ---- vehicle motion along road-graph edges ----
+  // People on the carriageway. Vehicles only ever looked at each other, so a bus
+  // drove straight through whoever was crossing, the player included. Everybody
+  // near the player is listed once per step; each driver brakes for the first
+  // one inside the strip his body will sweep, and waits.
+  const folk = [];
+  let folkN = 0;
+  const stood = new WeakMap();                 // person -> [x, z, sim time of the last step taken]
+  function addFolk(x, z, o, me) {
+    const f = folk[folkN] || (folk[folkN] = {}); folkN++;
+    f.x = x; f.z = z; f.o = o; f.me = me; f.still = false;
+    if (me) return;
+    const w = stood.get(o);
+    if (!w) stood.set(o, [x, z, simT]);
+    else if (Math.abs(x - w[0]) + Math.abs(z - w[1]) > 0.15) { w[0] = x; w[1] = z; w[2] = simT; }
+    else f.still = simT - w[2] > 0.8;           // waiting at the kerb, not crossing
+  }
+  function listFolk(pp, ctx) {
+    folkN = 0;
+    if (!pp) return;
+    const R = 120;
+    for (const p of peds) if (Math.abs(p.x - pp.x) < R && Math.abs(p.z - pp.z) < R) addFolk(p.x, p.z, p, false);
+    const W = ctx && ctx.crowd && ctx.crowd.walkers;
+    if (W) for (const w of W) if (w.cx !== undefined && Math.abs(w.cx - pp.x) < R && Math.abs(w.cz - pp.z) < R) addFolk(w.cx, w.cz, w, false);
+    if (ctx && ctx.parade) for (const p of ctx.parade) if (Math.abs(p.x - pp.x) < R && Math.abs(p.z - pp.z) < R) addFolk(p.x, p.z, p, true);
+    const ps = ctx && ctx.player && ctx.player.state;
+    if (ps && ps.onFoot && !ps.dead && Math.abs(ps.y || 0) < 1.5) addFolk(ps.x, ps.z, ps, true);
+  }
+  // free metres in front of the bumper, Infinity when nobody is there
+  function roomToFolk(v, e, dt) {
+    const H = HALF[v.kind] || HALF.scooter, ux = e.ux * v.dir, uz = e.uz * v.dir;
+    const see = H[1] + 3 + v.cur * v.cur / 9 + v.cur * 0.35;
+    let best = 1e9, who = null;
+    for (let i = 0; i < folkN; i++) {
+      const f = folk[i], dx = f.x - v.x, dz = f.z - v.z, s = dx * ux + dz * uz;
+      if (s < 0 || s > see || f.o === v.passBy) continue;
+      if (Math.abs(dx * uz - dz * ux) > H[0] + (f.still ? 0.12 : 0.45)) continue;
+      if (s < best) { best = s; who = f; }
+    }
+    if (!who) { v.waitT = 0; return 1e9; }
+    // someone standing still (waiting for the lights, a stall keeper at the kerb line)
+    // must not hold the street: after 2.5 s the driver steers past, 9 s for a slow walker. The player is always waited for.
+    if (v.cur < 0.4) { v.waitT = (v.waitT || 0) + dt; if (v.waitT > (who.still ? 2.5 : 9) && !who.me) { v.passBy = who.o; v.waitT = 0; } }
+    return best - H[1] - 0.9;
+  }
   function moveVehicle(v, dt, pp) {
     // interpolation snapshot (item 6): pre-step pose; v.h is from the previous
     // writeVehicles (heading derives from edge tangent + dir, changes only at
@@ -1010,7 +1056,10 @@ export function buildTraffic(THREE, city, opts = {}) {
     // its leader while it crawls at 1.2 m/s.
     const dBehind = e.len - dEnd;
     if (v.fc != null && v.fc < 0.3 && (dEnd < 12 || dBehind < 10) && target < 1.2) target = 1.2;
+    const room = folkN && pp && Math.abs(v.x - pp.x) < 110 && Math.abs(v.z - pp.z) < 110 ? roomToFolk(v, e, dt) : 1e9;
+    if (room < 1e9) target = Math.min(target, room > 0.15 ? Math.sqrt(9 * room) : 0);
     v.cur = damp(v.cur, target, target < v.cur ? 5 : 2.2, dt);
+    if (room < 1e9) v.cur = Math.min(v.cur, Math.sqrt(16 * Math.max(0, room)));
     if (target === 0 && v.cur < 0.35) v.cur = 0;
     v.t += v.dir * v.cur * dt / e.len;
     let guard = 0;
@@ -1445,6 +1494,7 @@ export function buildTraffic(THREE, city, opts = {}) {
         }
       }
     }
+    listFolk(pp, ctx);
     for (let i = 0; i < allV.length; i++) moveVehicle(allV[i], dt, pp);
     // --- player vehicle vs traffic stream: hard collision + reaction (gate 1) ---
     // traffic.update runs BEFORE player.update, so bouncing pp.vehicle.state here

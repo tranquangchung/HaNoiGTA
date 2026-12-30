@@ -132,7 +132,7 @@ export function create(ctx) {
   }
   let kite = null, tail = [], string = null, stringGeo = null;
   function buildKite() {
-    kite = new THREE.Group();
+    kite = new THREE.Group(); kite.scale.setScalar(1.7);
     kite.add(diamond(1.2, 0xe74c3c, 0xf1c40f));
     for (let i = 0; i < 8; i++) {
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.5),
@@ -244,6 +244,7 @@ export function create(ctx) {
     if (K.alt > store.kiteBest) { store.kiteBest = K.alt; save(); }
   }
   let prevUp = false, prevDn = false;
+  const _dir = new THREE.Vector3();
   const sndTickSoft = () => blip(700, 900, 0.06, 'sine', 0.06);
 
   // ---- per-frame: kite placement, tail curl, kids, build/teardown, meter
@@ -270,10 +271,13 @@ export function create(ctx) {
         }
       }
       if (active && kite && p) {
-        const kx = p.x + 10, ky = Math.max(1, K.alt), kz = p.z + K.lat;
+        // straight ahead of the lens and low enough to stay in the picture (it used
+        // to fly off to the east, outside the view)
+        const cd = ctx.camera.getWorldDirection(_dir), cl = Math.hypot(cd.x, cd.z) || 1, fx = cd.x / cl, fz = cd.z / cl;
+        const kx = p.x + fx * 30 - fz * K.lat * 0.7, ky = Math.max(1, 1 + Math.min(K.alt, 60) * 0.13), kz = p.z + fz * 30 + fx * K.lat * 0.7;
         kite.position.set(kx, ky, kz);
         kite.rotation.z = -K.latV * 0.06;
-        kite.rotation.y = Math.atan2(kz - p.z, kx - p.x);
+        kite.rotation.y = Math.atan2(p.x - kx, p.z - kz);
         for (let i = 0; i < tail.length; i++) {
           const s = tail[i];
           const f = (i + 1) / tail.length;
@@ -325,26 +329,29 @@ export function create(ctx) {
   }
 
   // ---- nearby invite
-  if (ctx.nearby && ctx.nearby.register) {
-    ctx.nearby.register({
-      id: 'danfolk_kite',
-      key: 'KeyB',
-      r: R_INVITE,
-      pos: () => ({ x: SPOT.x, z: SPOT.z }),
-      // no hint while the game runs — the generic B line must not cover game text
-      text: () => (active ? null : 'Thả diều cùng bọn trẻ — B để chơi'),
-      usable: () => openNow(),
-      why: () => blockedWhy() || 'Giờ này bọn trẻ nghỉ thả diều rồi',
-      greet: { name: 'Bọn nhóc thả diều', lines: ['Anh ơi, thả diều với bọn em đi!', 'Gió đông bắc đang lên, đẹp trời thả diều!'] },
-      act: () => {
-        if (active) { endPlay('exit'); return true; }
-        if (!canPlay()) { const w = blockedWhy(); if (w) toast(w, 'Not now'); return false; }
-        startPlay();
-        return true;
-      },
-    });
+  // registered from start(): while the addons are being created the B-key
+  // table (nearby.js) does not exist yet, and the game could never be started
+  function start() {
+    if (ctx.nearby && ctx.nearby.register) {
+      ctx.nearby.register({
+        id: 'danfolk_kite',
+        key: 'KeyB',
+        r: R_INVITE,
+        pos: () => ({ x: SPOT.x, z: SPOT.z }),
+        // no hint while the game runs — the generic B line must not cover game text
+        text: () => (active ? null : 'Thả diều cùng bọn trẻ — B để chơi'),
+        usable: () => openNow(),
+        why: () => blockedWhy() || 'Giờ này bọn trẻ nghỉ thả diều rồi',
+        greet: { name: 'Bọn nhóc thả diều', lines: ['Anh ơi, thả diều với bọn em đi!', 'Gió đông bắc đang lên, đẹp trời thả diều!'] },
+        act: () => {
+          if (active) { endPlay('exit'); return true; }
+          if (!canPlay()) { const w = blockedWhy(); if (w) toast(w, 'Not now'); return false; }
+          startPlay();
+          return true;
+        },
+      });
+    }
   }
-  function start() { /* nothing to boot */ }
 
   ctx.danfolk = ctx.danfolk || {};
   ctx.danfolk.kite = {

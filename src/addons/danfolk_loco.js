@@ -335,26 +335,29 @@ export function create(ctx) {
     return /^(Arrow(Left|Right|Down)|Enter)$/.test(e.code);
   }
 
-  if (ctx.nearby && ctx.nearby.register) {
-    ctx.nearby.register({
-      id: 'danfolk_loco',
-      key: 'KeyB',
-      r: R_INVITE,
-      pos: () => ({ x: SPOT.x, z: SPOT.z }),
-      // no hint while the game runs — the generic B line must not cover game text
-      text: () => (active ? null : 'Nhảy lò cò với bọn trẻ — B để chơi'),
-      usable: () => openNow(),
-      why: () => blockedWhy() || 'Giờ này chưa nhảy lò cò được',
-      greet: { name: 'Bọn nhóc nhảy lò cò', lines: ['Ô phấn vừa vẽ xong, anh nhảy cùng bọn em đi!', 'Cẩn thận ô sỏi, dẫm là trượt đấy!'] },
-      act: () => {
-        if (active) { endPlay('exit'); return true; }
-        if (!canPlay()) { const w = blockedWhy(); if (w) toast(w, 'Not now'); return false; }
-        startPlay();
-        return true;
-      },
-    });
+  // registered from start(): while the addons are being created the B-key
+  // table (nearby.js) does not exist yet, and the game could never be started
+  function start() {
+    if (ctx.nearby && ctx.nearby.register) {
+      ctx.nearby.register({
+        id: 'danfolk_loco',
+        key: 'KeyB',
+        r: R_INVITE,
+        pos: () => ({ x: SPOT.x, z: SPOT.z }),
+        // no hint while the game runs — the generic B line must not cover game text
+        text: () => (active ? null : 'Nhảy lò cò với bọn trẻ — B để chơi'),
+        usable: () => openNow(),
+        why: () => blockedWhy() || 'Giờ này chưa nhảy lò cò được',
+        greet: { name: 'Bọn nhóc nhảy lò cò', lines: ['Ô phấn vừa vẽ xong, anh nhảy cùng bọn em đi!', 'Cẩn thận ô sỏi, dẫm là trượt đấy!'] },
+        act: () => {
+          if (active) { endPlay('exit'); return true; }
+          if (!canPlay()) { const w = blockedWhy(); if (w) toast(w, 'Not now'); return false; }
+          startPlay();
+          return true;
+        },
+      });
+    }
   }
-  function start() { /* nothing to boot */ }
 
   ctx.danfolk = ctx.danfolk || {};
   ctx.danfolk.loco = {

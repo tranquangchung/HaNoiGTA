@@ -17,6 +17,7 @@
 import { getLib } from '../world/35_chars.js';
 import { makePolicy } from './streetpolicy.js';
 import { drawIcon } from './mapicons.js';
+import { buildPuppetShow } from './roi_nuoc.js';
 
 const LAKE = { x: 0, z: 0 };
 const PROM = { rx: 261, rz: 221 };            // lakeside promenade (lake 250/210, ring road 272/232)
@@ -314,45 +315,14 @@ export function create(ctx) {
 
   // ---------------- water puppet stage ----------------
   let stage = null;
-  const puppets = [];
+  let show = null;
   function buildStage() {
-    stage = new THREE.Group();
-    stage.name = 'water-puppets';
-    // pavilion (thủy đình): platform, red lacquer pillars, double roof, bamboo screen
-    part(stage, box, M.wood, 9, 0.4, 5, 0, 0.1, -3);
-    for (const x of [-4, -1.4, 1.4, 4]) part(stage, box, M.lacq, 0.3, 3.2, 0.3, x, 1.9, -1);
-    part(stage, box, M.roof, 10, 0.35, 6, 0, 3.6, -3);
-    const r1 = part(stage, cone4, M.roof, 9, 1.4, 5.4, 0, 4.4, -3); r1.rotation.y = Math.PI / 4;
-    part(stage, box, M.gold, 8, 1.6, 0.08, 0, 2.2, -0.6);   // bamboo screen (gold, lit)
-    // puppets: farmers, a phoenix-ish bird and a dragon of spheres
-    const cols = [M.red, M.green, M.blue, M.gold];
-    for (let i = 0; i < 4; i++) {
-      const g = new THREE.Group();
-      part(g, box, cols[i], 0.5, 0.7, 0.35, 0, 0.35, 0);
-      part(g, sph, M.skin, 0.36, 0.36, 0.36, 0, 0.9, 0);
-      part(g, cone4, M.wood, 0.7, 0.25, 0.7, 0, 1.15, 0);
-      stage.add(g);
-      puppets.push({ g, kind: 'farmer', ph: i * 1.7 });
-    }
-    const dragon = new THREE.Group();
-    for (let i = 0; i < 6; i++) part(dragon, sph, M.dragon, 0.55 - i * 0.05, 0.5 - i * 0.04, 0.6, 0, 0.3, -i * 0.45);
-    stage.add(dragon);
-    puppets.push({ g: dragon, kind: 'dragon', ph: 0 });
+    show = buildPuppetShow(THREE); stage = show.stage;
     stage.position.set(STAGE.x, 0, STAGE.z);
     // face the viewing promenade
     stage.rotation.y = Math.atan2(VIEW.x - STAGE.x, VIEW.z - STAGE.z);
   }
-  function animPuppets(t) {
-    for (const p of puppets) {
-      if (p.kind === 'farmer') {
-        p.g.position.set(-3 + ((t * 0.6 + p.ph) % 6), Math.abs(Math.sin(t * 3 + p.ph)) * 0.15 - 0.1, 2 + Math.sin(t * 0.8 + p.ph) * 1.2);
-        p.g.rotation.y = Math.sin(t * 1.3 + p.ph) * 0.6;
-      } else {
-        p.g.position.set(Math.sin(t * 0.5) * 4, Math.sin(t * 2) * 0.15, 3.5 + Math.cos(t * 0.5) * 1.5);
-        p.g.rotation.y = Math.atan2(Math.cos(t * 0.5) * 2, -Math.sin(t * 0.5) * 0.75);
-      }
-    }
-  }
+  function animPuppets(t) { if (show) show.anim(t); }
   function spawnPuppet() {
     if (!stage) buildStage();
     const e = mkEvent('puppet', VIEW.x, VIEW.z);
@@ -576,7 +546,7 @@ export function create(ctx) {
     if (!e) { pol.unclaim(); return null; }
     ev = e;
     stats.spawned++;
-    marker.visible = true;
+    marker.visible = kind !== 'puppet';   // the lit stage is its own landmark
     return e;
   }
 
@@ -682,6 +652,10 @@ export function create(ctx) {
 
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
     ctx.hud.addMapLayer((g, W2M, S, big) => {
+      if (big && !(ev && ev.kind === 'puppet')) {      // always on the big map, or nobody finds the show
+        const [px, py] = W2M(VIEW.x, VIEW.z);
+        if (px > 0 && py > 0 && px < S && py < S) { drawIcon(g, 'puppet', px, py, S / 75); if (g.note) g.note(px, py, S / 55, 'Múa rối nước, diễn từ 19h đến 22h'); }
+      }
       if (!ev) return;
       const k = S / 360, r = (big ? 6 : 7) * k * (1 + 0.25 * Math.sin(ft * 6));
       // VIEC #1: dot clamped to the map edge + an outward arrow + metres, so the

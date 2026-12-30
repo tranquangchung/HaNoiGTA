@@ -475,11 +475,17 @@ function buildVehicle(type, opts) {
 
     // suspension bob + lean + pitch
     st.bobT += dt * (3 + st.speed * 0.55);
-    const bobA = Math.min(st.speed / 7, 1) * 0.02 + (th > 0 ? 0.004 : 0);
+    // soft springs, about 2 waves a second at most: the bounce used to speed up with
+    // the bike and turned into a 14-per-second rattle at 70 km/h
+    st.rideT = (st.rideT || 0) + dt * (6 + Math.min(Math.abs(st.speed), 14) * 0.6);
+    const bobA = Math.min(st.speed / 7, 1) * 0.016 + (th > 0 ? 0.003 : 0);
     // deck-follow (bridge fix): ride the surface under the wheels — 0 outside
     // the bridge corridors (city.groundY), so behaviour is unchanged elsewhere
     const gy = (_world && typeof _world.groundY === 'function') ? _world.groundY(st.x, st.z) : 0;
-    st.y = gy + Math.abs(Math.sin(st.bobT * 3.1)) * bobA;
+    // the asphalt is drawn 4-9 cm above the ground plane: ride on it, not in it
+    const onRoad = gy < 0.3 && _world && _world.offRoad && _world.offRoad(st.x, st.z) < 0.3;
+    st.lift = damp(st.lift || 0, onRoad ? 0.055 : 0, 6, dt);
+    st.y = gy + st.lift + (0.5 - 0.5 * Math.cos(st.rideT)) * bobA;
     const leanA = feel ? feel.leanAmp : (type === 'bus' ? 0.12 : 0.34);
     const leanT = -srI * clamp(st.speed / tun.v, 0, 1) * leanA;
     st.lean = damp(st.lean, leanT, feel ? 4.5 : 6, dt);
@@ -498,7 +504,7 @@ function buildVehicle(type, opts) {
     group.rotation.y = st.heading;
     body.rotation.z = st.lean + wob;
     body.rotation.x = st.pitch;
-    body.position.y = Math.sin(st.bobT * 6.2) * 0.008;
+    body.position.y = Math.sin(st.rideT + 1) * 0.006;
 
     // wheels spin + front steer (car: proxies rewrite the instanced matrices)
     const spin = (vl / 0.32) * dt;

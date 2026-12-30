@@ -1321,10 +1321,10 @@ export const CHAPTER = {
       hosoEn: 'Carried grandma\'s whole family — 3 people, 1 dog, 2 rice bags, 1 kumquat tree over the Long Bien bridge',
       giver: {
         name: 'Bà', short: 'Bà',
-        where: { vi: 'Góc Hàng Gai, gần đầu cầu Long Biên', en: 'Hang Gai corner, near the Long Bien bridge end' },
+        where: { vi: 'Góc Hàng Bạc, gần đầu cầu Long Biên', en: 'Hang Bac corner, near the Long Bien bridge end' },
         spot: 'nhalan',
-        objVi: 'Tìm cả nhà — góc Hàng Gai, gần cầu Long Biên (Q để nói chuyện)',
-        objEn: 'Find the family — Hang Gai corner near Long Bien bridge (Q to talk)',
+        objVi: 'Tìm cả nhà — góc Hàng Bạc, gần cầu Long Biên (Q để nói chuyện)',
+        objEn: 'Find the family — Hang Bac corner near Long Bien bridge (Q to talk)',
       },
       intro: [
         { sp: 'Bà', vi: 'Cháu ơi, cả nhà muốn sang bên kia cầu, giúp con Lan bán hàng bên đó. Cháu chở nổi không?' },

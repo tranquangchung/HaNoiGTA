@@ -2414,8 +2414,12 @@ export function buildCity(THREE, opts = {}) {
     flat.push(T.box(0.5, 1.2, 21, px - 11.8, 2.0, pz, YEL));
     flat.push(T.box(0.8, 0.25, 21.4, px - 11.8, 2.72, pz, TILE));
     waterCol(px - 12.05, pz - 10.5, px - 11.55, pz + 10.5, 3.05);
-    addBoxCol(px, pz, 12, 12, 34, 0);                          // tower base + balcony (houses + foot)
-    waterCol(px - 6, pz - 6, px + 6, pz + 6, 34);              // ...and for vehicles (lowercase keys are dead there)
+    // the tower is round (radius 4.1-4.8): three slabs follow it, a 12 m square
+    // stopped people at four empty corners
+    for (const [hx2, hz2] of [[4.7, 2], [3.6, 3.4], [2, 4.7]]) {
+      addBoxCol(px, pz, hx2 * 2, hz2 * 2, 34, 0);                          // on foot
+      waterCol(px - hx2, pz - hz2, px + hx2, pz + hz2, 34);                // vehicles
+    }
     addTree(px + 3, pz - 9, 1.4, false);                        // bodhi, N terrace
     addTree(px - 9, pz + 3, 1.2, false);                        // bodhi, W terrace
     addTree(px - 9, pz + 11, 0.8, true);
