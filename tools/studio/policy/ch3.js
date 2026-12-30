@@ -101,6 +101,16 @@
       return;
     }
     const d = t.x - p.x;
+    // a real rider brakes for the vehicle in front instead of ramming it
+    let ahead = 99;
+    if (GH.traffic && GH.traffic.probe) for (let k = 3; k < 22 && ahead === 99; k += 1.5) if (GH.traffic.probe(p.x + k, p.z, 1.3).n) ahead = k;
+    if (ahead < 4 + v * 0.9) {
+      const a1 = wrap(Math.atan2(8, rowZ - p.z) - p.h);
+      P.hold('ArrowLeft', a1 > 0.06); P.hold('ArrowRight', a1 < -0.06);
+      const vt = Math.max(1.2, (ahead - 3) * 0.8);
+      P.hold('ArrowUp', v < vt); P.hold('ArrowDown', v > vt + 0.8);
+      return;
+    }
     // --- commit? arrive with >= 2.5 s of green left; amber only if it can be beaten ---
     let go = false, toGreen = 0;
     if (t.s === 0) {
@@ -129,11 +139,9 @@
       P.hold('ArrowUp', v < vt); P.hold('ArrowDown', v > vt + 1.5);
       return;
     }
-    // see-saw hover around an anchor 10 m before the line (base pilot.js pattern)
-    const err = p.x - (t.x - 10);
-    if (v > 1.6) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); }
-    else if (err < 0) { P.hold('ArrowUp', v < 1.2); P.hold('ArrowDown', 0); }
-    else { P.hold('ArrowUp', 0); P.hold('ArrowDown', v < 0.9); }
+    // crawl up to the line like a rider waiting for green: rocking back and
+    // forth passes through zero speed and counts as a stop
+    P.hold('ArrowUp', v < 0.8); P.hold('ArrowDown', v > 1.6);
   };
 
   // m15 target is phase-aware (LOI #65): #56 added a physical pickup phase — the
