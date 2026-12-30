@@ -719,7 +719,7 @@ export function create(ctx) {
       ctx.player.teleport(st.exitX, st.exitZ, st.exitH);
       const p = ps(); if (p) { p.vx = p.vz = 0; }
       if (ctx.player.group) ctx.player.group.visible = true;
-      if (ctx.player.camera) ctx.player.camera.snap = true;
+      if (ctx.player.camera) { ctx.player.camera.yaw = st.exitH; ctx.player.camera.snap = true; }   // look out at the street, not back at the station wall
     }
     elRide.style.display = 'none';
     toast('Đã tới ga ' + st.vi, 'Arrived at ' + st.en + ' station', '#29d17f');
