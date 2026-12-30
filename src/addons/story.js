@@ -11,6 +11,7 @@ import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
 import { PAY_LINES, HOURS, GATES } from './story_pay.js';
 import { createCast, lookOf } from './story_cast.js';
 import { makeFlag, makeGate, makePaint, makeTag, kerbSpot, clearSpot } from './waymark.js';
+import { banhMi, midBlock } from './tro_banhmi.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
 import { buildBiker } from '../world/37_scootfleet.js';
@@ -175,7 +176,7 @@ export function create(ctx) {
   function dropProp(obj) {
     const i = propObjs.indexOf(obj);
     if (i >= 0) propObjs.splice(i, 1);
-    if (ctx.scene) ctx.scene.remove(obj);
+    if (obj.parent) obj.parent.remove(obj);      // the scene, or the bike it was tied to
     obj.traverse && obj.traverse((c) => {
       if (c.geometry) c.geometry.dispose();
       const ms = c.material ? (Array.isArray(c.material) ? c.material : [c.material]) : [];
@@ -1449,6 +1450,7 @@ export function create(ctx) {
   function showDlgLine() {
     const L = dlg.lines[dlg.i] || { sp: '', vi: '' };
     dlg.full = L.vi != null ? L.vi : String(L);
+    if (L.on) L.on();   // the scene may act on who is talking
     dlg.chars = 0;
     el.dTx.style.whiteSpace = '';
     el.dSp.textContent = L.sp || '';
@@ -2024,9 +2026,10 @@ export function create(ctx) {
     st.heat = P.heat0; st.i = 0;
     st.cust = (P.customers || []).slice(0, 3);
     const offs = [[-85, -55], [95, 35], [25, -125]];
-    st.stops = offs.map((o) => {
-      const d = dryPoint(spot.x + o[0], spot.z + o[1]);
-      return snapPoint(d.x, d.z);
+    st.stops = offs.map((o, i) => {
+      const d = dryPoint(spot.x + o[0], spot.z + o[1]), n = snapPoint(d.x, d.z), m = ctx.scene && midBlock(ctx.city, n, i % 2 ? -1 : 1);
+      if (m && m.street && st.cust[i]) st.cust[i] = { ...st.cust[i], street: m.street };   // the name on the signs there
+      return m || n;
     });
     // reload/abandon mid-delivery: resume at the saved stop (save.prog, written
     // by updBread, cleared on win/lose). Heat refills; stops already delivered
@@ -2035,11 +2038,12 @@ export function create(ctx) {
     if (pg && pg.id === def.id && pg.i > 0 && pg.i < st.stops.length) st.i = pg.i | 0;
     // somebody really waits at each stop, on the pavement next to the ring
     st.who = st.stops.map((p, i) => {
-      const c = st.cust[i], w = kerbSide(p.x, p.z);
+      const c = st.cust[i], w = p.who || kerbSide(p.x, p.z);
       if (!c || i < st.i) return null;          // decoration; a delivered stop needs no one waiting
       try { return paxSpawn({ x: w.x, z: w.z, name: c.name, tpl: /^chú/i.test(c.name) ? 4 : 2, palette: { shirt: [0xe0607a, 0x3f7fb5, 0xe0a23a][i] } }); }
       catch (e) { return null; }               // only decoration: the delivery works without
     });
+    try { st.banh = ctx.scene ? banhMi(ctx, addProp, 3 - st.i) : null; } catch (e) { st.banh = null; }
     setBeacon([breadBeacon(st, st.i)]);
   }
   // a free spot on the pavement beside a point of the street
@@ -2550,30 +2554,45 @@ export function create(ctx) {
     else if (t === 'taxi_chain5') updChain(h);
   }
 
+  function breadTold(st) {
+    const got = st.cust && st.cust[st.i];
+    toast((got ? cap1(got.name) + ': "' + (got.say || 'Bánh nóng quá, cảm ơn cháu!') + '" ' : '') + 'Giao xong ' + (st.i + 1) + '/3',
+      'Delivered ' + (st.i + 1) + '/3', '#8aff6a');
+  }
+  function breadNext(st) {
+    st.i++; st.handT = 0;
+    // remember the count across a page reload (initBread resumes from it;
+    // succeed/failMission clear it)
+    save.prog = { id: cur.def.id, i: st.i }; persist();
+    if (st.i >= st.stops.length) { succeed(); return; }
+    setBeacon([breadBeacon(st, st.i)]);
+  }
   function updBread(h) {
     const st = cur.st, P = cur.def.params;
     st.heat -= P.drain * h;
     if (st.heat <= 0) { st.heat = 0; failMission(); return; }
+    if (st.banh) {
+      st.banh.tick(h);
+      if (st.handT > 0) {                      // the loaf is on its way, then the customer speaks
+        const t0 = st.handT; st.handT -= h;
+        if (t0 > 1.3 && st.handT <= 1.3) breadTold(st);
+        if (st.handT <= 0) breadNext(st);
+        return;
+      }
+    }
     const stop = st.stops[st.i];
     if (!stop) return;
     if (dist(stop.x, stop.z) < P.arriveR) {
       if (pSpd() < P.arriveSpeed) {
-        st.i++;
         st.nagT = 0;
-        // remember the count across a page reload (initBread resumes from it;
-        // succeed/failMission clear it)
-        save.prog = { id: cur.def.id, i: st.i }; persist();
-        if (st.i >= st.stops.length) { succeed(); return; }
-        const got = st.cust && st.cust[st.i - 1];
-        toast((got ? cap1(got.name) + ': "Bánh nóng quá, cảm ơn cháu!" ' : '') + 'Giao xong cái thứ ' + st.i + '/3 — còn nóng ' + Math.round(st.heat) + '%',
-          'Delivered ' + st.i + '/3 — heat left ' + Math.round(st.heat) + '%', '#8aff6a');
-        setBeacon([breadBeacon(st, st.i)]);
+        if (st.banh && st.banh.give(st.who[st.i])) { st.handT = 2; return; }
+        breadTold(st); breadNext(st);
       } else {
         // Q5.md item 6 (2026-12-22): the drop gate was silent — rolling through
         // the 9m zone at 13 m/s gave no feedback at all. Same 8s nudge as
         // chainNag (item 4), reused here.
         chainNag(st, h,
-          'Tới chỗ khách rồi, dừng hẳn xe lại mới giao bánh được',
+          'Khách đang chờ, dừng xe lại để đưa bánh',
           'At the delivery stop but the bread cannot be handed over yet: too fast — slow down');
       }
     }
@@ -2985,7 +3004,7 @@ export function create(ctx) {
     if (def.type === 'bread' && st.cust && st.cust[st.i]) {
       const c = st.cust[st.i];
       pObj = en ? 'Banh mi for ' + c.name + ' — ' + c.street + ' st.'
-        : 'Giao bánh cho ' + c.name + ' — phố ' + c.street + ' (dừng lại chỗ có cờ)';
+        : 'Giao bánh cho ' + c.name + ' — phố ' + c.street + ' (dừng xe cạnh khách)';
     }
     // VIEC code59 #5: only nudge toward a ride when OUR OWN scooter is near and
     // point at it — the old line pushed newcomers to grab any scooter (3 stars)
@@ -3009,7 +3028,7 @@ export function create(ctx) {
     }
     else if (def.type === 'bread') {
       // LOI #40 item 2: progress theo dạng "(1/3)" của Q2B — số điểm ĐANG giao
-      prog = (en ? 'Bread ' : 'Giao ') + (st.i + 1) + '/3 — ' +
+      prog = (en ? 'Bread ' : 'Còn ') + (3 - st.i) + (en ? ' left, ' : ' cái bánh, ') +
         (en ? 'heat ' : 'nóng ') + Math.round(st.heat) + '%';
       bar = st.heat / P.heat0;
     } else if (def.type === 'taxi_map') {

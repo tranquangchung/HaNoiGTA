@@ -75,11 +75,11 @@ const CH1 = {
       // mission board can say WHO + WHERE; stop coords are still computed from
       // the giver spot in story.js — nothing hard-coded here.
       params: {
-        count: 3, heat0: 100, drain: 0.25, arriveR: 9, arriveSpeed: 6,
+        count: 3, heat0: 100, drain: 0.25, arriveR: 5, arriveSpeed: 2.5,
         customers: [
-          { name: 'cô Hồng', street: 'Hàng Quạt' },
-          { name: 'chú Bình', street: 'Hàng Bạc' },
-          { name: 'bác Sen', street: 'Hàng Đường' },
+          { name: 'cô Hồng', street: 'Hàng Quạt', say: 'Bánh nóng quá, cảm ơn cháu!' },
+          { name: 'chú Bình', street: 'Hàng Bạc', say: 'Chú dặn ít ớt mà... thôi, cay cũng ăn!' },
+          { name: 'bác Sen', street: 'Hàng Đường', say: 'Bánh này bác ăn từ sáng tới tối!' },
         ],
       },
       success: [
