@@ -1,0 +1,60 @@
+// ban_thu.js: mission picker for the TEST build only (injected by ban_thu.py, never in the real game).
+(() => {
+const M = /*M*/[], NEW = [9, 34, 39, 40], FIX = [3];
+const PLACES = [['Cà phê đường tàu', 557, -762, 10], ['Thả diều', 975, -176, 10], ['Lò cò', 726, -176, 10], ['Đá cầu', -17, -231, 10],
+  ['Rối nước (20h)', 196, -142, 20], ['Bia hơi (20h)', 614, -300, 20], ['Trạm đo cồn (20h)', 256, 110, 20], ['Ga Cát Linh', -632, 396, 10]];
+const G = () => window.GH, info = () => G().story.debug.info();
+const hour = (h) => { G().state.dayT = (((h - 6) % 24) + 24) % 24 / 24; };
+const go = (n) => { sessionStorage.setItem('thu', n); location.reload(); };
+const last = () => +(sessionStorage.getItem('thuDang') || 0);
+const css = document.createElement('style');
+css.textContent = '#thuB{position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:99998;background:#ffd166;color:#1a1a1a;border:0;border-radius:9px;padding:7px 14px;font:700 14px system-ui;cursor:pointer}' +
+ '#thuP{position:fixed;inset:4vh 6vw;z-index:99999;background:#10162af5;color:#fff;border:2px solid #ffd166;border-radius:14px;padding:16px;overflow:auto;font:15px system-ui;display:none}' +
+ '#thuP h3{margin:12px 0 6px;color:#ffd166;font-size:16px}#thuP .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:6px}' +
+ '#thuP button{background:#22305a;color:#fff;border:1px solid #4a5c94;border-radius:8px;padding:8px 10px;font:14px system-ui;text-align:left;cursor:pointer}#thuP button:hover{background:#35488a}' +
+ '#thuP button.n{background:#7a4b00;border-color:#ffd166}#thuP button.f{background:#1c5a3a;border-color:#6fe0a0}';
+document.head.appendChild(css);
+const b = document.createElement('button'), p = document.createElement('div');
+b.id = 'thuB'; b.textContent = 'CHỌN NHIỆM VỤ (F2)'; p.id = 'thuP';
+document.body.append(b, p);
+let was = false;
+const open = (on) => { if (!G() || !G().state) return; if (on && p.style.display !== 'block') was = !!G().state.paused; p.style.display = on ? 'block' : 'none'; G().state.paused = on ? true : was; b.blur(); };
+const btn = (t, f, c) => { const x = document.createElement('button'); x.textContent = t; x.className = c || ''; x.onclick = () => { x.blur(); f(); }; return x; };
+const sec = (t, list) => { const h = document.createElement('h3'), g = document.createElement('div'); h.textContent = t; g.className = 'g'; g.append(...list); p.append(h, g); };
+const mb = (m) => btn(m[0] + '. ' + m[2], () => go(m[0]), NEW.includes(m[0]) ? 'n' : FIX.includes(m[0]) ? 'f' : '');
+const by = (l) => M.filter((m) => l.includes(m[0])).map(mb);
+sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ đầu', [
+  btn('↻ Chơi lại nhiệm vụ này từ đầu', () => { const i = info(), id = i.cur || i.next, m = M.find((x) => x[1] === id); go(last() || (m ? m[0] : 1)); }),
+  btn('Thêm 5 triệu', () => { G().player.state.money += 5e6; open(false); }),
+  btn('Xoá sao truy nã', () => { G().police.setHeat(0); open(false); }),
+  btn('Đầy máu, no bụng', () => { const s = G().player.state; s.health = 100; s.fed = 100; s.stamina = 100; open(false); }),
+  btn('Đóng (F2)', () => open(false))]);
+sec('Nhiệm vụ làm mới (thay cách chơi)', by(NEW));
+sec('Nhiệm vụ vừa sửa', by(FIX));
+sec('Tất cả 50 nhiệm vụ', M.map(mb));
+sec('Nhiệm vụ bí ẩn của "Số lạ" (nhận luôn, khỏi chờ)', [['tau_dien', '☂️ Chiếc ô đỏ'], ['dep', '🩴 Chiếc dép tổ ong'], ['thung', '📦 Ba thùng xốp'],
+  ['oto', '🐔 Bà cụ và con gà'], ['truc_thang', '🚁 Cụ Rùa từ trên trời'], ['gap', '🤝 Gặp Số lạ']].map((q) => btn(q[1], () => {
+  open(false); const st = info(); if (st.cur) G().story.giveUp(); hour(9); G().bian.mature(); G().bian.force(q[0]); G().bian.accept(); })));
+sec('Chỗ chơi: bấm là tới nơi', PLACES.map((q) => btn(q[0], () => { open(false); const P = G().player;
+  if (P.state.vehicle && !P.state.onFoot && P.detachVehicle) P.detachVehicle(); hour(q[3]); P.teleport(q[1], q[2], 0); })));
+b.onclick = () => open(p.style.display !== 'block');
+for (const t of ['pointerdown', 'mousedown', 'wheel', 'touchstart']) { p.addEventListener(t, (e) => e.stopPropagation()); b.addEventListener(t, (e) => e.stopPropagation()); }
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'F2') { e.preventDefault(); e.stopImmediatePropagation(); open(p.style.display !== 'block'); }
+  else if (p.style.display === 'block') { e.stopImmediatePropagation(); if (e.code === 'Escape') open(false); }
+}, true);
+// after the reload: put the story just before mission n, then start the game
+const n = +(sessionStorage.getItem('thu') || 0);
+if (n) {
+  sessionStorage.removeItem('thu'); sessionStorage.setItem('thuDang', n);
+  const t = setInterval(() => {
+    if (!G() || !G().story || !G().player || !window.ghStart) return;
+    clearInterval(t);
+    const m = M.find((x) => x[0] === n), done = M.filter((x) => x[0] < n).map((x) => x[1]);
+    G().story.debug.load({ introSeen: true, done, paid: done.slice(), cardSeen: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
+    const s = G().player.state; s.money = Math.max(s.money || 0, 5e6); s.health = 100; s.fed = 100;
+    hour(m[3]); window.ghStart(); hour(m[3]);
+    window.__thu = n;
+  }, 200);
+}
+})();
