@@ -608,12 +608,10 @@ section('4b. mission 19 — nhanh chó đuổi mèo (van thang) + LOE het gio');
   const st = begin(W, 'ch4_family', mod.SPOTS.nhalan(W.city, W.LAYOUT));
   setRide(W, true);
   driveTo(W, W.player.state.x, W.player.state.z, 5);
-  st.prog = st.total * 0.12; W.cur.tick(0.1, st, W.def, W.K); closeTalk(W);
-  st.prog = st.total * 0.35; W.cur.tick(0.1, st, W.def, W.K); closeTalk(W);
-  ticks(W, 25); // em
-  counterEm(W, st, 40); // chong lai => cho_wait
-  st.prog = st.total * 0.6; // qua cong choFrac
-  ticks(W, 25); // cho
+  st.prog = st.total * 0.12; W.cur.tick(0.1, st, W.def, W.K); // em
+  counterEm(W, st, 40); // chong lai => ba
+  st.prog = st.total * 0.72; ticks(W, 25); closeTalk(W); // qua cong baSkipFrac: ba noi
+  for (let i = 0; i < 80 && st.stage !== 'cho'; i++) W.cur.tick(0.1, st, W.def, W.K);
   ok(st.stage === 'cho', 'den stage cho');
   driveTo(W, st.catPt.x, st.catPt.z, 12); // nhanh => chó nhay xuong duoi mèo
   W.cur.tick(0.1, st, W.def, W.K);
