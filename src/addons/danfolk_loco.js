@@ -1,6 +1,8 @@
 // danfolk_loco.js — Nhảy lò cò: a chalk 10-cell grid on an Old Quarter sidewalk.
-// Space on the beat = hop on one foot; cells with a pebble (viên sỏi) must be
-// jumped over with ArrowUp. Miss = stay put; step on a pebble = back to start.
+// J (the game's own jump key) = a real one-foot hop to the next cell; hold
+// ArrowUp and press J = a long leap over a pebble cell (viên sỏi). Landing on a
+// pebble, leaping when there is none, or standing too long on one foot = back
+// to the start.
 // Spot (726,-180), west stretch of the street -184 sidewalk, clear of the
 // parked-motorbike rows and shop crates. NPCs built <120 m.
 import { getLib } from '../world/35_chars.js';
@@ -9,8 +11,9 @@ const SAVE_KEY = 'hanoi36_danfolk';
 const SPOT = { x: 726, z: -180 };
 const R_INVITE = 12, R_BUILD = 120, R_TEARDOWN = 150;
 const N = 10;                       // cells
-const BEAT = 0.85;                  // s per rhythm beat
-const WIN = 0.20;                   // s around the beat that counts as on-beat
+const BALANCE = 2.2;                // s Minh can stand on one foot between hops
+const G = 16;                       // gravity of 30_player.js
+const T_HOP = 0.42, T_LEAP = 0.6;   // s in the air: one cell / two cells
 const ROUND = 60;                   // s per pass
 const CELL = 1.4;                   // m between cell centres
 const cellX = (i) => SPOT.x - 7 + (i + 1) * CELL;
@@ -177,18 +180,19 @@ export function create(ctx) {
 
   // ---- play state
   let active = false;
-  const H = { t: 0, cell: 0, beat: 0, lastBeat: -1, round: ROUND, bounce: 0, done: false };
+  const H = { cell: 0, round: ROUND, bal: 0, air: 0, dur: 0, x0: 0, x1: 0, to: 0, slip: 0, slipMsg: null };
+  let upHeld = false;
   function startPlay() {
     if (active || !canPlay()) return;
     if (!ac) audioInit();
     if (!root) build();
     active = true;
-    H.t = 0; H.cell = 0; H.beat = 0; H.lastBeat = -1; H.round = ROUND; H.bounce = 0; H.done = false;
+    H.cell = 0; H.round = ROUND; H.bal = 0; H.air = 0; H.slip = 0; upHeld = false;
     redrawGrid();
     placeAtCell();   // stand on the chalk row, not wherever walk-up left us
     meter(true);
-    toast('🦩 Nhảy lò cò! Space theo nhịp = nhảy một chân · ↑ = nhảy qua ô sỏi · B/Esc ra',
-      '🦩 Hopscotch! Space on the beat = hop one foot · ↑ = jump over pebble cells · B/Esc to stop', '#2ecc71');
+    toast('🦩 Nhảy lò cò! J = nhảy sang ô kế · giữ ↑ rồi bấm J = nhảy xa qua ô sỏi · B/Esc ra',
+      '🦩 Hopscotch! J = hop to the next cell · hold ↑ and press J = leap over a pebble · B/Esc to stop', '#2ecc71');
   }
   function endPlay(why) {
     if (!active) return;
@@ -207,52 +211,35 @@ export function create(ctx) {
     if (p) ctx.player.teleport(cellX(Math.min(H.cell, N - 1)), SPOT.z, 1.5708);
   }
   function resetPass(comic) {
-    H.cell = 0; H.beat = 0; H.lastBeat = -1; H.round = ROUND;
+    H.cell = 0; H.round = ROUND; H.bal = 0; H.air = 0; H.slip = 0;
     if (active) placeAtCell();
     if (comic) toast(comic[0], comic[1]);
   }
-  function onBeatPress() {
-    const ph = H.beat % BEAT;
-    const off = Math.min(ph, BEAT - ph);
-    if (off > WIN) {
-      sndOop();
-      if (Math.random() < 0.4) toast('Lệch nhịp rồi — chờ tiếng "tích" rồi hãy bấm Space',
-        'Off beat — wait for the tick, then press Space');
-      return;
-    }
-    const next = H.cell + 1;
-    if (next > N - 1) { finish(); return; }
-    if (pebbles.includes(next)) {
-      sndOop();
-      toast('Dẫm viên sỏi rồi! Trượt một cái — về đầu chơi lại 😅',
-        'Stepped on the pebble! Slip — back to the start 😅');
-      resetPass();
-      return;
-    }
-    H.cell = next;
-    H.bounce = 0.35; H.bAmp = 0.25;
-    placeAtCell();
+  // a mistake: the player sees where Minh came down, then goes back to the start
+  function slip(vi, en) { sndOop(); H.slip = 0.7; H.slipMsg = [vi, en]; }
+  function hop(far) {
+    const p = ps();
+    if (!p || H.air > 0 || H.slip > 0) return;
+    H.to = Math.min(H.cell + (far ? 2 : 1), N - 1);
+    H.dur = H.air = far ? T_LEAP : T_HOP;
+    H.x0 = p.x; H.x1 = cellX(H.to);
+    H.leapt = far ? H.cell + 1 : -1;
+    p.vy = G * H.dur / 2; p.onGround = false;     // the player's own gravity flies the arc
     sndHop();
   }
-  function onJumpPress() {
-    const next = H.cell + 1;
-    if (next <= N - 1 && pebbles.includes(next)) {
-      H.cell = next + 1;                 // jumped over the pebble
-      H.bounce = 0.35; H.bAmp = 0.4;
-      placeAtCell();
-      sndHop();
-      if (H.cell > N - 1) finish();
-      return;
-    }
-    H.bounce = 0.35; H.bAmp = 0.1;       // harmless practice hop
-    sndTick();
+  function land() {
+    H.cell = H.to; H.bal = BALANCE;
+    if (pebbles.includes(H.cell)) slip('Dẫm viên sỏi rồi! Trượt một cái, về đầu nhảy lại 😅', 'Stepped on the pebble! Slip, back to the start 😅');
+    else if (H.leapt >= 0 && !pebbles.includes(H.leapt)) slip('Nhảy cóc rồi! Ô không có sỏi thì phải nhảy từng ô.', 'Skipped a cell! Only leap over the pebbles.');
+    else if (H.cell >= N - 1) finish();
+    else sndTick();
   }
   function finish() {
     const t = ROUND - H.round;
     sndWin();
     const best = !store.hopBest || t < store.hopBest;
     if (best) { store.hopBest = t; save(); }
-    toast(`🏆 Vượt hết 10 ô trong ${t.toFixed(1)}s${best ? ' — KỶ LỤC MỚI!' : ''} — chơi lại ô mới nè`,
+    toast(`🏆 Vượt hết 10 ô trong ${t.toFixed(1)}s${best ? ' — KỶ LỤC MỚI!' : ''} — có ô mới rồi, chơi lại đi`,
       `🏆 All 10 cells in ${t.toFixed(1)}s${best ? ' — NEW RECORD!' : ''} — fresh grid next`, '#f1c40f');
     if (kids[0]) toast('Nhóc lò cò: "Anh nhảy nhanh như thỏ ấy!"', 'Hopping kid: "You hop like a rabbit!"');
     resetPass();
@@ -262,10 +249,19 @@ export function create(ctx) {
   function update(h) {
     if (!active) return;
     if (blockedWhy()) { endPlay('interrupt'); return; }
-    H.t += h; H.beat += h; H.round -= h;
-    const b = Math.floor(H.beat / BEAT);
-    if (b !== H.lastBeat) { H.lastBeat = b; sndTick(); }
-    if (H.bounce > 0) H.bounce -= h;
+    H.round -= h;
+    const p = ps();
+    if (H.air > 0) {
+      H.air = Math.max(0, H.air - h);
+      p.x = H.x0 + (H.x1 - H.x0) * (1 - H.air / H.dur); p.z = SPOT.z; p.heading = Math.PI / 2;
+      if (H.air === 0) land();
+    } else if (H.slip > 0) {
+      H.slip -= h;
+      if (H.slip <= 0) { resetPass(H.slipMsg); return; }
+    } else if (H.cell > 0) {
+      H.bal -= h;
+      if (H.bal <= 0) slip('Đứng lâu quá, chống chân xuống rồi! Về đầu nhảy lại.', 'Stood too long and put a foot down! Back to the start.');
+    }
     if (H.round <= 0) { resetPass(['Hết giờ một hiệp — vẽ lại ô mới, hít một hơi rồi nhảy tiếp', 'Time up — fresh grid, one deep breath and hop on']); }
   }
 
@@ -281,11 +277,12 @@ export function create(ctx) {
       if (want && !root) build();
       if (!want && root && d > R_TEARDOWN) teardown();
       if (active) {
-        // visual one-foot hop: bounce the player body a little
-        if (H.bounce > 0) {
-          const f = Math.sin((1 - H.bounce / 0.35) * Math.PI);
-          p.y = (p.y || 0) + f * (H.bAmp || 0.25);
-        }
+        // one foot up; the free leg swings and the arms balance as time runs out
+        const pc = ctx.player.pchar, gb = (n) => pc && pc.group.getObjectByName(n);
+        const ul = gb('UpperLegR'), ll = gb('LowerLegR'), al = gb('UpperArmL'), ar = gb('UpperArmR');
+        const down = H.slip > 0 || (H.cell === 0 && !H.air), sway = down || H.air ? 0 : (1 - H.bal / BALANCE) * Math.sin(performance.now() / 70) * 0.35;
+        if (ul && ll && !down) { ul.rotation.x = -0.75; ll.rotation.x = 1.5; }
+        if (al && ar && !down) { al.rotation.z += 0.7 + sway; ar.rotation.z -= 0.7 - sway; }
       }
       if (ctx.nearby && ctx.nearby.firstTip && !active && d < R_INVITE * 1.6 &&
           ctx.nearby.firstTip('danfolk_loco')) {
@@ -314,9 +311,9 @@ export function create(ctx) {
   }
   function refreshMeter() {
     if (!mTxt) return;
-    const ph = H.beat % BEAT, off = Math.min(ph, BEAT - ph);
-    const dot = off < WIN ? '●' : '○';
-    mTxt.textContent = `🦩 Ô ${Math.min(H.cell + 1, N)}/${N} · sỏi ô ${pebbles.map((i) => i + 1).join(',')} · ${dot} · còn ${Math.max(0, H.round).toFixed(0)}s · B/Esc ra`;
+    const next = H.cell + 1, k = Math.max(0, Math.ceil(H.bal / BALANCE * 5));
+    const tip = pebbles.includes(next) ? 'Ô trước có SỎI: giữ ↑ rồi bấm J' : 'Bấm J để nhảy';
+    mTxt.textContent = `🦩 Ô ${Math.min(next, N)}/${N} · ${tip} · thăng bằng ${H.cell ? '▮'.repeat(k) + '▯'.repeat(5 - k) : '▮▮▮▮▮'} · còn ${Math.max(0, H.round).toFixed(0)}s · B/Esc ra`;
   }
 
   // ---- keys
@@ -330,14 +327,16 @@ export function create(ctx) {
     lastSeen[e.code] = performance.now();
     if (e.code === 'Escape' || e.code === 'KeyB') { endPlay('exit'); return true; }
     if (e.auto || e.repeat) return true;
-    if (e.code === 'Space') { onBeatPress(); return true; }
-    if (e.code === 'ArrowUp') { onJumpPress(); return true; }
+    if (e.code === 'KeyJ' || e.code === 'KeyK' || e.code === 'Space') { hop(upHeld); return true; }
+    if (e.code === 'ArrowUp') { upHeld = true; return true; }
     return /^(Arrow(Left|Right|Down)|Enter)$/.test(e.code);
   }
 
   // registered from start(): while the addons are being created the B-key
   // table (nearby.js) does not exist yet, and the game could never be started
   function start() {
+    window.addEventListener('keyup', (e) => { if (e.code === 'ArrowUp') upHeld = false; });
+    window.addEventListener('blur', () => { upHeld = false; });
     if (ctx.nearby && ctx.nearby.register) {
       ctx.nearby.register({
         id: 'danfolk_loco',
@@ -363,8 +362,8 @@ export function create(ctx) {
   ctx.danfolk.loco = {
     spot: SPOT,
     start: () => { if (canPlay()) startPlay(); },
-    state: () => ({ active, cell: H.cell, pebbles: pebbles.slice(), best: store.hopBest, beat: H.beat }),
-    press: () => onBeatPress(), jump: () => onJumpPress(),
+    state: () => ({ active, cell: H.cell, pebbles: pebbles.slice(), best: store.hopBest, air: H.air, slip: H.slip, bal: H.bal }),
+    press: () => hop(false), jump: () => hop(true),
   };
 
   return {
@@ -373,8 +372,8 @@ export function create(ctx) {
     helpTitle: '🦩 NHẢY LÒ CÒ (HOPSCOTCH)',
     help: [
       { key: 'B', vi: 'Chơi / dừng nhảy lò cò ở vỉa hè phố cổ', en: 'Play / stop hopscotch on the Old Quarter sidewalk' },
-      { key: 'Space', vi: 'Nhảy một chân theo nhịp (chờ tiếng tích)', en: 'Hop one foot on the beat (wait for the tick)' },
-      { key: '↑', vi: 'Nhảy qua ô có viên sỏi', en: 'Jump over a cell that has a pebble' },
+      { key: 'J', vi: 'Nhảy một chân sang ô kế, đừng đứng lâu quá', en: 'Hop on one foot to the next cell, do not stand too long' },
+      { key: '↑ + J', vi: 'Giữ ↑ rồi bấm J: nhảy xa qua ô có viên sỏi', en: 'Hold ↑ and press J: leap over a cell with a pebble' },
       { key: 'Esc / B', vi: 'Ra khỏi trò chơi', en: 'Exit the game' },
     ],
   };
