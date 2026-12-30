@@ -74,9 +74,12 @@ sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ
   }),
   btn('Đóng (F2)', () => open(false))]);
 { const c = document.createElement('div'); c.id = 'thuDem'; c.style.cssText = 'margin-top:12px;color:#7dffab;font-weight:700'; p.append(c); }
-sec('Nhiệm vụ làm mới (thay cách chơi)', by(NEW));
-sec('Nhiệm vụ vừa sửa', by(FIX));
-sec('Tất cả 50 nhiệm vụ', M.map(mb));
+// the list agreed on 30 Dec: 34 kept, the rest undecided. A rewrite moves from REDO to TRY when it ships.
+const TRY = [3, 4, 6, 7, 9, 10, 14, 39], REDO = [19, 20, 21, 22, 23, 24, 25, 28, 34, 36, 37, 38, 40, 42, 44], KEEP = [...OK0, ...TRY, ...REDO];
+sec('🎮 Chơi thử rồi chấm giúp (' + TRY.length + ')', by(TRY));
+sec('✅ Đã duyệt (' + OK0.length + ')', by(OK0));
+sec('🔨 Đang làm lại, tạm thời vẫn là bản cũ (' + REDO.length + ')', by(REDO));
+sec('❓ Chưa quyết giữ hay bỏ (' + (M.length - KEEP.length) + ')', M.filter((m) => !KEEP.includes(m[0])).map(mb));
 sec('Nhiệm vụ bí ẩn của "Số lạ" (bấm là tới nơi, F3 nhảy tới bước kế)', [['tau_dien', '☂️ Chiếc ô đỏ'], ['dep', '🩴 Chiếc dép tổ ong'], ['thung', '📦 Ba thùng xốp'],
   ['oto', '🐔 Bà cụ và con gà'], ['truc_thang', '🚁 Cụ Rùa từ trên trời']].map((q) => btn(q[1], () => {
   open(false); if (!G().state.started) window.ghStart();
