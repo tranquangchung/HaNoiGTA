@@ -65,5 +65,5 @@ export const ADDONS = [
   'oto',         // thuê/trả ô tô điện VF tại 2 điểm (VIEC code115) — chạy cuối để
                  // nhận KeyE/KeyH sau nearby/feedui/redlight, không nuốt phím của ai
  'bi_an',       // việc bí ẩn "Số lạ" nhắn (VIEC code146) — chạy cuối, không nuốt phím
- 'pho_tau',     // cà phê đường tàu + ngồi chờ tàu + chụp ảnh P (VIEC code174) — chạy cuối, chỉ quan sát KeyP
+ 'pho_tau',     // cà phê đường tàu + ngồi chờ tàu + chụp ảnh P
 ];
