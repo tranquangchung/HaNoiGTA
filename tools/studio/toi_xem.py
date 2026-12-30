@@ -18,3 +18,13 @@ async def run(g):
         print('KQ', await g.js("JSON.stringify([!!M.ride,M.ride&&M.ride.phase])")); await g.shot('tau_0'); await g.js("ST(120);1"); await lam(2); await g.shot('tau_1')
     if w=='lan':
         print('KQ', await g.js("JSON.stringify(Object.keys(GH.lan||{}).concat(GH.addons.filter(a=>/lan|tet|season|le/.test(a.id||'')).map(a=>a.id+':'+Object.keys(a.debug||{}).join())))"))
+    if w=='ngoi':
+        await g.js("DI(557.5,-766.5,16,556,-780);1"); await lam(4)
+        await g.js("PILOT.tap('KeyB');ST(10);PILOT.tap('Digit1');ST(40);1"); await lam(3)
+        async def gan(n):
+            d=await g.js("""(()=>{const s=GH.player.state,T=GH.THREE,C=new T.PerspectiveCamera(45,1.5,.05,400);C.layers.mask=GH.camera.layers.mask;C.position.set(s.x+2.4,1.5,s.z-2.2);C.lookAt(s.x,.6,s.z+.4);C.updateMatrixWorld();GH.renderer.render(GH.scene,C);return GH.renderer.domElement.toDataURL('image/jpeg',.9)})()""")
+            import base64; open(f"{os.environ['OUT']}/{n}.jpg",'wb').write(base64.b64decode(str(d).split('base64,')[1].strip('"')))
+        st="JSON.stringify([GH.phoTau.phase,GH.player.pchar&&GH.player.pchar.pose,+GH.player.pchar.group.position.y.toFixed(2),GH.player.state.onFoot])"
+        print('KQ ngoi', await g.js(st)); await gan('ngoi'); await g.shot('ngoi_choi')
+        await g.js("PILOT.tap('KeyB');ST(40);1"); await lam(2); print('KQ dung', await g.js(st)); await gan('dung')
+        await g.js(";(()=>{const x=GH.player.state.x,z=GH.player.state.z;PILOT.hold('ArrowUp',1);ST(60);PILOT.hold('ArrowUp',0);window.__d=Math.hypot(GH.player.state.x-x,GH.player.state.z-z)})();1"); print('KQ di', await g.js("String(window.__d)"), await g.js(st)); await gan('di')
