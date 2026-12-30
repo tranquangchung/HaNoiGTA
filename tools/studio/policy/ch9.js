@@ -102,18 +102,13 @@ pol.ch9_car = (c, o) => {
   P.drive(tgt, 10, 2);
 };
 
-// m42 land — ride to the table, hop off, walk in; dialogs answered by PICK.
-pol.ch9_land = (c, o) => {
-  const st = c.st, s = GH.player.state, t = st.table, p = P.pos();
-  if (st.asking) return;
-  if (s.vehicle && !s.onFoot) {
-    const d = dist(p, t);
-    if (d > 10) { P.drive(t, 8, 2); return; }
-    if (p.s > 0.8) { brake(p); return; }
-    brake(p); P.tapE(); // dismount beside the table
-    return;
-  }
-  P.drive(t, 3, 1); // on foot: walk into the table circle (sodo asks there)
+// m42 nhaong — the stacker: GOOD presses near centre, BAD presses off-centre
+// on purpose until the house topples (which rebuilds on the spot by design).
+pol.ch9_nhaong = (c, o) => {
+  const st = c.st, G = st && st.G;
+  if (!G || G.over || G.phase !== 'swing') { P.relAll(); return; }
+  const off = Math.abs(G.x - st.api.targetOf(G));
+  if (o.bad ? off > 2.6 : off < 0.25) P.tap('Space');
 };
 
 // m43 gift — GOOD rides to the authorised stall and buys; BAD loiters at any

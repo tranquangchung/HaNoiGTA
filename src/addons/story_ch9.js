@@ -12,6 +12,8 @@
 // Save xuyên chương (DOT2): chương 9 GHI ch9.sulk (0..3) và ch9.saved
 // ('quan'|'xe'|'lan'); chương 10 chỉ ĐỌC. Mỗi lần ghi kèm K.persist().
 
+import { troNhaong } from './tro_nhaong.js';
+
 // ------------------------------------------------------------------ caption helpers
 // Cùng shape với CAP bên story_data.js (khung đọc def.captions khi lên Phây).
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
@@ -230,67 +232,6 @@ function addDecal(st, K) {
   st.decal = { mesh, geo, mat, tex };
 }
 
-// ------------------------------------------------------------------ chuỗi thoại 42
-// Soi sổ đỏ THẬT: mỗi TRANG là một sổ đỏ hiện lên từng dòng (diện tích, chủ sử
-// dụng, ngày cấp…) — người chơi chỉ ra dòng VÔ LÝ bằng 1–3 hoặc chuột. Trang 1 cố
-// định giấu lỗi gốc (quy hoạch là ĐẤT AO nhưng sổ ghi "đất ở" — gậy cho nhiệm vụ
-// 45); trang 2-3 có 2 biến thể ngẫu nhiên mỗi lượt. Bắt đúng >= sodoNeed trang →
-// Quang Xích chốt vốn: CẢ ba phương án góp đều dẫn tới góp 3 triệu — kết truyện
-// không đổi (KICH_BAN_50 nhiệm vụ 42). Không còn đồng hồ; thiếu lỗi → THUA.
-function landAsk(st, def, K) {
-  st.asking = true;
-  const pg = st.pageData[st.page];
-  st.optsNow = shuffled(pg.opts);
-  const lines = [{ sp: 'Chị Hằng', vi: 'Trang ' + (st.page + 1) + ' đây: ' + pg.title + '. Em cứ xem thoải mái, sổ thật trăm phần trăm!' }];
-  lines.push({ sp: 'Minh', vi: pg.ask });
-  K.talk(lines, { choices: st.optsNow, onPick: (c) => landReply(st, def, c, K) });
-}
-function landReply(st, def, c, K) {
-  if (!st.asking) return;
-  st.asking = false;
-  const P = def.params;
-  const q = st.pageData[st.page].quip;
-  if (c && c.ok) {
-    st.found++;
-    K.toast((q ? q.vi + ' ' : '') + 'Đúng rồi! (' + st.found + '/' + P.sodoNeed + ')',
-      (q ? q.en + ' ' : '') + 'Got it! (' + st.found + '/' + P.sodoNeed + ')', '#8aff6a');
-  } else {
-    K.toast('Dòng này bình thường mà. Chị Hằng cười: "Chị lật trang sau nhé."',
-      'That line checks out — wrong page. Ms. Hang: "No worries, next page."', '#ffd166');
-  }
-  st.page++;
-  if (st.page < P.sodoPages.length) { landAsk(st, def, K); return; }
-  if (st.found >= P.sodoNeed) {
-    st.foundSodo = true;
-    K.toast('Trên quy hoạch, mảnh này là CÁI AO! Có vấn đề rồi!',
-      'Verdict: the zoning says FISH POND but the title says "residential land" — that\'s the real error!', '#8aff6a');
-    landPitch(st, def, K);
-  } else {
-    K.fail();
-  }
-}
-function landPitch(st, def, K) {
-  st.phase = 'invest';
-  st.asking = true;
-  st.optsNow = shuffled(def.params.pitchOpts);
-  K.talk([{
-    sp: 'Quang Xích',
-    vi: st.foundSodo
-      ? 'Em tinh mắt đấy! Nhưng mà sổ sai chứ đất có sai đâu. Đất đẹp, sắp có metro, sắp lên quận. Góp 3 triệu đi em!'
-      : 'Thấy chưa, sổ sạch bong! Đất này sắp có metro, sắp lên quận. Góp 3 triệu đi em!',
-  }], {
-    choices: st.optsNow,
-    onPick: (c) => landInvest(st, def, c, K),
-  });
-}
-function landInvest(st, def, c, K) {
-  if (!st.asking) return;
-  st.asking = false;
-  const r = (c && c.reply) || { vi: '...', en: '...' };
-  K.toast(r.vi, r.en, '#ffd166');
-  K.succeed();
-}
-
 // ------------------------------------------------------------------ chuỗi thoại 43
 // Mỗi lượt chơi chỉ MUA MỘT quà. Tới sạp (cạnh mép, st.at đánh chặn) → lời mời
 // mua với 2 lựa chọn xáo trộn. Auth thì vừa lòng; fake/rẻ thì dỗi — dỗi tích luỹ
@@ -456,88 +397,40 @@ export const CHAPTER = {
         CAP('Có ô tô rồi, từ nay mưa nắng không lo.', '@lan_shop', 'sau xe dán chữ XE CHO THUÊ kìa anh'),
       ],
     },
-    // ---- 42. Đất nền ven đô ----
+    // ---- 42. Nhà ống bốn mét vuông ----
     {
-      id: 'ch9m42', num: 42, title: 'Đất nền ven đô', type: 'ch9_land', hoso: false, cost: 3000000,   // the share is really paid when the paper is signed
-      needLine: { sp: 'Quang Xích', vi: 'Ví em có {M} thôi à? Một suất góp là {N} em ơi! Đất thì anh giữ hộ được, chứ giá thì anh chịu. Đi kiếm thêm đi!' },
+      id: 'ch9m42', num: 42, title: 'Nhà ống bốn mét vuông', type: 'ch9_nhaong', hoso: false,
       giver: {
         name: 'Quang Xích',
         short: 'Quang Xích',
-        where: { vi: 'Lễ mở bán đất nền ven đô', en: 'Suburban land-plot sales opening' },
-        objVi: 'Tìm Quang Xích — lễ mở bán đất nền ven đô (Q để nói chuyện)',
-        objEn: 'Find Quang Xich — the suburban land-plot sales opening (press Q to talk)',
+        where: { vi: 'Công trình nhà ống của Quang Xích', en: 'Quang Xich tube-house site' },
+        objVi: 'Tìm Quang Xích — công trình nhà ống bốn mét vuông (Q để nói chuyện)',
+        objEn: 'Find Quang Xich — the four-square-metre tube-house site (press Q to talk)',
         spot: 'bandatsodo',
       },
       intro: [
-        { sp: 'Quang Xích', vi: 'Minh ơi! Dạo này thấy em trên Facebook giàu lắm! Chiều nay anh mở bán đất ven đô, lô góc, sắp có metro!' },
-        { sp: 'Quang Xích', vi: 'Đất có sổ đỏ hẳn hoi, chị Hằng giữ hết. Em cứ vào mà xem, xem thoải mái!' },
-        { sp: 'Minh', vi: 'Em chỉ có 3 triệu để dành thôi, mua được mấy viên gạch hả anh?' },
-        { sp: 'Quang Xích', vi: '3 triệu là góp được một suất rồi! Em để xe ngoài đường, đi bộ chen vào nhé, khách đông lắm.' },
-        { sp: 'Quang Xích', vi: 'Khách thật hết đấy em ạ. Anh thuê... à nhầm, anh mời từ sáng.' },
+        { sp: 'Quang Xích', vi: 'Minh ơi, anh mua được lô đất rồi! Đúng bốn mét vuông!' },
+        { sp: 'Minh', vi: 'Bốn mét thì ở kiểu gì hả anh?' },
+        { sp: 'Quang Xích', vi: 'Ở lên trời! Em xây cho anh mười hai tầng!' },
       ],
       objective: {
-        vi: 'Để xe bên đường, đi bộ tới bàn chị Hằng. Xem 3 trang sổ đỏ, mỗi trang có một chỗ sai. Chỉ đúng 2 trang là được.',
-        en: 'Park up, push through the crowd on FOOT to Ms. Hang\'s table. Inspect 3 title-deed pages and point out the absurd line — 2 pages correct is a pass.',
+        vi: 'Tầng nhà đu qua đu lại, bấm Space để thả cho khớp tầng dưới. Thả lệch thì nhà nghiêng, trượt quá 3 tầng là xây lại.',
+        en: 'The floor swings back and forth — press Space to drop it onto the one below. A sloppy drop tilts the house; slip more than 3 times and you rebuild.',
       },
-      params: {
-        tableR: 3.5, crowd: 12, sep: 5, scripters: 3,
-        sodoNeed: 2,
-        // trang 1 CỐ ĐỊNH (gậy nhiệm vụ 45); trang 2-3 random 1 trong 2 biến thể
-        sodoPages: [
-          Object.assign({ title: 'thông tin đất' }, { lines: ['Diện tích: 32 m²', 'Loại đất: đất ở, khu dân cư mới', 'Ghi chú: bốn phía là ao, ở giữa cũng là ao'], ask: 'Sổ đỏ này sai ở chỗ nào?',
-              quip: { vi: 'Minh: "Thế em mua đất hay mua cái ao hả chị?"', en: 'Minh: "So am I buying land or a pond?"' },
-              opts: [
-                { vi: 'Diện tích: 32 m²', ok: false },
-                { vi: 'Loại đất: đất ở, khu dân cư mới', ok: false },
-                { vi: 'Ghi chú: bốn phía là ao, ở giữa cũng là ao', ok: true } ] }),
-          { title: 'số thửa', variants: [
-            { lines: ['Số thửa: 128', 'Diện tích: 32 m²', 'Ngày cấp: 32/13/2021'], ask: 'Sổ đỏ này sai ở chỗ nào?',
-              quip: { vi: 'Minh: "Ngày 32 tháng 13 là ngày nào hả chị?"', en: 'Minh: "Which day is 32/13?"' },
-              opts: [
-                { vi: 'Số thửa: 128', ok: false },
-                { vi: 'Diện tích: 32 m²', ok: false },
-                { vi: 'Ngày cấp: 32/13/2021', ok: true } ] },
-            { lines: ['Ngày cấp: 10/10/2020', 'Số thửa: 128', 'Nguồn gốc: đất do cá trôi bồi lên'], ask: 'Sổ đỏ này sai ở chỗ nào?',
-              quip: { vi: 'Minh: "Cá trôi nào bồi được cả mảnh đất hả chị?"', en: 'Minh: "What fish builds a whole plot?"' },
-              opts: [
-                { vi: 'Ngày cấp: 10/10/2020', ok: false },
-                { vi: 'Số thửa: 128', ok: false },
-                { vi: 'Nguồn gốc: đất do cá trôi bồi lên', ok: true } ] } ] },
-          { title: 'bản đồ', variants: [
-            { lines: ['Hình vẽ: một con cá chép', 'Tỉ lệ: 1/200', 'Hướng nhà: Đông Nam'], ask: 'Sổ đỏ này sai ở chỗ nào?',
-              quip: { vi: 'Minh: "Bản đồ đất mà lại vẽ con cá chép ạ?"', en: 'Minh: "Why is the land map a drawing of a carp?"' },
-              opts: [
-                { vi: 'Hình vẽ: một con cá chép', ok: true },
-                { vi: 'Tỉ lệ: 1/200', ok: false },
-                { vi: 'Hướng nhà: Đông Nam', ok: false } ] },
-            { lines: ['Tỉ lệ: 1/200', 'Hướng nhà: Đông Nam', 'Đường vào: chèo thuyền 5 phút'], ask: 'Sổ đỏ này sai ở chỗ nào?',
-              quip: { vi: 'Minh: "Sáng em đi làm bằng thuyền à chị?"', en: 'Minh: "So I row to work every morning?"' },
-              opts: [
-                { vi: 'Tỉ lệ: 1/200', ok: false },
-                { vi: 'Hướng nhà: Đông Nam', ok: false },
-                { vi: 'Đường vào: chèo thuyền 5 phút', ok: true } ] } ] },
-        ],
-        pitchOpts: [
-          { vi: 'Góp luôn! Em ký ngay đây!', reply: { vi: 'Minh ký cái rẹt. Quang Xích bắt tay thật chặt, tay kia cầm 3 triệu.', en: 'Minh signs. 3 million changes hands, Quang Xich shakes his hand hard.' } },
-          { vi: 'Để em về nghĩ thêm đã anh.', reply: { vi: 'Quang Xích: "Nghĩ gì nữa, có người đang rút ví kìa!" Minh sợ mất phần, ký luôn.', en: 'Quang Xich: "What\'s there to think about, this plot has been held for barely an hour!" — by the time he thinks, the slot is under Minh\'s name.' } },
-          { vi: 'Em không góp đâu, tiền em còn việc khác.', reply: { vi: 'Quang Xích: "Ừ, anh có ép đâu. Tội cái metro, nó cứ chờ em mãi." Minh thấy có lỗi với cái metro, ký luôn.', en: 'Quang Xich: "3 million, we chip in together — consider it a night out!" — somehow Minh\'s hand is already holding the pen.' } },
-        ],
-      },
+      params: { floors: 12, missMax: 3 },
       success: [
-        { sp: 'Quang Xích', vi: 'Chúc mừng chủ đất! Từ giờ ra đường nhớ đi đứng cho ra dáng chủ đất nhé!' },
-        { sp: 'Quang Xích', vi: 'À em ký nốt mặt sau cho anh. Thủ tục ấy mà, không phải đọc đâu!' },
-        { sp: 'Minh', vi: '3 triệu này là ba tháng em nhịn ăn sáng đấy anh ạ. Mà sao quyển sổ đỏ này phai màu ra tay em thế?' },
+        { sp: 'Quang Xích', vi: 'Đẹp quá! Mười hai tầng! Cả phố không ai cao bằng!' },
+        { sp: 'Minh', vi: 'Mà cầu thang đâu hả anh?' },
+        { sp: 'Quang Xích', vi: '...Thôi chết.' },
       ],
       fail: [
-        { sp: '', vi: 'Chưa tìm ra chỗ sai thì chị Hằng đã gập sổ lại cái "bộp". Thử lại nhé, đọc kỹ từng dòng.' },
+        { sp: 'Quang Xích', vi: 'Đổ rồi! May là anh chưa dọn vào. Xây lại đi em!' },
       ],
-      joke: '"Toàn khách thật em ạ." Một khách thật cầm tờ giấy đọc to: "Ôi đất đẹp quá, mở ngoặc, cười to, đóng ngoặc."',
+      joke: 'Xây xong nhà mười hai tầng trên bốn mét vuông. Quên cầu thang.',
       captions: [
-        CAP2('Chính thức thành chủ đất 🏡 sắp có metro, sắp lên quận',
-          { user: '@hang_sodo', text: 'sổ đỏ trao tay 🙏' },
-          { user: '@baTu_nuocche', text: 'sắp có là chưa có cháu ạ' }),
-        CAP('Đầu tư thông minh: mua đất trước khi có... đất.', '@quangxich_official', 'anh em mình phát tài 🤝'),
-        CAP('Sổ đỏ hơi hồng nhưng tâm hồn đỏ.', '@lan_shop', 'anh đừng mua 😭'),
+        CAP2('Xây xong nhà mười hai tầng trên bốn mét vuông. Quên cầu thang.',
+          { user: '@quangxich_official', text: 'Ai có thang dây cho anh mượn' },
+          { user: '@lan_shop', text: 'Anh ấy đang ở trên nóc hay dưới đất thế' }),
       ],
     },
     // ---- 43. Sinh nhật người thương ----
@@ -867,134 +760,8 @@ export const TYPES = {
       if (st.veh) { try { st.veh.dispose(); } catch (_) {} st.veh = null; }
     },
   },
-  // ---- 42. Đất nền ven đô — chen đám đông tới bàn, soi sổ đỏ, vẫn góp vốn ----
-  ch9_land: {
-    init(st, def, spot, K) {
-      const P = def.params;
-      st.mine = [];
-      st.phase = 'crowd';
-      st.foundSodo = false;
-      st.found = 0; st.page = 0;
-      // random biến thể trang 2-3 mỗi lượt chơi (trang 1 cố định — gậy nhiệm vụ 45)
-      st.pageData = P.sodoPages.map((pg) => {
-        const v = pg.variants ? pg.variants[Math.floor(Math.random() * pg.variants.length)] : pg;
-        return { title: pg.title, lines: v.lines, quip: v.quip, ask: v.ask, opts: v.opts };
-      });
-      st.npcCool = -99;
-      st.parkT = -99; // throttle toast "phải xuống xe"
-      st.asking = false;
-      // Quang Xích đứng chờ ở điểm gặp (NPC geometry mới → K.addProp cho khung dọn)
-      st.tung = { x: spot.x + 1.5, z: spot.z + 1.0 };
-      K.addProp(K.makeNpc(0x3fa34d, null, 'Quang Xích'), st.tung.x, st.tung.z);
-      // Bàn bán + băng rôn + sổ đỏ: sâu hơn spot ~30 m, ép lên đất khô rồi SNAP
-      // về nút đường — đích phải tới được bằng đường thật (city test).
-      const dp = K.dryPoint(spot.x + 30, spot.z + 22);
-      const t0 = K.snapPoint(dp.x, dp.z);
-      // VIEC 2026-12-29 (đồ đạc giữa lòng đường): bàn bán đất không nằm giữa tim
-      // đường — đẩy ra khoảnh trống gần nhất, mặt bàn (mặt trước +z local) hướng ra
-      // đường; null thì giữ nguyên như cũ.
-      const cs = K.clearSpot(t0.x, t0.z, 3.4, 30);
-      const t = cs ? { x: cs.x, z: cs.z, fx: cs.fx, fz: cs.fz } : { x: t0.x, z: t0.z, fx: 0, fz: 1 };
-      st.table = t;
-      const tg = new K.THREE.Group();
-      tg.add(blk(K, 0x8a5a2b, 3.2, 0.12, 1.1, 0, 0.78, 0));        // mặt bàn
-      tg.add(blk(K, 0x5a3a1b, 0.14, 0.78, 0.9, -1.4, 0.39, 0));    // chân trái
-      tg.add(blk(K, 0x5a3a1b, 0.14, 0.78, 0.9, 1.4, 0.39, 0));     // chân phải
-      tg.add(blk(K, 0xc22b3f, 0.4, 0.05, 0.3, -0.6, 0.87, 0.2));   // sổ đỏ
-      tg.add(blk(K, 0x5a3a1b, 0.1, 2.2, 0.1, -2.4, 1.1, -1.3));    // cột băng rôn
-      tg.add(blk(K, 0x5a3a1b, 0.1, 2.2, 0.1, 2.4, 1.1, -1.3));
-      tg.add(blk(K, 0xc22b3f, 5.0, 1.6, 0.06, 0, 2.4, -1.3));      // băng rôn
-      tg.position.set(t.x, groundAt(K, t.x, t.z), t.z);
-      tg.rotation.y = Math.atan2(t.fx, t.fz);   // mặt bàn hướng ra đường
-      placeMine(st, K, tg);
-      // Chị Hằng Sổ Đỏ ngồi sau bàn (phía ngược đường so với mặt bàn)
-      st.hang = { x: t.x - t.fx * 1.5, z: t.z - t.fz * 1.5 };
-      K.addProp(K.makeNpc(0xd4506a, null, 'Hằng'), st.hang.x, st.hang.z);
-      K.setBeacon([{ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.4 }]);
-      // Đám đông: NPC rải quanh bàn (minSep P.sep, tránh điểm đã chiếm), 3 người cầm
-      // "kịch bản" — tờ giấy trắng đặt cạnh, chạm phải thì ra toast gag.
-      const taken = [
-        { x: spot.x, z: spot.z }, st.tung, { x: t.x, z: t.z }, st.hang,
-      ];
-      const cols = [0x4d96ff, 0xffb84d, 0x9b5de5, 0x00c2a8, 0xff7b9c, 0x6bd5ff];
-      const GA = 2.3999632297286;
-      st.crowd = [];
-      for (let i = 0; i < P.crowd; i++) {
-        const a = GA * i + 0.7;
-        const r = 7 + (i % 3) * 6;
-        const c = spreadPoint(t.x + Math.cos(a) * r, t.z + Math.sin(a) * r, P.sep, taken, K);
-        taken.push(c);
-        K.addProp(K.makeNpc(cols[i % cols.length], null), c.x, c.z);
-        const script = i < P.scripters;
-        st.crowd.push({ x: c.x, z: c.z, script });
-        if (script) {
-          placeMine(st, K, blk(K, 0xf5f0e6, 0.34, 0.02, 0.44,
-            c.x + 0.4, groundAt(K, c.x, c.z) + 1.02, c.z + 0.1));
-        }
-      }
-    },
-    tick(h, st, def, K) {
-      if (K.dead()) return;
-      if (st.asking) return; // thoại đang mở: đứng đây chờ chọn
-      const P = def.params;
-      if (st.phase !== 'crowd') return;
-      // Chen đám đông: sát nhau là có toast gag cho vui — KHÔNG trừ gì hết
-      let near = null, nd = 2.2;
-      for (const c of st.crowd) {
-        const d = Math.hypot(c.x - K.px(), c.z - K.pz());
-        if (d < nd) { nd = d; near = c; }
-      }
-      if (near && st.t - st.npcCool > 2.5) {
-        st.npcCool = st.t;
-        if (near.script) {
-          K.toast('Một khách thật cầm giấy đọc to: "Ôi đất đẹp quá, mở ngoặc, cười to, đóng ngoặc." Chen qua mất cả buổi.',
-            'A real customer is reading the wrong script out loud: "What a beautiful plot... (flips page) ...laughs out loud." — squeezing past takes ages.', '#ffd166');
-        } else {
-          K.toast('Đông quá, chen mãi mới qua được một chút.',
-            'The crowd is packed tight — you squeeze through, barely.', '#ffd166');
-        }
-      }
-      if (K.dist(st.table.x, st.table.z) <= P.tableR) {
-        if (!K.onScooter()) {
-          st.phase = 'sodo';
-          K.toast('Tới bàn chị Hằng rồi, bắt đầu soi sổ thôi.',
-            'Reached Ms. Hang\'s title table — start inspecting.', '#8aff6a');
-          landAsk(st, def, K);
-        } else if (st.t - st.parkT > 4) {
-          st.parkT = st.t;
-          K.toast('Đi xe thì không chen vào được. Để xe bên đường rồi đi bộ vào.',
-            'On a scooter you can\'t push through — park up, get off, and push on foot.', '#ffd166');
-        }
-      }
-    },
-    hud(st, def, en) {
-      const P = def.params;
-      const pgN = Math.min(st.page + 1, P.sodoPages.length);
-      const where = en
-        ? (st.phase === 'crowd' ? 'Push through the crowd to Ms. Hang\'s table'
-          : st.phase === 'sodo' ? 'Inspect the title deed — point out the absurd line'
-            : 'Quang Xich is closing the investment')
-        : (st.phase === 'crowd' ? 'Chen đám đông tới bàn chị Hằng'
-          : st.phase === 'sodo' ? 'Xem sổ đỏ, tìm chỗ sai'
-            : 'Quang Xích đang mời góp tiền');
-      const tail = en
-        ? ' · page ' + pgN + '/' + P.sodoPages.length + ' · caught ' + st.found + '/' + P.sodoNeed
-        : ' · trang ' + pgN + '/' + P.sodoPages.length + ' · bắt đúng ' + st.found + '/' + P.sodoNeed;
-      const bar = st.phase === 'invest' ? 1 : st.found / P.sodoNeed;
-      return { prog: where + tail, bar: Math.min(1, Math.max(0, bar)) };
-    },
-    key(e, st, def, K) {
-      if (!st.asking) return false;
-      const n = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-      if (n < 0 || !st.optsNow || !st.optsNow[n]) return false;
-      if (st.phase === 'sodo') landReply(st, def, st.optsNow[n], K);
-      else landInvest(st, def, st.optsNow[n], K);
-      return true;
-    },
-    end(st, def, K) {
-      clearMine(st);
-    },
-  },
+  // ---- 42. Nhà ống bốn mét vuông — cẩu thả tầng, rules ở tro_nhaong.js ----
+  ch9_nhaong: troNhaong,
   // ---- 43. Sinh nhật người thương — một quà mỗi lượt, dỗi tích luỹ ----
   ch9_gift: {
     init(st, def, spot, K) {
