@@ -29,6 +29,7 @@ const CAST = {
   'Hội fan': { tpl: 1, shirt: 0xd9342b, pants: 0x22304a, hair: BLACK, add: ['cap'], cap: 0xf6d32d },
   'Ông sổ giải mơ': { tpl: 2, shirt: 0x7b6a58, pants: 0x3a3a3a, hair: GREY, add: ['glasses'] },
   'Ông cụ': { tpl: 2, shirt: 0xe8e2d2, pants: 0x4b4b52, hair: WHITE, sy: 0.93 },
+  'Cụ già': { tpl: 2, shirt: 0x8a7a5c, pants: 0x4b4b52, hair: WHITE, sy: 0.92 },
   'Lan': { tpl: 6, shirt: 0xe75480, pants: 0x35527a, hair: 0x241612 },
   'Em trai Lan': { tpl: 0, shirt: 0x6a4fb3, pants: 0x2b2f38, hair: BLACK, sy: 0.84, wide: 0.9 },
   'Thợ Cường': { tpl: 0, shirt: 0x3b4e63, pants: 0x2a2d33, add: ['cap'], cap: 0xc0392b },

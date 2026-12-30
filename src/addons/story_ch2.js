@@ -22,13 +22,22 @@ const GS = import('./goat_scene.js').catch(() => null);
 let LUx = null;
 const LUF = import('./tro_luanluu.js').catch(() => null);
 const LUM = LUF.then((m) => { LUx = m && m.LU; });
+// m6: khay gỗ + vật lý bát phở trượt (tro_khaypho.js) — cũng nạp động; headless
+// thiếu file thì KYx null, nhiệm vụ chạy không khay (vẫn giao/ăn thưởng bình thường).
+let KYx = null;
+const KYF = import('./tro_khaypho.js').catch(() => null);
+const KYM = KYF.then((m) => { KYx = m || null; });
+// m7: minigame cướp ghế (tro_cuopghe.js) — nạp động, headless không có
+// file thì CG_MOD giữ null và nhiệm vụ chạy thẳng theo kết quả cũ.
+let CG_MOD = null;
+const CGF = import('./tro_cuopghe.js').catch(() => null);
+CGF.then((m) => { CG_MOD = m; });
 // caption 2 comment (nhiệm vụ 9)
-// caption không comment (nhiệm vụ 10: "0 bình luận, 12 người đã xem")
-const CAP0 = (text) => ({ text, comments: [] });
+// m10: mười đứa trên một chiếc xe (tro_muoidua.js) — import tĩnh, file luôn có
+import { troMuoiDua } from './tro_muoidua.js';
 
-// 4 quán của nhiệm vụ 10 — rải quanh hồ Gươm, mỗi quán một góc hồ.
-// Góc cách đều ~90° để cung chạy phủ 4 bờ; bán kính 1.22 (ngoài bờ,
-// khung sẽ snap về đường gần nhất khi có đồ thị đường).
+// các quán quanh hồ Gươm — bán kính 1.22 (ngoài bờ, khung sẽ snap về
+// đường gần nhất khi có đồ thị đường).
 function lakeShop(a, label) {
   return (city, L) => {
     const lake = (city && city.pois && city.pois.lake && city.pois.lake.rx)
@@ -64,36 +73,31 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Cô yên tâm, cháu chở phở như chở trứng!' },
       ],
       objective: {
-        vi: 'Chở 2 bát phở tới bàn mạt chược. Lái êm tay: vít ga hay phanh gấp là nước dùng sánh ra ngoài. Cạn nước dùng là thua.',
-        en: 'Deliver 2 bowls of pho to the mahjong table. Drive smooth: hard throttle or hard braking spills the broth — run dry and you fail.',
+        vi: 'Chở hai bát phở tới bàn mạt chược. Rẽ gắt, phanh gấp là bát trượt khỏi khay.',
+        en: 'Deliver two bowls of pho to the mahjong table. Sharp turns or hard braking slide the bowls off the tray.',
       },
-      // broth0: nước dùng ban đầu (%). acc/brakeThresh: ngưỡng gia tốc/giảm tốc
-      // êm tay (m/s²) — dưới ngưỡng không tràn. kAccel/kBrake: % tràn mỗi
-      // (m/s²) vượt ngưỡng. pay: tiền công nếu nước dùng còn nguyên 100%
-      // (thưởng theo % nước dùng, cộng thẳng vào tiền — không dùng def.reward).
-      params: {
-        broth0: 100, accThresh: 4.5, brakeThresh: 6.0, kAccel: 1.1, kBrake: 1.5,
-        arriveR: 8, pay: 100000, dx: 150, dz: -110,
-      },
+      //arriveR: bán kính giao hàng/ quay lại quán (m). pay2/pay1: tiền bo khi còn
+      // nguyên 2 bát / còn 1 bát (cộng thẳng vào tiền — không dùng def.reward;
+      // khung còn trả 50.000đ cơ bản một lần cho nhiệm vụ đã trả).
+      params: { arriveR: 8, pay2: 100000, pay1: 50000, dx: 150, dz: -110 },
+      // thoại thắng mặc định = nguyên 2 bát; còn 1 bát thì tick chọn câu khác
+      // (ch2_phobo truyền opts.success khi succeed).
       success: [
-        { sp: 'Khách mạt chược', vi: 'Ừ, phở còn nóng... mà sao quần cháu thơm hơn cả bát phở thế?' },
+        { sp: 'Khách mạt chược', vi: 'Ơ, còn nguyên cả hai bát à? Cháu đi xe hay đi bộ đấy?' },
       ],
-      fail: [
-        { sp: '', vi: 'Nước dùng đổ sạch dọc đường. Hai bát phở nước thành hai bát phở khô, cô Hạnh thở dài.' },
-      ],
-      joke: 'Tới nơi còn nửa bát. Khách hỏi: "Ơ, nước đâu hết rồi?" Nước đang ở trên quần Minh.',
+      joke: 'Giao nguyên hai bát phở. Nước dùng không đổ — nhưng cả quán vẫn biết nó đi đâu: trên quần Minh.',
       captions: [
         CAP('Quần hôm nay thơm mùi phở. Ai cần nước dùng cứ vắt 🍜',
           '@quanpho_dauphoi', 'tính tiền nửa nồi nhé'),
         CAP('Ship phở cẩn thận như ship vàng. Vàng thì không bị đổ.',
           '@hoimatchuoc_t4', 'nước dùng còn ít hơn nước mắt cô lúc ù hụt 😭'),
-        CAP('Đã giao: 2 bát phở. Đã mất: nửa bát, 1 cái quần, chút liêm sỉ.',
+        CAP('Đã giao: 2 bát phở. Đã mất: 1 cái quần, chút liêm sỉ.',
           '@lan_shop', 'em có quần thanh lý này 😂'),
       ],
     },
-    // ---- 7. Giữ chỗ ghế nhựa ----
+    // ---- 7. Cướp ghế xem bóng (minigame tro_cuopghe.js) ----
     {
-      id: 'ch2m7', num: 7, title: 'Giữ chỗ ghế nhựa', type: 'ch2_ghenhe', hoso: false,
+      id: 'ch2m7', num: 7, title: 'Cướp ghế xem bóng', type: 'ch2_cuopghe', hoso: false,
       reward: 30000,
       giver: {
         name: 'Béo (bạn thân)',
@@ -104,80 +108,30 @@ export const CHAPTER = {
         spot: 'hangbo',
       },
       intro: [
-        { sp: 'Béo', vi: 'Ê Minh! Giữ giúp tao 4 cái ghế nhựa ở trà đá bà Tư, tối nay tao với Còi xem bóng!' },
-        { sp: 'Béo', vi: 'Nhớ giữ đủ 4 cái nhé — kiểu gì cũng có người tới xin ngồi, mày từ chối cho khéo!' },
-        { sp: 'Béo', vi: 'Nhất là các cụ. Cho một cụ ngồi là tí nữa cả hội dưỡng sinh kéo tới, mất sạch ghế.' },
-        { sp: 'Minh', vi: 'Yên tâm, có mỗi việc giữ cái ghế!' },
+        { sp: 'Béo', vi: 'Minh ơi, tối nay quán bà Tư hết chỗ xem bóng rồi! Mày vào giành cho tao một ghế!' },
+        { sp: 'Bà Tư', vi: 'Năm người mà có bốn cái ghế. Nhạc tắt là ngồi, ai đứng thì về!' },
       ],
       objective: {
-        vi: 'Giữ 4 ghế nhựa cho Béo & Còi: ai xin ngồi thì chọn câu từ chối cho khéo (phím 1–3). Cuối buổi còn ít nhất 1 ghế là thắng.',
-        en: 'Hold 4 plastic chairs for Beo & Coi — whoever asks to sit gets a diplomatic reply (1–3). Lose every chair and the night is ruined; keep one to win.',
+        vi: 'Nhạc bật thì chạy quanh vòng ghế. Nhạc tắt thì lao vào ghế trống, bấm Space để ngồi.',
+        en: 'While the music plays, run around the ring. When it stops, dash for a free chair and press Space to sit.',
       },
-      params: { chairs0: 4 },
-      // 5 lượt xin ngồi. Mỗi lựa chọn: ok=true là câu khéo (giữ ghế);
-      // câu tệ có cost = số ghế mất; seatsCu = "cụ cứ ngồi" — lượt đầu để
-      // cụ ngồi thì hội bạn già của cụ kéo tới, câu sai từ lượt sau mất 2 ghế.
-      askers: [
-        {
-          who: 'Một cụ già',
-          line: { vi: 'Cháu ơi, cho ông ngồi nhờ tí thôi, ông mỏi chân quá.', en: 'Kid, let me sit for a bit, my legs are tired.' },
-          opts: [
-            { vi: 'Dạ ghế này bạn cháu dặn giữ rồi ạ. Bên gốc cây kia có ghế đá mát lắm, cụ ra đó ngồi, cháu bưng trà ra cho cụ nhé!', en: 'Sorry grandpa — these chairs are held for a friend. Rest under that tree, I will bring you some tea!', ok: true },
-            { vi: 'Vâng, cụ cứ ngồi.', en: 'Sure, have a seat.', cost: 1, seatsCu: true },
-            { vi: 'Không được đâu cụ, ghế này có người rồi.', en: 'No, they are taken.', cost: 1 },
-          ],
-        },
-        {
-          who: 'Anh shipper',
-          line: { vi: 'Cho tôi ngồi nhờ, chờ đơn 5 phút thôi.', en: 'Let me sit here, I only wait 5 minutes for an order.' },
-          opts: [
-            { vi: 'Anh ra gốc cây kia ngồi cho mát nhé, có đơn em gọi anh ngay!', en: 'Wait at the tree over there, sir — I will call you the moment an order drops!', ok: true },
-            { vi: 'Anh ngồi đi, chắc đơn còn lâu mới tới.', en: 'Sit down — your order will take a while.', cost: 1 },
-            { vi: 'Em còn đang phải đứng đây anh ạ.', en: 'I am waiting for an order too — this spot is tight.', cost: 1 },
-          ],
-        },
-        {
-          who: 'Chị bán chè',
-          line: { vi: 'Ghế nhựa mà trông chắc phết nhỉ. Cho chị ngồi tránh nắng một lát nào.', en: 'Plastic chairs? Let me hide from the sun for a bit.' },
-          opts: [
-            { vi: 'Dạ ghế này có người giữ rồi chị ạ. Bên kia râm hơn, chị ra đó ngồi, em mua mở hàng cho chị cốc chè nhé!', en: 'Sorry — these chairs are all held. Take the stone bench in the shade, I will treat you to a sweet soup!', ok: true },
-            { vi: 'Vâng, trời nóng thế này, chị cứ ngồi tạm đi ạ.', en: 'It is hot — just sit at any empty chair.', cost: 1 },
-            { vi: 'Có người giữ rồi, chị tìm chỗ khác đi.', en: 'They are all held — manage and find another spot.', cost: 1 },
-          ],
-        },
-        {
-          who: 'Ông hóng gió',
-          line: { vi: 'Ghế đẹp thế này, ông ngồi một lát thôi cháu.', en: 'Nice chairs — let an old man sit a while.' },
-          opts: [
-            { vi: 'Dạ ghế này có người giữ rồi ông ạ. Ghế đá ven hồ gió mát hơn nhiều, ông ra đó, cháu mang thêm trà ra cho ông nhé!', en: 'Sorry uncle — all chairs are held. Enjoy the breeze on the stone bench, I will bring you more tea!', ok: true },
-            { vi: 'Vâng ông cứ ngồi, cháu đứng cũng được ạ.', en: 'Sure, sit — I can stand for a while.', cost: 1 },
-            { vi: 'Ông tìm chỗ khác đi, ghế này của bạn cháu.', en: 'They are held for my friend — try elsewhere, uncle.', cost: 1 },
-          ],
-        },
-        {
-          who: 'Bọn nhóc',
-          line: { vi: 'Chú ơi cho bọn cháu ngồi ăn kem với ạ!', en: 'Uncle, can we sit? We finished eating!' },
-          opts: [
-            { vi: 'Mấy đứa sang bên kia ngồi, bên đó còn nhiều ghế lắm. Chú mua thêm cho mỗi đứa một que nữa nhé!', en: 'Those chairs by the road are free — ice cream is on me!', ok: true },
-            { vi: 'Ừ ngồi đi, chắc bạn chú còn lâu mới tới.', en: 'Sure, sit down — my friend will be a while.', cost: 1 },
-            { vi: 'Hết chỗ rồi. Trẻ con thì đứng mà ăn.', en: 'All taken — you are big enough to stand.', cost: 1 },
-          ],
-        },
-      ],
       success: [
-        { sp: 'Bà Tư', vi: 'Béo với Còi vừa gọi, bảo tối nay xem ở quán khác rồi. Còn mấy cái ghế... con giữ khéo thật đấy, giỏi!' },
+        { sp: 'Béo', vi: 'Giỏi! Dậy cho tao ngồi.' },
+        { sp: 'Minh', vi: 'Thế tao ngồi đâu?' },
+        { sp: 'Béo', vi: 'Mày đứng xem, trẻ mà!' },
       ],
       fail: [
-        { sp: '', vi: 'Mất sạch ghế. Cả hội dưỡng sinh ngồi chật quán, mỗi Minh đứng.' },
+        { sp: '', vi: 'Hết ghế rồi! Nhưng chưa kết thúc — chơi lại vòng đó.' },
       ],
-      joke: 'Minh đứng ba tiếng để giữ ghế cho hai đứa không đến. Cả quán, mỗi Minh là không có ghế ngồi.',
+      joke: 'Cướp được ghế cho bạn, còn mình thì đứng xem — đúng chất bạn thân.',
       captions: [
-        CAP('Một điều nhịn, chín điều... mất ghế.',
-          '@beo_tahien', 'ơ hôm nay à, tao tưởng mai 😅'),
-        CAP('Giữ ghế 3 tiếng cho 2 thằng bạn. Bạn bè là để... chờ.',
-          '@coi_hangbo', 'mày giữ ghế nào thế'),
-        CAP('Hôm nay từ chối 5 người, để dành ghế cho 2 người không đến.',
-          '@cuThanh_hangbo', 'thế mai cho ông ngồi nhé'),
+        {
+          text: 'Cướp được cái ghế duy nhất trong quán. Cho thằng khác ngồi.',
+          comments: [
+            { user: 'Béo', text: 'Ghế êm lắm mày ạ' },
+            { user: 'Cụ già', text: 'Lần sau ông nhường, ông chạy từ tốn thôi' },
+          ],
+        },
       ],
     },
     // ---- 8. Trật tự đô thị! ----
@@ -278,53 +232,30 @@ export const CHAPTER = {
         spot: 'holuom',
       },
       intro: [
-        { sp: 'Lớp trưởng', vi: 'Minh đấy à! 10 năm rồi còn gì! Hôm nay họp lớp, nghe nói mày chạy xe ôm nên tao mừng quá!' },
-        { sp: 'Lớp trưởng', vi: '10 đứa đang ngồi ở 2 quán quanh hồ, mày đón hết về đây nhé. Tiền thì không ai trả đâu, nhưng tình bạn thì có!' },
-        { sp: 'Minh', vi: 'Ừ... để tao đi đón. Tình bạn có đổ được xăng không nhỉ?' },
+        { sp: 'Lớp trưởng', vi: 'Minh ơi! Cả lớp mười đứa mà chẳng đứa nào có xe. Mày chở hết nhé!' },
+        { sp: 'Minh', vi: 'Mười đứa? Xe tao có một yên!' },
+        { sp: 'Lớp trưởng', vi: 'Hồi xưa cả lớp ngồi chung một bàn còn được mà!' },
       ],
       objective: {
-        vi: 'Đón 10 bạn cũ ở 2 quán quanh Hồ Gươm, rồi chở tới chỗ họp lớp trước khi hết giờ. Dừng xe trước quán là bạn lên. Dọc đường có hai đứa cãi nhau, chọn câu dàn hoà.',
-        en: 'Pick up 10 classmates at 2 cafes around Hoan Kiem lake, then reach the meeting point before time runs out. Stay on the scooter and stop still at each cafe. Riding along, two old friends start arguing — pick a smoothing line that keeps the class happy.',
+        vi: 'Chở mười đứa tới quán họp lớp. Chạy từ từ, xe nghiêng bên nào thì bấm phím mũi tên bên kia.',
+        en: 'Carry ten kids to the reunion cafe. Ride slow — when the bike tips one way, press the arrow key on the other side.',
       },
-      // time: giây chơi cho "1 giờ" giờ truyện (420s = 7 phút). total: bạn.
-      // shopR: bán kính quán. pickupHold/pickupSpeed: dừng yên để đón.
-      // meetR/meetSpeed: điều kiện tới điểm họp. shops: 2 quán + số bạn.
-      // code133: 4 quán → 2 quán cho đỡ chạy vòng; đổi lấy màn cãi nhau trên
-      // xe sau quán đầu — chọn câu dàn hoà (ok) thì cả lớp hò reo + mười giây.
-      params: {
-        time: 300, total: 10, shopR: 10, pickupHold: 1.2, pickupSpeed: 2.5,
-        meetR: 12, meetSpeed: 3.0,
-        shops: [
-          { spot: 'hoplop_q1', n: 5 }, { spot: 'hoplop_q2', n: 5 },
-        ],
-      },
-      // cãi nhau trên xe: lines kể, opts để người chơi chọn câu dàn hoà
-      argue: {
-        lines: [
-          { sp: '', vi: 'Vừa lên xe, Tú với Hà đã cãi nhau xem ngày xưa đứa nào học giỏi nhất lớp.', en: 'Barely on the bike, Tu and Ha argue about who was top of the class.' },
-          { sp: 'Tú', vi: 'Tao chứ ai! Bài nào tao chẳng được 10!', en: 'Me, obviously! I got full marks every time!' },
-          { sp: 'Hà', vi: 'Mày chép bài tao mà! Chép luôn cả tên tao vào bài mày!', en: 'You copied me! You even copied my name onto your paper!' },
-        ],
-        opts: [
-          { vi: 'Hà giỏi làm bài, Tú giỏi chép bài. Hai đứa đều nhất, được chưa?', en: 'Ha was best at homework, Tu was best at copying it. Both number one, happy?', ok: true },
-          // code133: worst = câu chạm tự ái — Tú với Hà bỏ về (thua rõ lý do)
-          { vi: 'Giỏi thế mà giờ hai đứa vẫn phải đi nhờ xe tao à?', en: 'So smart, and you both still need a ride from me?', worst: true },
-          { vi: 'Cãi nữa là tao cho xuống đi bộ đấy!', en: 'Keep arguing and you both walk!' },
-        ],
-      },
+      // m10 mới (tro_muoidua.js): mười đứa trèo lên xe rồi giữ thăng bằng tới quán.
+      params: { spot: 'hoplop_quan' },
       success: [
-        { sp: 'Lớp trưởng', vi: 'Đủ 10 đứa rồi! ...Ơ sao mày ôm 6 túi đồ ăn thế? Mày mở quán à?' },
+        { sp: 'Lớp trưởng', vi: 'Đủ mười đứa! Mà sao xe mày thấp đi thế?' },
+        { sp: 'Minh', vi: 'Nó quỳ rồi mày ạ.' },
       ],
-      fail: [
-        { sp: '', vi: 'Hết giờ! Cả lớp ăn trước rồi, để phần Minh mỗi cái hóa đơn.' },
-      ],
-      joke: 'Đi đón mười đứa, về ôm sáu túi đồ ăn. Không đứa nào hỏi Minh ăn chưa.',
+      fail: [],
+      joke: 'Mười đứa trên một yên xe: đứa giữ dép, đứa giữ tóc, Minh giữ cần — xe còn sống là may.',
       captions: [
-        CAP('Họp lớp vui lắm. Chỉ có ví tôi là không vui.',
-          '@loptruong_12A', 'lần sau mày lại chở nhé 🥰'),
-        CAP('10 năm gặp lại: đứa thành giám đốc, đứa thành mẹ bỉm, tôi thành xe ôm của cả lớp.',
-          '@beo_tahien', 'tao vẫn thế'),
-        CAP0('Ai còn nợ tôi tiền bánh tráng trộn thì chuyển khoản nhé 🙏 (cả lớp đã xem, không ai trả lời)'),
+        {
+          text: 'Hôm nay chở mười đứa bằng một xe. Xe vẫn sống, tôi thì chưa chắc.',
+          comments: [
+            { user: '@loptruong_12A', text: 'Lúc về mày chở nhé!' },
+            { user: '@beo_tahien', text: 'Mười đứa mà không rủ tao à?' },
+          ],
+        },
       ],
     },
   ],
@@ -333,6 +264,7 @@ export const CHAPTER = {
 // Registry spot của chương 2 (story.js resolveSpot tra bảng này trước,
 // rồi mới tới tên built-in; toạ độ trả về còn được snap về đường gần nhất).
 export const SPOTS = {
+  hoplop_quan: lakeShop(3.42, 'quán họp lớp'),
   hoplop_q1: lakeShop(0.6, 'quán sách hồ Gươm'),
   hoplop_q2: lakeShop(2.17, 'quán chè hồ Gươm'),
   hoplop_q3: lakeShop(3.74, 'quán phở hồ Gươm'),
@@ -367,6 +299,79 @@ function addBowls(K, x, z, face) {
   }
 }
 
+// ---- m6: tiện ích khay phở (tray gắn giá cốp xe, bát trượt trong khay) ----
+// Xe đang điều khiển (khung gán player.state.vehicle mỗi khi lên/xuống xe).
+function phoVehOf(K) {
+  const p = K.ctx && K.ctx.player && K.ctx.player.state;
+  return p ? p.vehicle : null;
+}
+// Toạ độ con trong hệ toạ độ xe → thế giới (trục +z xe = trước, +x = phải).
+function phoLocalToWorld(vs, lx, lz) {
+  const c = Math.cos(vs.heading), s = Math.sin(vs.heading);
+  return { x: vs.x + lx * c + lz * s, z: vs.z - lx * s + lz * c };
+}
+function phoGroundAt(K, x, z) {
+  const c = K.ctx && K.ctx.city;
+  return c && c.groundY ? c.groundY(x, z) : 0;
+}
+// Khay + hai bát: tạo lazily trong tick (module nạp động có thể về muộn).
+// Khay nằm trong scene nhưng invisible cho tới khi người chơi lên xe — lúc đó
+// gắn vào group xe (đổi xe → gắn lại sang xe mới); xuống xe vẫn ở trên xe.
+function phoMakeTray(K, st) {
+  if (!KYx) return;
+  st.tray = KYx.makeTray(K);
+  st.tray.visible = false;
+  K.ctx.scene.add(st.tray);
+  st.run = KYx.trayRun();
+  st.bowlObjs = [KYx.makeBowl(K), KYx.makeBowl(K)];
+  for (const b of st.bowlObjs) st.tray.add(b);
+}
+// Bát trượt ra khỏi khay: rời khay, ném parabol ra đường, đáp xuống là
+// thành vũng + mảnh vỡ (prop) kèm tiếng "choang".
+function phoDropBowl(K, st, i) {
+  const m = st.bowlObjs && st.bowlObjs[i];
+  if (!m) return;
+  const b = st.run.bowls[i];
+  const home = KYx.HOME[i];
+  const lx = home[0] + b.ox, lz = home[1] + b.oz;
+  const vs = phoVehOf(K);
+  let wx = m.position.x, wy = 0.9, wz = m.position.z;
+  let dx = 1, dz = 0;
+  if (vs && vs.heading != null) {   // xe thật có toạ độ; mock headless có thể thiếu
+    const w = phoLocalToWorld(vs, lx, lz);
+    wx = w.x; wz = w.z; wy = (vs.y || 0) + 0.82;
+    const c = Math.cos(vs.heading), s = Math.sin(vs.heading);
+    const L = Math.hypot(b.ox, b.oz) || 1;   // hướng văng: từ tim khay ra ngoài
+    dx = (b.ox * c + b.oz * s) / L;
+    dz = (-b.ox * s + b.oz * c) / L;
+  }
+  const sp = K.speed();
+  st.tray.remove(m);
+  K.ctx.scene.add(m);
+  m.position.set(wx, wy, wz);
+  st.falling.push({
+    m, vx: dx * (1 + sp * 0.08), vy: 1.5, vz: dz * (1 + sp * 0.08),
+  });
+  K.toast('Trượt khỏi khay — mất một bát phở rồi!',
+    'Slid off the tray — one bowl of pho lost!', '#ff4d6d');
+}
+// Mất cả hai bát: cô Hạnh đóng lại hai bát mới tại quán (nhiệm vụ không thua).
+function phoRefill(K, st) {
+  st.run = KYx.trayRun();
+  // Bát cũ (đã rơi / đang rơi): gỡ khỏi scene + dispose. makeBowl tạo geometry/
+  // material RIÊNG cho từng bát nên dispose an toàn (không dùng chung singleton).
+  for (const f of st.falling) if (f.m.parent) f.m.parent.remove(f.m);
+  st.falling = [];
+  for (const m of st.bowlObjs) {
+    if (m.parent) m.parent.remove(m);
+    m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+  }
+  st.bowlObjs = [KYx.makeBowl(K), KYx.makeBowl(K)];
+  for (const b of st.bowlObjs) st.tray.add(b);
+  st.alive = 2;
+  st.slipMax = 0;
+}
+
 // Ghế nhựa cho trà đá — dùng chung geometry/material (dispose chỉ giải phóng
 // buffer GPU, three.js tự upload lại khi dùng tiếp nên dùng chung an toàn).
 let stoolGeo = null;
@@ -399,28 +404,6 @@ function addRowProps(K, r) {
   objs.push(K.addProp(tg, r.x, r.z));
   for (const o of [-2.2, -0.6, 1.0, 2.4]) objs.push(addChair(K, r.x + o, r.z + 1.1));
   return objs;
-}
-
-// m10: túi đồ ăn giấy xếp mép quán (BAGS[quán] túi mỗi quán, tổng 6 túi khớp
-// lời thoại "ôm 6 túi") — geometry/material dùng chung, một Group = một prop
-// để lúc đón bạn thì dropProp gọn cả đống túi.
-const BAGS = [3, 3]; // code165: chỉ còn 2 quán (params.shops) => 2×3 = 6 túi khớp thoại "ôm 6 túi"
-let bagGeo = null;
-let bagMat = null;
-function addFoodBags(K, x, z, n) {
-  if (!bagGeo) {
-    bagGeo = new K.THREE.BoxGeometry(0.45, 0.6, 0.35);
-    bagMat = new K.THREE.MeshLambertMaterial({ color: 0xc8a165 });
-  }
-  const tg = new K.THREE.Group();
-  for (let j = 0; j < (n == null ? 3 : n); j++) {
-    const b = new K.THREE.Mesh(bagGeo, bagMat);
-    b.position.set(j * 0.55, 0.3, 0);
-    tg.add(b);
-  }
-  // code98: keep the bag pile on the pavement when the anchor is near kerb
-  const a = K.kerb({ x: x + 2, z: z - 1 });
-  return K.addProp(tg, a.x, a.z);
 }
 
 // snapPoint đẩy điểm về node đường gần nhất — đồ thị đường thưa thì nhiều
@@ -459,121 +442,136 @@ function spreadPoint(x, z, minSep, taken, K) {
   return best;
 }
 
-// Fisher–Yates: mỗi lượt hỏi một hoán vị mới nên câu đúng không còn cố định
-// ở phương án 1. Các chỉ số (okIdx/badIdx/seatsIdx/worstIdx) nằm trên st là
-// vị trí trong mảng đã đảo (st.optsNow) — debug.state() chỉ copy số nguyên
-// thuỷ nên test đọc được chính xác vị trí câu đúng/không nên bấm.
-function shuffled(list) {
-  const out = list.slice();
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const t = out[i]; out[i] = out[j]; out[j] = t;
-  }
-  return out;
-}
-
-// m7: một lượt xin ngồi — hỏi với phương án đã đảo thứ tự. seatsIdx = vị trí
-// phương án "cụ cứ ngồi" (nếu có) — để cụ ngồi lượt đầu thì hội bạn già của
-// cụ kéo theo, câu sai từ lượt sau mất 2 ghế.
-function ghAsk(st, def, K) {
-  const a = def.askers[st.turn];
-  st.asking = true;
-  st.optsNow = shuffled(a.opts);
-  st.okIdx = st.optsNow.findIndex((o) => o && o.ok);
-  st.badIdx = st.optsNow.findIndex((o) => o && !o.ok);
-  st.seatsIdx = st.optsNow.findIndex((o) => o && o.seatsCu);
-  K.talk([{ sp: a.who, vi: a.line.vi }], {
-    choices: st.optsNow,
-    onPick: (c) => ghReply(st, def, c, K),
-  });
-}
-
-// m7: xử lý một lượt xin ngồi — trả lời khéo (ok) giữ ghế; trả lời tệ mất
-// `cost` ghế, tụt hết ghế là hỏng. Gọi từ onPick (DOM) hoặc TYPES.key (headless).
-function ghReply(st, def, c, K) {
-  if (!st.asking) return;
-  st.asking = false;
-  if (c && c.ok) {
-    K.toast('Từ chối khéo lắm, ghế vẫn còn nguyên.', 'Smooth talk — the chairs stay put.', '#8aff6a');
-  } else {
-    // để cụ ngồi lượt đầu → "cụ gọi cả hội bạn già": sai tiếp là mất 2 ghế
-    const loss = st.cuSeated ? Math.max((c && c.cost) || 1, 2) : (c && c.cost) || 1;
-    st.chairs = Math.max(0, st.chairs - loss);
-    for (let i = 0; i < loss && st.chairObjs.length; i++) K.dropProp(st.chairObjs.pop());
-    K.toast('Trả lời chưa khéo, mất ' + loss + ' ghế! Còn ' + st.chairs + ' ghế.',
-      'Bad reply — lost ' + loss + ' chair(s)! ' + st.chairs + ' left.', '#ff4d6d');
-    if (c && c.seatsCu && st.turn === 0) {
-      st.cuSeated = true;
-      K.toast('Cụ vừa ngồi xuống đã rút điện thoại gọi cả hội dưỡng sinh. Mấy ghế còn lại nguy rồi!',
-        'The grandpa settled in and called all his old friends — the remaining chairs are in danger!', '#ffd166');
-    }
-    if (st.chairs <= 0) {
-      K.fail();
-      return;
-    }
-  }
-  st.turn++;
-  if (st.turn >= def.askers.length) {
-    K.toast('Giữ xong ' + st.chairs + '/' + def.params.chairs0 + ' ghế, mà chẳng mất lòng ai.',
-      'Held ' + st.chairs + '/' + def.params.chairs0 + ' chairs — everyone stayed happy.', '#8aff6a');
-    K.succeed();
-  }
-}
-
-// m10 (code133): cãi nhau trên xe sau quán đầu — hỏi (headless không hiện hộp
-// thoại choices nên chờ TYPES.key Digit1–3). Đáp hay: cả lớp hò reo +10 giây.
-function hlAsk(st, def, K) {
-  st.asking = true;
-  st.optsNow = shuffled(def.argue.opts);
-  st.okIdx = st.optsNow.findIndex((o) => o && o.ok);
-  // code133: worst = câu khiêu khích riêng (không phải mọi câu không-ok)
-  st.worstIdx = st.optsNow.findIndex((o) => o && o.worst);
-  if (st.worstIdx < 0) st.worstIdx = st.optsNow.findIndex((o) => o && !o.ok);
-  K.talk(def.argue.lines, {
-    choices: st.optsNow,
-    onPick: (c) => hlReply(st, def, c, K),
-  });
-}
-// gọi từ onPick (DOM) hoặc TYPES.key (headless); xong việc thì dẫn đến quán kế
-function hlReply(st, def, c, K) {
-  if (!st.asking) return;
-  st.asking = false;
-  // code133: câu khiêu khích = thua, nói rõ vì sao — Tú với Hà bỏ về thật
-  if (c && c.worst) {
-    K.toast('Cả xe im bặt. Tú với Hà tự ái, bỏ xuống đi bộ về. Họp lớp thiếu người, hỏng rồi!',
-      'Dead silence. Tu and Ha get off: "That line ends it. We are going home."', '#ff4d6d');
-    // code160: thua vì Tú với Hà tự ái bỏ về, không phải hết giờ
-    K.fail([{ sp: '', vi: 'Tú với Hà tự ái bỏ về rồi — lớp thiếu 2 đứa, không đủ 10 để họp. Thử lại nhé!' }]);
-    return;
-  }
-  if (c && c.ok) {
-    st.timeLeft += 10;
-    K.toast('Cả xe cười ầm lên, hết cãi nhau! Được thêm 10 giây.',
-      'The whole class cheers — the ride gets ten seconds easier.', '#8aff6a');
-  } else {
-    K.toast('Im được đúng ba giây, rồi hai đứa lại cãi tiếp.',
-      'The class groans — the argument drags on and so does the ride.', '#ffd166');
-  }
-  const P = def.params;
-  const s = st.shopPts[st.shop];
-  K.setBeacon([{ x: s.x, z: s.z, color: K.KIT.uiGold, h: 30 }]);
-  K.toast('Đón xong ' + st.picked + '/' + P.total + ' đứa. Sang quán tiếp theo!',
-    st.picked + '/' + P.total + ' aboard — next cafe.', '#8aff6a');
-}
-
 const SIU_T = 1.4, JUMP_MAX = 9;   // m9: seconds the big SIUUU stays after the landing; never wait longer than JUMP_MAX
 
+// ---- m7 Cướp ghế xem bóng (tro_cuopghe.js) ----
+// toạ độ cục bộ theo trục st.u (ux,uz) tại vòng ghế (st.cx, st.cz)
+function cgAt(st, lat, s) {
+  return { x: st.cx + st.ux * s + st.uz * lat, z: st.cz + st.uz * s - st.ux * lat };
+}
+// Minh dựng xe + tới giữa vòng (trò chơi tự ghim Minh vào vòng ghế)
+function cgGetOff(st, K) {
+  const pl = K.ctx && K.ctx.player, ps = pl && pl.state;
+  if (!ps) return;
+  const v = !ps.onFoot && ps.vehicle;
+  if (v && pl.detachVehicle) {
+    pl.detachVehicle();
+    if (v.group && v.state) {
+      const b = cgAt(st, -2.2, -4.5);
+      v.state.x = b.x; v.state.z = b.z; v.state.heading = Math.atan2(st.ux, st.uz);
+      v.group.position.x = b.x; v.group.position.z = b.z; v.group.rotation.y = v.state.heading;
+    }
+  }
+  if (pl.teleport) pl.teleport(st.cx, st.cz, Math.atan2(st.ux, st.uz));
+}
+// vào trò: dựng 4 đối thủ + Béo (hóng ở góc trà đá), mount minigame
+function cgGo(st, def, K) {
+  st.phase = 'cg'; st.talking = false;
+  K.setBeacon([]);
+  cgGetOff(st, K);
+  const mod = CG_MOD;
+  const live = !!(mod && K.ctx && K.ctx.scene && K.THREE);
+  st.cgNpcs = [];
+  let beo = null;
+  if (live) {
+    const roster = (mod && mod.NPC_ROSTER) || [];
+    for (let i = 0; i < 4; i++) {
+      const r = roster[i] || { who: 'Anh khách', shirt: 0x3a4454 };
+      const a = cgAt(st, 6.5, -4 + i * 2.4);
+      const g = (K.realPerson && K.realPerson(r.shirt, r.who)) || new K.THREE.Group();
+      st.cgNpcs.push(K.addProp(g, a.x, a.z) || g);
+    }
+    beo = (K.realPerson && K.realPerson(0xffb84d, 'Béo')) || null;
+    if (beo) {
+      const a = cgAt(st, 5.1, -1.4);
+      beo = K.addProp(beo, a.x, a.z) || beo;
+      beo.rotation.y = Math.atan2(st.cx - a.x, st.cz - a.z);
+    }
+  }
+  if (!live) {
+    // headless (không màn hình): chạy core thuần, thắng thì vào thoại luôn
+    st.cg = { mod: mod || null, G: mod ? mod.newGame((Math.random() * 1e9) | 0) : null, handle: null };
+    if (!st.cg.G) { st.phase = 'cgwin'; st.cgWinT = 99; return; }
+    return;
+  }
+  st.cg = { mod, G: mod.newGame((Math.random() * 1e9) | 0), handle: null, beo };
+  st.cg.handle = mod.mount(K, {
+    O: { x: st.cx, z: st.cz }, u: { x: st.ux, z: st.uz },
+    G: st.cg.G, npcs: st.cgNpcs, beo,
+    onEvent: (ev, g) => cgEvent(st, def, K, ev, g),
+  });
+}
+// sự kiện từ core (trình duyệt qua onEvent, headless qua drainEvents trong tick)
+function cgEvent(st, def, K, ev, G) {
+  if (ev.t === 'round') {
+    st.round = ev.round || 0;
+    st.chairs = Math.max(1, 4 - (ev.round || 0));
+  } else if (ev.t === 'musicOff') {
+    K.cue('NGỒI!', 'SIT DOWN!', '#8aff6a', 1.4, 1.2);
+  } else if (ev.t === 'push') {
+    K.cue('Ê, chưa tắt nhạc!', 'The music is still on!', '#ff4d6d', 1.0, 1.0);
+  } else if (ev.t === 'cuTalk') {
+    K.toast('Cụ già: "Ông mỏi chân quá..." — mà mắt thì dán vào mấy cái ghế.',
+      'Old man: "My legs are tired..." — eyes locked on the chairs.', '#ffd166');
+  } else if (ev.t === 'slip') {
+    K.toast('Tới sau một nhịp — trượt mất đà, ngồi bệt xuống đất luôn!',
+      'A beat too late — he slipped and plopped onto the ground!', '#ffd166');
+  } else if (ev.t === 'roundWin') {
+    K.toast('Vòng ' + (ev.round + 1) + ' xong! Sang vòng ' + (ev.round + 2) + ' — bớt một ghế.',
+      'Round ' + (ev.round + 1) + ' done! Next round: one chair less.', '#8aff6a');
+  } else if (ev.t === 'roundLose') {
+    // Bà Tư la + chơi lại ĐÚNG vòng đó, nhiệm vụ không hỏng
+    K.toast('Bà Tư: "Hết ghế rồi! Làm lại vòng này!"',
+      'Ms. Tu: "No chairs left! Run this round again!"', '#ff4d6d');
+    const cg = st.cg;
+    if (cg) {
+      if (cg.handle) { cg.handle.replay(); cg.G = cg.handle.G; }
+      else if (cg.mod && cg.G) cg.G = cg.mod.replayGame(cg.G);
+    }
+  } else if (ev.t === 'win') {
+    st.cgOver = true;
+    st.phase = 'cgwin';
+    st.cgWinT = 0;
+    const cg = st.cg;
+    if (cg && cg.handle) cg.handle.winScene();
+  }
+}
+function cgTalk(st, def, K) {
+  st.talking = true;
+  K.talk(def.success, {
+    after: () => {
+      st.talking = false; st.over = true;
+      dropCg(st);
+      K.succeed([]);
+    },
+  });
+}
+function dropCg(st) {
+  const cg = st.cg;
+  if (cg && cg.handle) { try { cg.handle.dispose(); } catch (e) { /* không bao giờ kẹt game */ } }
+  st.cg = null;
+}
+
 export const TYPES = {
-  // ---- m6 Hai bát phở: chở hai bát phở còn nóng — xóc quá tay là hết sạch nước dùng ----
-  // Nước dùng chỉ giảm khi đang chạy xe (đi bộ lấy xe là an toàn); gia tốc/giảm tốc vượt
-  // ngưỡng thì cạn theo mức độ. Giao đúng nơi: tiền tip = pay × % nước dùng còn lại.
+  // ---- m6 Hai bát phở: hai bát phở đặt trên khay gỗ ở giá cốp — bát trượt
+  // vì quán tính khi rẽ / ga / phanh (vật lý ở tro_khaypho.js). Trượt quá mép
+  // khay = rơi vỡ; mất cả hai thì quay lại quán lấy bát mới, không thua.
+  // Giao: còn 2 bát → pay2, còn 1 bát → pay1 + thoại thắng tương ứng.
   ch2_phobo: {
     init(st, def, spot, K) {
       const P = def.params;
-      st.broth = P.broth0;
+      st.alive = 2;
+      st.slipMax = 0;
+      st.stage = 'deliver';        // 'deliver' | 'refill' (đang về quán lấy bát mới)
+      st.falling = [];             // bát đang rơi giữa không trung
+      st.hintT = -99;
+      st.lastImp = -1;
       st.prevSpd = K.speed();
       st.accSm = 0;
-      st.hintT = -99;
+      st.latSm = 0;
+      st.prevVt = null;
+      st.home = { x: spot.x, z: spot.z };   // quán cô Hạnh — điểm refill
+      st.tray = null; st.run = null; st.bowlObjs = null;
       const d = K.dryPoint(spot.x + P.dx, spot.z + P.dz);
       const d0 = K.snapPoint(d.x, d.z);
       // VIEC 2026-12-29 (đồ đạc giữa lòng đường): điểm giao phở không nằm giữa
@@ -587,30 +585,110 @@ export const TYPES = {
     tick(h, st, def, K) {
       if (K.dead()) return;
       const P = def.params;
-      // gia tốc làm mượt (EMA) — một nhịp phím vẫn xóc, lết ga từ tốn thì không
+      // gia tốc dọc làm mượt (EMA) — một nhịp phím vẫn xóc, lết ga từ tốn thì không
       const sp = K.speed();
       const inst = K.clamp((sp - st.prevSpd) / Math.max(h, 1e-4), -25, 25);
-      st.accSm += (inst - st.accSm) * Math.min(1, h * 10);
+      st.accSm += (inst - st.accSm) * Math.min(1, h * 8);
       st.prevSpd = sp;
-      if (K.onScooter()) {
-        const over = Math.max(0, Math.abs(st.accSm) - (st.accSm > 0 ? P.accThresh : P.brakeThresh));
-        if (over > 0) st.broth -= over * (st.accSm > 0 ? P.kAccel : P.kBrake) * h;
-        if (st.broth <= 0) {
-          st.broth = 0;
-          K.toast('Xóc quá, hai bát phở cạn sạch nước dùng.',
-            'Too rough — the broth is all gone.', '#ff4d6d');
-          K.fail();
-          return;
+      const vs = phoVehOf(K);
+      const riding = K.onScooter();
+      // gia tốc ngang (hệ toạ độ xe) — chỉ tính được khi có vx/vz thật (trình duyệt)
+      let lat = 0;
+      if (riding && vs && vs.vx != null && vs.vz != null && vs.heading != null) {
+        const c = Math.cos(vs.heading), s = Math.sin(vs.heading);
+        const vt = vs.vx * c - vs.vz * s;   // vận tốc theo trục ngang (phải)
+        if (st.prevVt != null) {
+          const li = K.clamp((vt - st.prevVt) / Math.max(h, 1e-4), -30, 30);
+          st.latSm += (li - st.latSm) * Math.min(1, h * 8);
+        }
+        st.prevVt = vt;
+        lat = st.latSm;
+      } else { st.latSm = 0; st.prevVt = null; }
+      // jolt khi va chạm: đọc sự kiện impact của khung (imp.t đổi = va mới)
+      let kick = 0;
+      const imp = K.ctx.state && K.ctx.state.impact;
+      if (riding && imp && imp.t !== st.lastImp) {
+        st.lastImp = imp.t;
+        kick = 0.8 + Math.min(imp.speed || 0, 20) * 0.61;
+      }
+      // khay: tạo lazily khi module động về tới; gắn vào giá cốp khi lên xe
+      if (!st.tray && KYx) phoMakeTray(K, st);
+      if (st.tray && st.run) {
+        if (riding && vs && vs.group && st.tray.parent !== vs.group) {
+          vs.group.add(st.tray);
+          st.tray.position.set(0, 0.82, -0.78);   // sau lưng người lái, trên bót đuôi
+          st.tray.rotation.set(0, 0, 0);
+          st.tray.visible = true;
+        }
+        // quán tính tác dụng lên bát: xe tăng tốc trước → bát trôi ra sau,
+        // xe tăng tốc ngang → bát trôi về phía ngược lại (fx/fz ngược dấu a).
+        const fx = -lat * (0.7 + 0.03 * sp);
+        const fz = -st.accSm;
+        const fell = KYx.step(h, st.run, fx, fz, kick);
+        st.slipMax = 0;
+        for (let i = 0; i < 2; i++) {
+          const b = st.run.bowls[i];
+          const m = st.bowlObjs[i];
+          if (!b.alive) {
+            if (fell.indexOf(i) >= 0 && m && m.parent === st.tray) {
+              st.alive--;
+              phoDropBowl(K, st, i);
+            }
+            continue;
+          }
+          const home = KYx.HOME[i];
+          m.position.set(home[0] + b.ox, 0.03 + b.y, home[1] + b.oz);
+          m.rotation.z = -b.ox * 0.8;   // nghiêng theo hướng trượt cho dễ đọc
+          m.rotation.x = b.oz * 0.8;
+          st.slipMax = Math.max(st.slipMax, Math.hypot(b.ox, b.oz) / KYx.SLIP_R);
+        }
+        KYx.steam(st.bowlObjs, st.t);
+        // bát đang rơi: parabol + quay tít, đáp đất là vỡ + "choang"
+        for (let i = st.falling.length - 1; i >= 0; i--) {
+          const f = st.falling[i];
+          f.vy -= 14 * h;
+          f.m.position.x += f.vx * h;
+          f.m.position.y += f.vy * h;
+          f.m.position.z += f.vz * h;
+          f.m.rotation.x += 6 * h; f.m.rotation.z += 4 * h;
+          const gy = phoGroundAt(K, f.m.position.x, f.m.position.z) + 0.02;
+          if (f.m.position.y <= gy) {
+            f.m.position.y = gy;
+            st.falling.splice(i, 1);
+            K.ctx.scene.remove(f.m);
+            K.addProp(KYx.makeBroken(K), f.m.position.x, f.m.position.z);
+            KYx.clang(K);
+          }
+        }
+        // mất cả hai bát → về quán lấy bát mới (không fail)
+        if (st.alive <= 0 && st.stage === 'deliver') {
+          st.stage = 'refill';
+          K.toast('Rơi hết rồi! Quay lại quán lấy hai bát khác nhé!',
+            'All dropped! Head back to the shop for two more bowls.', '#ffd166');
+          K.setBeacon([{ x: st.home.x, z: st.home.z, color: K.KIT.uiGold, h: 30 }]);
         }
       }
+      if (st.stage === 'refill') {
+        if (riding && K.dist(st.home.x, st.home.z) < 10) {
+          phoRefill(K, st);
+          K.toast('Cô Hạnh đóng hai bát mới, còn bốc khói. Mang lại bàn mạt chược nhé!',
+            'Ms. Hanh ladles two fresh bowls, still steaming. Back to the mahjong table!', '#8aff6a');
+          st.stage = 'deliver';
+          K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
+        }
+        return;
+      }
       if (K.dist(st.dest.x, st.dest.z) <= P.arriveR) {
-        if (K.onScooter()) {
-          const pct = Math.max(0, Math.round(st.broth));
-          const pay = Math.round(P.pay * Math.max(0, st.broth) / P.broth0);
+        if (riding) {
+          const pay = st.alive >= 2 ? P.pay2 : P.pay1;
           K.addMoney(pay);
-          K.toast('Giao phở đúng giờ, còn nóng hổi. Tiền bo: ' + pay.toLocaleString('vi-VN') + 'đ (nước dùng còn ' + pct + '%).',
-            'Delivered hot on time. Tip: ' + pay.toLocaleString('vi-VN') + '₫ (broth left ' + pct + '%).', '#8aff6a');
-          K.succeed();
+          K.toast('Giao phở đúng giờ, còn nóng hổi. Tiền bo: ' + pay.toLocaleString('vi-VN') + 'đ.',
+            'Delivered hot on time. Tip: ' + pay.toLocaleString('vi-VN') + '₫.', '#8aff6a');
+          K.succeed(null, {
+            success: [st.alive >= 2
+              ? { sp: 'Khách mạt chược', vi: 'Ơ, còn nguyên cả hai bát à? Cháu đi xe hay đi bộ đấy?' }
+              : { sp: 'Khách mạt chược', vi: 'Gọi hai bát, sao còn có một? Bát kia ai ăn rồi?' }],
+          });
           return;
         }
         if (st.t - st.hintT > 4) {
@@ -621,48 +699,91 @@ export const TYPES = {
       }
     },
     hud(st, def, en) {
-      const p = Math.max(0, st.broth);
       return {
-        prog: (en ? 'Broth ' : 'Nước dùng ') + Math.round(p) + '%',
-        bar: p / def.params.broth0,
+        prog: en ? 'Bowls left: ' + st.alive : 'Còn ' + st.alive + ' bát',
+        bar: st.stage === 'refill' ? 0 : Math.min(1, st.slipMax),   // đầy = sắp rơi
       };
+    },
+    end(st, def, K) {
+      // dọn sạch: khay + bát (traverse dispose), bát đang rơi, prop vỡ do
+      // addProp lo. Bỏ nhiệm vụ giữa chừng cũng chạy qua đây (cleanupMission).
+      if (st.tray) {
+        if (st.tray.parent) st.tray.parent.remove(st.tray);
+        st.tray.traverse((o) => {
+          if (o.geometry) o.geometry.dispose();
+          if (o.material) o.material.dispose();
+        });
+        st.tray = null;
+      }
+      if (st.falling) {
+        for (const f of st.falling) K.ctx.scene.remove(f.m);
+        st.falling = [];
+      }
+      // Bát rời khay (đã rơi/đã đáp) không còn trong tray → traverse của tray
+      // không với tới; dispose từng bát tại chỗ để không rò geometry/material.
+      if (st.bowlObjs) {
+        for (const m of st.bowlObjs) {
+          if (m.parent) m.parent.remove(m);
+          m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+        }
+      }
+      st.bowlObjs = null;
+      st.run = null;
     },
   },
 
-  // ---- m7 Giữ chỗ ghế nhựa: 5 lượt xin ngồi, trả lời khéo bằng Digit1–3 ----
-  // Headless: K.talk có choices mà không có after → openTalk không hiện hộp
-  // thoại, st.asking giữ nguyên tới khi TYPES.key nhận Digit1–3. Trình duyệt:
-  // phase chuyển 'talk', phím số do khung xử lý (pickChoice → onPick), nên
-  // TYPES.key không chạy trùng.
-  ch2_ghenhe: {
+  // ---- m7 Cướp ghế xem bóng: minigame ghế nhạc (tro_cuopghe.js) ----
+  // 'go': tới vòng ghế (clearSpot kiếm chỗ trống bán kính 5 m gần trà đá);
+  // 'cg': minigame — mount tự chạy, tick chỉ chạy core khi headless;
+  // đứng yên lúc nhạc tắt là thua vòng → chơi lại đúng vòng đó;
+  // 'cgwin': thắng vòng cuối — chờ Béo đi tới ngồi (~3 s) rồi mới hiện thoại.
+  // _cg: smoke/testInject module tro_cuopghe thật (dynamic import không chạy
+  // được khi nạp file qua data-URL); trình duyệt thì import động tự nạp.
+  ch2_cuopghe: {
     init(st, def, spot, K) {
-      st.chairs = def.params.chairs0;
-      st.turn = 0;
-      st.asking = false;
-      st.cuSeated = false; // để cụ ngồi lượt đầu → sai tiếp mất 2 ghế
-      st.chairObjs = [];
-      const bs = K.kerb(spot);   //ghế nhựa + beacon: vỉa hè, không giữa lòng đường
-      for (const o of [[2.5, 2.5], [4.5, 2.5], [2.5, 4.5], [4.5, 4.5]]) {
-        st.chairObjs.push(addChair(K, bs.x + o[0], bs.z + o[1]));
-      }
-      K.setBeacon([{ x: bs.x + 3.5, z: bs.z + 3.5, color: K.KIT.uiGold, h: 10 }]);
+      st.round = 0; st.chairs = 4; st.cgOver = false; st.cgWinT = 0;
+      st.phase = 'go'; st.talking = false; st.over = false;
+      const bs = K.kerb(spot);   // vỉa hè, không giữa lòng đường
+      const c = K.clearSpot(bs.x, bs.z, 5, 25) || bs;   // khoảng trống ≥ 5 m quanh vòng ghế
+      st.cx = c.x; st.cz = c.z;
+      let dx = c.x - bs.x, dz = c.z - bs.z;
+      const dl = Math.hypot(dx, dz);
+      if (dl < 0.5) { dx = 1; dz = 0; } else { dx /= dl; dz /= dl; }
+      st.ux = dx; st.uz = dz;
+      K.setBeacon([{ x: st.cx, z: st.cz, color: K.KIT.uiGold, h: 10 }]);
     },
     tick(h, st, def, K) {
-      if (K.dead() || st.asking || st.turn >= def.askers.length) return;
-      ghAsk(st, def, K);
-    },
-    key(e, st, def, K) {
-      if (!st.asking) return false;
-      const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-      const opts = st.optsNow;
-      if (idx < 0 || idx >= opts.length) return false;
-      ghReply(st, def, opts[idx], K);
-      return true;
+      if (K.dead() || st.over || st.talking) return;
+      if (st.phase === 'go') {
+        if (K.dist(st.cx, st.cz) < 5) cgGo(st, def, K);
+        return;
+      }
+      if (st.phase === 'cg') {
+        const cg = st.cg;
+        if (!cg || cg.handle) return;             // trình duyệt: mount tự chạy trận
+        if (!cg.mod || !cg.G || cg.G.over) return;
+        let rem = h;
+        while (rem > 1e-6) { const s2 = Math.min(rem, 1 / 30); cg.mod.stepGame(cg.G, s2); rem -= s2; }
+        for (const ev of cg.mod.drainEvents(cg.G)) cgEvent(st, def, K, ev, cg.G);
+        return;
+      }
+      if (st.phase === 'cgwin') {
+        st.cgWinT += h;
+        if (st.cgWinT >= 3.2) cgTalk(st, def, K);  // cho Béo đi tới ngồi ghế trước
+      }
     },
     hud(st, def, en) {
-      const n = def.params.chairs0;
-      return { prog: (en ? 'Chairs ' : 'Ghế ') + st.chairs + '/' + n, bar: st.chairs / n };
+      if (st.phase === 'go') return { prog: en ? 'To the chair ring' : 'Ra vòng ghế', bar: -1 };
+      if (st.phase === 'cgwin') return { prog: en ? 'Chair grabbed!' : 'Cướp được ghế rồi!', bar: 1 };
+      const r = (st.round || 0) + 1, ch = st.chairs || 4;
+      return {
+        prog: en ? 'Round ' + r + '/4: ' + ch + ' chairs left' : 'Vòng ' + r + '/4: còn ' + ch + ' ghế',
+        bar: ch / 4,
+      };
     },
+    key: () => false,
+    end(st, def, K) { st.talking = false; st.over = true; dropCg(st); },
+    _cg: (m) => { CG_MOD = m; },
   },
 
   // ---- m8 Trật tự đô thị!: 60 giây dọn gọn 3 hàng bàn ghế ven Hàng Bồ ----
@@ -863,139 +984,7 @@ export const TYPES = {
     },
   },
 
-  // ---- m10 Họp lớp!: đón 10 bạn cũ ở 4 quán quanh hồ, rồi về điểm họp ----
-  // Dừng yên trong shopR với tốc độ ≤ pickupSpeed thì hold accum; đủ pickupHold
-  // giây là quán đó xong: bạn + túi đồ ăn biến mất (lên xe), beacon nhảy sang
-  // quán kế tiếp. Xong cả 4 quán → stage 'meet': về st.home (chỗ lớp trưởng,
-  // do khung set) trong meetR với tốc độ ≤ meetSpeed là thắng. Hết giờ là hỏng.
-  // Không thưởng tiền — "tình bạn thì có".
-  ch2_hoplop: {
-    init(st, def, spot, K) {
-      const P = def.params;
-      st.timeLeft = P.time;
-      st.stage = 'shops';
-      st.shop = 0;
-      st.picked = 0;
-      st.hold = 0;
-      st.hintT = -99; // toast nhắc "lên xe" khi đi bộ tại quán/điểm họp (chống spam)
-      // code133: màn cãi nhau trên xe sau quán đầu — asking/optsNow/okIdx/worstIdx
-      // theo đúng khuôn ch2_ghenhe (headless chọn bằng TYPES.key Digit1–3)
-      st.asking = false; st.argued = false; st.optsNow = null;
-      st.okIdx = 0; st.worstIdx = 1;
-      // 2 quán cách nhau ≥ meetR+shopR và cách chỗ lớp trưởng (spot cũng là
-      // điểm họp) — đồ thị đường thưa thì nhiều quán cùng rơi vào một node,
-      // spreadPoint dồn chúng ra
-      const taken = [{ x: spot.x, z: spot.z }];
-      st.shopPts = P.shops.map((s) => {
-        const p0 = K.resolveSpot(s.spot);
-        // code98: a resolved shop point can sit on the carriageway — anchor it
-        // to the pavement so queued friends and bags never stand in traffic
-        const p = K.kerb(spreadPoint(p0.x, p0.z, P.meetR + P.shopR, taken, K));
-        taken.push(p);
-        return p;
-      });
-      // mỗi quán: n người bạn (NPC) xếp hàng + một đống túi đồ ăn
-      st.shopNpcs = st.shopPts.map((p, i) => {
-        const arr = [];
-        for (let j = 0; j < P.shops[i].n; j++) {
-          const npc = K.makeNpc(0x7fd8ff, false);
-          // code98: snap each queued friend to the kerb too (queue runs +x)
-          const q = K.kerb({ x: p.x + 1 + j * 1.2, z: p.z + 1 });
-          K.addProp(npc, q.x, q.z);
-          arr.push(npc);
-        }
-        return arr;
-      });
-      st.shopProps = st.shopPts.map((p, i) => addFoodBags(K, p.x, p.z, BAGS[i]));
-      K.setBeacon([{ x: st.shopPts[0].x, z: st.shopPts[0].z, color: K.KIT.uiGold, h: 30 }]);
-    },
-    tick(h, st, def, K) {
-      if (K.dead() || st.asking) return; // code133: đang chọn câu dàn hoà thì đóng băng
-      const P = def.params;
-      st.timeLeft -= h;
-      if (st.timeLeft <= 0) {
-        st.timeLeft = 0;
-        K.toast('Hết giờ! Cả lớp ăn trước rồi, để phần Minh mỗi cái hóa đơn.',
-          "Time's up! The reunion started without one person — and you're still holding the food.",
-          '#ff4d6d');
-        K.fail();
-        return;
-      }
-      if (st.stage === 'meet') {
-        if (K.dist(st.home.x, st.home.z) <= P.meetR && K.speed() <= P.meetSpeed) {
-          // phải còn ngồi xe — bạn học đã "lên xe" từ các quán, đi bộ không họp được
-          if (K.onScooter()) {
-            K.toast('Đủ ' + st.picked + ' đứa rồi — đồ ăn còn nguyên, xe vẫn êm!',
-              'All ' + st.picked + ' friends are here — food intact, ride smooth!', '#8aff6a');
-            K.succeed();
-          } else if (st.t - st.hintT > 4) {
-            st.hintT = st.t;
-            K.toast('Tới điểm họp rồi — nhưng đang đi bộ. Lên xe đã, lớp đang chờ!',
-              'At the meeting point — but on foot. Get on the scooter, the class is waiting!', '#ffd166');
-          }
-        }
-        return;
-      }
-      const s = st.shopPts[st.shop];
-      if (K.dist(s.x, s.z) <= P.shopR && K.speed() <= P.pickupSpeed) {
-        // (hold tích ở dưới; asking đã return từ đầu tick)
-        if (!K.onScooter()) {
-          // đi bộ thì bạn học không "lên xe" được — chỉ nhắc, không tích hold
-          if (st.t - st.hintT > 4) {
-            st.hintT = st.t;
-            K.toast('Đến quán rồi — nhưng đang đi bộ. Lên xe đã, bạn học đang chờ kìa!',
-              'You are at the cafe — but on foot. Get on the scooter so friends can board!', '#ffd166');
-          }
-          return;
-        }
-        st.hold += h;
-        if (st.hold < P.pickupHold) return;
-        for (const o of st.shopNpcs[st.shop]) K.dropProp(o);
-        K.dropProp(st.shopProps[st.shop]);
-        st.shopNpcs[st.shop] = [];
-        st.picked += P.shops[st.shop].n;
-        st.hold = 0;
-        st.shop++;
-        // code133: sau quán đầu, bạn cũ cãi nhau trên xe — hỏi trước khi dẫn đi
-        if (st.shop === 1 && !st.argued && def.argue) {
-          st.argued = true;
-          hlAsk(st, def, K);
-          return;
-        }
-        if (st.shop >= st.shopPts.length) {
-          st.stage = 'meet';
-          K.setBeacon([{ x: st.home.x, z: st.home.z, color: K.KIT.uiGold, h: 30 }]);
-          K.toast('Đủ ' + st.picked + '/' + P.total + ' đứa — giờ về điểm họp với lớp trưởng!',
-            'All ' + st.picked + '/' + P.total + ' aboard — head to the meeting point!', '#8aff6a');
-          return;
-        }
-        K.setBeacon([{ x: st.shopPts[st.shop].x, z: st.shopPts[st.shop].z, color: K.KIT.uiGold, h: 30 }]);
-        K.toast('Đón xong ' + st.picked + '/' + P.total + ' đứa. Sang quán tiếp theo!',
-          st.picked + '/' + P.total + ' aboard — next cafe.', '#8aff6a');
-      } else {
-        st.hold = Math.max(0, st.hold - h * 1.5);
-      }
-    },
-    // code133: headless chọn câu dàn hoà bằng Digit1–3 (khuôn ch2_ghenhe)
-    key(e, st, def, K) {
-      if (!st.asking) return false;
-      const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-      const opts = st.optsNow;
-      if (idx < 0 || idx >= opts.length) return false;
-      hlReply(st, def, opts[idx], K);
-      return true;
-    },
-    hud(st, def, en) {
-      const P = def.params;
-      const where = st.stage === 'shops'
-        ? (en ? 'cafe ' : 'quán ') + Math.min(st.shop + 1, st.shopPts.length) + '/' + st.shopPts.length
-        : (en ? 'to the meeting point' : 'về điểm họp');
-      const t = Math.ceil(st.timeLeft) + 's';
-      return {
-        prog: (en ? 'Friends ' : 'Bạn ') + st.picked + '/' + P.total + ' · ' + where +
-          (en ? ' · ' + t + ' left' : ' · còn ' + t),
-        bar: Math.max(0, st.timeLeft) / P.time,
-      };
-    },
-  },
+  // ---- m10 Họp lớp: mười đứa trên một chiếc xe, chạy giữ thăng bằng ----
+  // Logic nằm hết trong tro_muoidua.js (import tĩnh phía đầu file).
+  ch2_hoplop: troMuoiDua,
 };

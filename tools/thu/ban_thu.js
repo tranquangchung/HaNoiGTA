@@ -1,6 +1,6 @@
 // ban_thu.js: mission picker for the TEST build only (injected by ban_thu.py, never in the real game).
 (() => {
-const M = /*M*/[], NEW = [4, 9, 34, 39, 40], FIX = [1, 11, 15];
+const M = /*M*/[], NEW = [3, 4, 6, 7, 9, 10, 34, 39, 40], FIX = [1, 11, 15, 19];
 const PLACES = [['Cà phê đường tàu', 557, -762, 10], ['Thả diều', 975, -176, 10], ['Lò cò', 726, -176, 10], ['Đá cầu', -17, -231, 10],
   ['Rối nước (20h)', 196, -142, 20], ['Bia hơi (20h)', 614, -300, 20], ['Trạm đo cồn (20h)', 256, 110, 20], ['Ga Cát Linh', -632, 396, 10]];
 const G = () => window.GH, info = () => G().story.debug.info();
