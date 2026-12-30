@@ -144,11 +144,11 @@ const BIG_TEXT = 'Đừng khóc vì nó kết thúc. Cười lên nào, vì nó 
   ok(ctx.registered.some((x) => x.id === 'ending' && x.vi === 'Luật quả táo không chừa một ai' && x.goal === 1),
     'achievement registered: id ending, "Luật quả táo không chừa một ai", goal 1');
   eq(ctx.state.paused, false, 'state.paused untouched in headless');
-  eq(ctx.toasts.length, 0, 'no toast when watched to the end');
+  eq(ctx.toasts.length, 1, 'one toast: free play from here');
 
   const log = inf.headlessLog;
-  ok(Array.isArray(log) && log.length === 5, 'headlessLog has 5 stages');
-  eq(log.map((s) => s.id).join(','), 'court,cell,visit,screen,credits', 'stage order');
+  ok(Array.isArray(log) && log.length === 7, 'headlessLog has 7 stages');
+  eq(log.map((s) => s.id).join(','), 'court,cell,visit,screen,credits,later,release', 'stage order');
 
   const court = viLines(log, 'court');
   eq(court.length, 3, 'court has 3 lines');
@@ -331,8 +331,10 @@ section('5. manual step / key / Esc skip');
   eq(inf.stage, 'credits', 'screen -> credits');
   eq(inf.kind, 'credits', 'credits stage');
   addon.key({ code: 'Enter' });
+  eq(ctx.storyEnding.debug.info().stage, 'later', 'credits -> a few years later');
+  for (let i = 0; i < 6; i++) addon.key({ code: 'Enter' });
   inf = ctx.storyEnding.debug.info();
-  eq(inf.done, true, 'credits + Enter finishes');
+  eq(inf.done, true, 'release scene + Enter finishes');
   eq(inf.skipped, false, 'watched to the end');
   eq(addon.key({ code: 'Enter' }), false, 'key() false once the cinematic is over');
   eq(ctx.storyEnding.run({ manual: true, save: {} }), false, 'run() refused after a finished run');
@@ -342,11 +344,13 @@ section('5. manual step / key / Esc skip');
   const addon = create(ctx);
   ctx.storyEnding.run({ manual: true, save: {} });
   eq(addon.key({ code: 'Escape' }), true, 'Esc swallowed');
+  eq(ctx.storyEnding.debug.info().stage, 'later', 'first Esc jumps to the release scene');
+  addon.key({ code: 'Escape' });
   const inf = ctx.storyEnding.debug.info();
   eq(inf.done, true, 'Esc finishes the cinematic');
   eq(inf.skipped, true, 'marked skipped');
   eq(ctx.toasts.length, 1, 'skip toast shown');
-  has(ctx.toasts[0].vi, 'Bỏ qua phần kết', 'skip toast text');
+  has(ctx.toasts[0].vi, 'chơi tự do', 'free play toast text');
   eq(inf.ach, 'bumped', 'achievement still granted on skip');
 }
 {

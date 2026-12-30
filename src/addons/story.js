@@ -1703,18 +1703,18 @@ export function create(ctx) {
     } catch (e) { return 0; }
   }
   // đặt người chơi ~60 m quanh giver, hướng mặt về giver; ưu tiên điểm khô + gần đường
-  function placeNearGiver() {
+  function placeNearGiver(g0, near) {
     placePending = false;
     placeDone = true;
-    const g = giverSpot;
+    const g = g0 || giverSpot, R = near || 60;
     if (!g || pDead() || !ctx.player || typeof ctx.player.teleport !== 'function') return;
-    if (dist(g.x, g.z) < 60) return;   // đã đủ gần
+    if (dist(g.x, g.z) < R) return;   // đã đủ gần
     const city = ctx.city || {};
     const wet = (x, z) => { try { return !!(city.waterAt && city.waterAt(x, z)); } catch (e) { return false; } };
     let any = null, onRoad = null;
     for (let i = 0; i < 24 && !onRoad; i++) {
       const a = (i / 24) * Math.PI * 2;
-      const x = g.x + Math.sin(a) * 60, z = g.z + Math.cos(a) * 60;
+      const x = g.x + Math.sin(a) * R, z = g.z + Math.cos(a) * R;
       if (wet(x, z)) continue;
       if (!any) any = { x, z };
       if (roadDist(x, z) <= 14) onRoad = { x, z };
@@ -3454,6 +3454,20 @@ export function create(ctx) {
     setGuideRoute(on) { guideRouteOn = !!on; return guideRouteOn; },
     talk: (lines, opts) => openTalk(lines, opts), pax: (opts) => paxSpawn(opts),
     // code160: bỏ giữa chừng ≠ hết giờ — thoại nói đúng nguyên nhân
+    get over() { return !!save.ending; },
+    // after the ending: Minh is out of prison, back where the story began
+    placeAtFirst() {
+      const m = CHAPTERS[0] && CHAPTERS[0].missions[0], P = ctx.player;
+      if (!m || !P) return false;
+      try {
+        if (P.state && P.state.vehicle && P.detachVehicle) P.detachVehicle();
+        if (ctx.police && ctx.police.setHeat) ctx.police.setHeat(0);
+        if (ctx.state) ctx.state.dayT = 1 / 24;        // 7:00
+        if (P.state && !P.state.dead) P.state.health = 100;
+      } catch (e) { /* the walk home still works */ }
+      placeNearGiver(kerb(resolveSpot(m.giver.spot)), 8);
+      return true;
+    },
     giveUp() { if (phase === 'active') failMission([{ sp: '', vi: 'Bỏ nhiệm vụ giữa chừng rồi. Khi nào sẵn sàng thì nhận việc lại nhé!' }]); } };
   ctx.story = api;
   // Q1C mục 5: hook native cho QA đọc trạng thái chuyện — bản đóng gói không
