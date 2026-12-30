@@ -922,20 +922,29 @@ export function create(ctx) {
     // egg coffee: TUN is shared by reference with the player module
     TUN.run = S.buffs.coffee > 0 ? BASE_RUN * TUNE.coffeeRun : BASE_RUN;
     TUN.walk = S.buffs.coffee > 0 ? BASE_WALK * TUNE.coffeeWalk : BASE_WALK;
-    // tipsy riding: gentle steering wobble + CSGT breath test near police
+    // tipsy riding: gentle steering wobble + CSGT breath test. Beer from the beer
+    // corner (biahoi.js) counts here as well, and the fine is the same one.
     if (breathCd > 0) breathCd -= h;
-    if (S.buffs.tipsy > 0 && !st.onFoot && st.vehicle && !st.dead) {
+    if (!st.onFoot && st.vehicle && !st.dead) {
       const vs = st.vehicle.state;
       const lvl = tipsyLevel();
-      if (Math.abs(vs.speed || 0) > 2) vs.heading += Math.sin(swayT * 1.7) * 0.18 * lvl * h;
-      if (Math.abs(vs.speed || 0) > 3 && breathCd <= 0 && policeNear(vs.x, vs.z, TUNE.breathR)) {
-        breathCd = TUNE.breathCd;
-        S.stats.breath++;
-        if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(TUNE.breathHeat, { witnessed: true });   // the CSGT officer saw it
-        if (ctx.audio && ctx.audio.horn) ctx.audio.horn('police');
-        toast('THỔI NỒNG ĐỘ CỒN! CSGT bắt được bạn lái xe khi say', 'Breathalyzer! Police caught you riding drunk — wanted level up', '#ff4d6d');
-        feedPost(FEED_BREATH, {}, 'breathtest');
-        dirty = true;
+      if (lvl > 0 && Math.abs(vs.speed || 0) > 2) vs.heading += Math.sin(swayT * 1.7) * 0.18 * lvl * h;
+      if (breathCd <= 0) {
+        const bia = (ctx.addons || []).find((a) => a && a.id === 'biahoi');
+        if (S.buffs.tipsy > 0 || (bia && bia.drunk >= 0.5)) {
+          const post = checkpoints.find((c) => c.active && (c.x - vs.x) ** 2 + (c.z - vs.z) ** 2 < TUNE.postR ** 2);
+          if (post && bia && bia.stopDrunk({ x: post.x, z: post.z, heading: post.g.rotation.y, cool: 0,
+            park: [post.x + Math.sin(post.g.rotation.y) * 6, post.z + Math.cos(post.g.rotation.y) * 6] })) {
+            breathCd = TUNE.breathCd; S.stats.breath++; dirty = true;
+            feedPost(FEED_BREATH, {}, 'breathtest');
+          } else if (!post && Math.abs(vs.speed || 0) > 3 && chaserNear(vs.x, vs.z, TUNE.breathR)) {
+            breathCd = TUNE.breathCd; S.stats.breath++; dirty = true;
+            if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(TUNE.breathHeat, { witnessed: true });   // the officer behind him saw it
+            if (ctx.audio && ctx.audio.horn) ctx.audio.horn('police');
+            toast('Công an đuổi sau thấy bạn say mà vẫn lái: thêm một lỗi!', 'The police behind you saw you riding drunk: one more offence!', '#ff4d6d');
+            feedPost(FEED_BREATH, {}, 'breathtest');
+          }
+        }
       }
     }
   }
@@ -944,9 +953,8 @@ export function create(ctx) {
     if (t <= 0) return 0;
     return Math.min(1, S.buffs.cups / 3) * Math.min(1, t / 20);
   }
-  function policeNear(x, z, r) {
+  function chaserNear(x, z, r) {
     const r2 = r * r;
-    for (const c of checkpoints) if (c.active && (c.x - x) ** 2 + (c.z - z) ** 2 < r2) return true;
     const ch = ctx.police && ctx.police._chasers;
     if (ch) for (const c of ch) if (c.mode !== 'out' && (c.x - x) ** 2 + (c.z - z) ** 2 < r2) return true;
     return false;
@@ -1709,6 +1717,7 @@ export function create(ctx) {
         cam.rotateX(Math.sin(swayT * 0.7 + 2) * 0.02 * lvl);
       }
     },
+    tipsyLeft: () => S.buffs.tipsy,
     // ---- debug / test hooks ----
     debug: {
       get places() { return places.filter(there).map((p) => ({ id: p.id, vi: p.d.vi, x: p.x, z: p.z, heading: p.heading, snapped: p.snapped, open: inHours(p.d.hours, clockH()), hours: p.d.hours, job: !!p.d.job, minCost: Math.min.apply(null, p.d.items.map((i) => i.cost)), labVis: !!p.lab && p.lab.spr.visible, labTier: p.labWant ? (p.labKey ? 2 : 1) : 0,

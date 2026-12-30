@@ -338,7 +338,6 @@ export function create(ctx) {
       if (F) F.addDebt(FINE - paid);
     }
     stats.caught++;
-    try { if (ctx.police && ctx.police.addHeat) ctx.police.addHeat(1); } catch { /* off */ }
     cp.cool = CP_COOL;
     S.catchCd = CATCH_CD;
     // comic impound: park the bike crooked just past the barrier, hop off
@@ -346,8 +345,8 @@ export function create(ctx) {
     if (ps.vehicle && ps.vehicle.state) {
       const v = ps.vehicle.state;
       v.speed = 0; v.vx = 0; v.vz = 0;
-      v.x = cp.x + cp.ux * 18 - cp.uz * (cp.w / 2 + 2);
-      v.z = cp.z + cp.uz * 18 + cp.ux * (cp.w / 2 + 2);
+      v.x = cp.park ? cp.park[0] : cp.x + cp.ux * 18 - cp.uz * (cp.w / 2 + 2);
+      v.z = cp.park ? cp.park[1] : cp.z + cp.uz * 18 + cp.ux * (cp.w / 2 + 2);
       v.heading = cp.heading + 0.45;
       if (typeof p.detachVehicle === 'function') p.detachVehicle();
     }
@@ -371,6 +370,11 @@ export function create(ctx) {
   }
 
   // ---------------------------------------------------------------- hooks
+  // one head, one drunk level: a glass bought at any food stall counts at these posts too
+  const booze = () => {
+    const l = (ctx.addons || []).find((a) => a && a.id === 'life');
+    return Math.max(S.drunk, l && l.tipsyLeft && l.tipsyLeft() > 0 ? 1 : 0);
+  };
   function update(h) {
     if (!ctx.state || !ctx.state.started) return;
     S.clock += h;
@@ -404,12 +408,12 @@ export function create(ctx) {
         if (dx * dx + dz * dz > CATCH_R * CATCH_R) continue;
         if (S.catchCd > 0 || cp.cool > 0) continue;
         if (st.vehicle) {
-          if (S.drunk >= 0.5) caught(cp);
+          if (booze() >= 0.5) caught(cp);
           else if (!cp.passed) {
             cp.passed = true;
             toast('💨 Chốt thổi đêm — bạn còn tỉnh táo, bác cảnh sát vẫy cho qua', 'Checkpoint — sober enough, the officer waves you through');
           }
-        } else if (S.drunk >= 0.5 && !cp.waved) {
+        } else if (booze() >= 0.5 && !cp.waved) {
           cp.waved = true; stats.waved++;
           toast('🚶 Đi bộ qua chốt: bác cảnh sát nhìn cốc bia trên tay bạn rồi... vẫy cho qua 😄', 'On foot: the officer sees your beer breath and waves you through');
           post('🚶 Đêm nay đi bộ qua chốt thổi nồng độ cồn, bác còn cười vẫy tay. Bài học: tối bia hơi thì bắt Grap, hoặc đi bộ như tôi 😂', 'Walked past the breathalyzer tonight — the officer waved me through', 'biawai');
@@ -428,6 +432,12 @@ export function create(ctx) {
     S.flashT += dt;
     const on = (S.flashT % 0.7) < 0.35;
     for (const cp of S.cps) { cp.lA.visible = on; cp.lB.visible = !on; }
+    // the lady and the officers breathe: a figure nobody steps stands with its arms out
+    const pp = P() && P().state;
+    if (pp) for (const o of [S.stall && { np: S.stall.lady, x: S.stall.x, z: S.stall.z }, ...S.cps.map((c) => ({ np: c.officer, x: c.x, z: c.z }))]) {
+      const ch = o && o.np && o.np.char;
+      if (ch && ch.update && (!o.np.posed || Math.hypot(pp.x - o.x, pp.z - o.z) < 70)) { ch.update(dt); o.np.posed = true; }
+    }
     // hint toasts
     S.hintT -= dt; S.homeHintT -= dt;
     if (S.phase === 'idle' && nearStall() && S.hintT <= 0) {
@@ -536,6 +546,8 @@ export function create(ctx) {
     get phase() { return S.phase; },
     get stall() { return S.stall ? { x: S.stall.x, z: S.stall.z } : null; },
     get drunk() { return S.drunk; },
+    // the police posts of life.js use the same law: same fine, bike left by the kerb
+    stopDrunk(cp) { if (S.catchCd > 0 || cp.cool > 0) return false; caught(cp); return true; },
     get cups() { return S.cups; },
     get home() { return S.home; },
     get cpCount() { return S.cps.length; },
