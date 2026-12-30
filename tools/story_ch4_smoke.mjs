@@ -551,36 +551,32 @@ section('4. mission 19 — cả nhà: WIN duong dài (4 hanh vi noi tiep)');
   const W = makeWorld();
   const spot = mod.SPOTS.nhalan(W.city, W.LAYOUT);
   const st = begin(W, 'ch4_family', spot);
-  ok(st.stage === 'ba' && Math.abs(st.time - 430) < 1e-9, 'stage bat dau = ba, 430s');
+  ok(st.stage === 'em_wait' && Math.abs(st.time - 430) < 1e-9, 'stage bat dau = em_wait, 430s');
   ok(st.dest.x === 1410 && st.dest.z === -160, 'den = longBien.x1-10 (1410,-160), snap thuc te ve node 1420,-160');
   setRide(W, true);
   driveTo(W, spot.x, spot.z, 5);
   W.cur.tick(0.1, st, W.def, W.K);
-  ok(st.stage === 'ba', ' chua toi baFrac: khong co hanh vi nao fire');
-  ok(W.cur.hud(st, W.def, true).prog.includes('grandma points the wrong way'), 'hud EN m19: ten giai doan ba tieng Anh');
-  ok(W.cur.hud(st, W.def, false).prog.includes('bà chỉ sai đường'), 'hud VI m19: van giu tieng Viet');
-  // 1) bà chỉ sai đường
+  ok(st.stage === 'em_wait' && !W.talks.length, ' chua toi emFrac: khong co hanh vi nao fire');
+  // 1) em trai xoay ghi đông — phải chống lái ngược hướng để nó ngồi im
   st.prog = st.total * 0.12;
   W.cur.tick(0.1, st, W.def, W.K);
-  ok(st.stage === 'ba_wrong' && W.talks.length === 1, 'hanh vi 1: ba chi duong sai (talk + beacon sai)');
-  ok(W.cur.hud(st, W.def, true).prog.includes("following grandma's (wrong) directions"), 'hud EN m19: ba_wrong name tieng Anh');
-  ok(W.beacons[0].color === 0xffb347 && st.wrong, 'beacon chuyen den diem sai cua bà');
-  closeTalk(W);
-  ok(!W.ctx.state.paused, 'dong talk cua ba');
-  // 2) em trai xoay ghi đông — phải chống lái ngược hướng để nó ngồi im
-  st.prog = st.total * 0.35;
-  W.cur.tick(0.1, st, W.def, W.K);
-  ok(st.stage === 'em_wait' && W.talks.length === 1, 'ba_wrong resolve => em_wait (frac >= baSkipFrac 0.30)');
-  closeTalk(W);
-  ticks(W, 25); // cho qua emT
-  ok(st.stage === 'em' && W.veh.honkCount >= 1, 'hanh vi 2: em trai xoay ghi dong (stage em, honk goi)');
+  ok(st.stage === 'em' && W.veh.honkCount >= 1, 'hanh vi 1: em trai xoay ghi dong (stage em, honk goi)');
   const honks0 = W.veh.honkCount;
   driveTo(W, W.player.state.x, W.player.state.z, 5);
   counterEm(W, st, 40); // chong lai ~4s => calm >= 3
-  ok(st.stage === 'cho_wait' && st.calm >= 3, 'chong lai 3s => em trai ngu (cho_wait)');
+  ok(st.stage === 'ba' && st.calm >= 3, 'chong lai 3s => em trai ngu');
   ok(W.veh.honkCount > honks0, 'còi lap lai trong khi no');
-  st.prog = st.total * 0.6; // qua cong choFrac 0.55
-  ticks(W, 25);
+  // 2) bà chỉ sai đường, chỉ khi bên trái là nước
+  st.prog = st.total * 0.4;
+  W.city.waterAt = () => false; ticks(W, 25);
+  ok(st.stage === 'ba' && !W.talks.length, 'ben trai chua co song: ba chua noi');
+  W.city.waterAt = () => true; W.cur.tick(0.1, st, W.def, W.K);
+  ok(st.stage === 'cho_wait' && W.talks.length === 1, 'hanh vi 2: ba chi duong xuong song');
+  delete W.city.waterAt;
+  closeTalk(W);
+  ok(!W.ctx.state.paused, 'dong talk cua ba');
+  st.prog = st.total * 0.62; // qua cong choFrac 0.6
+  ticks(W, 55);
   ok(st.stage === 'cho' && st.cat && st.cat.parent === W.scene, 'hanh vi 3: chó thay mèo (cat prop xuat hien)');
   // gọi "Cún! Ngồi im!" — chạy chậm gần mèo => chó ngồi im, không mất
   driveTo(W, st.catPt.x, st.catPt.z, 5);
