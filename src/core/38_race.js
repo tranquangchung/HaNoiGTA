@@ -83,6 +83,9 @@ export function createRace(ctx) {
   let wasStoryLive = false;                     // bug153 #10: story-active edge tracker
   let best = 0;                                 // best 2-lap time (s), localStorage
   let lastPrizeDay = -1;                        // game day of the last payout
+  // the day counter starts again at 0 on every page load: a prize won less than one game day (real clock) ago still counts as today's
+  const PRIZE_KEY = 'hanoi36_race_prize';
+  try { const ago = Date.now() - Number(localStorage.getItem(PRIZE_KEY) || 0); if (ago >= 0 && ago < 1200e3) lastPrizeDay = 0; } catch { /* storage blocked */ }
   try { best = parseFloat(localStorage.getItem(BEST_KEY)) || 0; } catch (e) { /* storage */ }
   state.record = best;
 
@@ -489,6 +492,7 @@ export function createRace(ctx) {
     const dayN = (ctx.state && ctx.state.dayN) || 0;
     state.halfPrize = lastPrizeDay === dayN;
     lastPrizeDay = dayN;
+    try { localStorage.setItem(PRIZE_KEY, String(Date.now())); } catch { /* storage blocked */ }
     const pay = (i) => {
       let m = PRIZES[i] || 0;
       if (m > 0 && state.halfPrize) m = Math.floor(m / 2);
