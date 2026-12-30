@@ -14,7 +14,15 @@ const rhythm = (c, o) => {
   const b = P.beacons()[0];
   if (b && dTo(b) > 3) P.drive(b, 3.2, 2); // walk to the table (taps count from anywhere, but play it straight)
 };
-pol.ch5_dzo = rhythm;
+// ch5_dzo: hold Space until nearly out of breath, let go, repeat; arrows keep the glass at the mouth. bad = never lets go
+let breathe = false;
+pol.ch5_dzo = (c, o) => {
+  const G = c.st.G; if (!G) return;
+  if (G.phase !== 'uong') { P.hold('Space', !!o.bad); P.hold('ArrowLeft', 0); P.hold('ArrowRight', 0); breathe = false; return; }
+  if (G.breath > 0.82) breathe = true; else if (G.breath < 0.12) breathe = false;
+  P.hold('Space', o.bad ? 1 : !breathe);
+  P.hold('ArrowLeft', !o.bad && G.drift > 0.2); P.hold('ArrowRight', !o.bad && G.drift < -0.2);
+};
 
 // ch5_lao: same puff rhythm, plus the new wobble round — hold the arrow that
 // counters the lean (bal>0 drifts right, ArrowLeft pushes it back) and Space is inert.

@@ -1,7 +1,8 @@
+import { troDzo } from './tro_dzo.js';
 // src/addons/story_ch5.js
 // Chương 5 — "Bia hơi & tệ nạn" — nhiệm vụ 21–25.
 // Hợp đồng module: CHUNG.md (export đúng 3 tên: CHAPTER, SPOTS, TYPES).
-// KHÔNG import gì cả — mọi thứ lấy từ K (toolkit do khung cấp): THREE, KIT, LAYOUT...
+// Ngoài các trò riêng (tro_*.js) thì mọi thứ lấy từ K (toolkit do khung cấp): THREE, KIT, LAYOUT...
 // Đạo cụ dùng geometry/material DÙNG CHUNG (cache SH) — prop của chương này
 // track trong st.mine và gỡ sạch trong end() (KHÔNG qua K.addProp vì dropProp
 // sẽ dispose geometry chung). NPC/xe đỗ tạo bằng K.makeNpc/K.makeParkedScooter
@@ -142,106 +143,6 @@ export const SPOTS = {
     return { x: 85, z: 55, name: 'nhà Minh' };
   },
 };
-
-// ==================================================================
-// 21. DZÔ ĐÚNG NHỊP — bia hơi Tạ Hiện: dzô theo nhịp cả bàn, trụ tới ly
-// thứ 5 mà không gục. Bấm SPACE lúc "DZÔ!" hiện lên; bấm sớm (chưa hô)
-// hoặc bỏ ly đều say thêm; thanh men đầy là gục => thua.
-// ==================================================================
-function initDzo(st, def, spot, K) {
-  st.mine = []; st.cups = 0; st.drunk = 0;
-  st.round = 'lead'; st.roundT = 0; st.hintT = 0;
-  const bs = K.kerb(spot);   // bàn nhậu + beacon lên vỉa hè, không giữa lòng đường
-  const p0 = K.kerb(K.dryPoint(bs.x + 3, bs.z + 2));
-  const gy = groundAt(K, p0.x, p0.z);
-  // bàn nhựa + 5 ly bia hơi (children[0]=mặt, [1]=chân, [2..6] là ly — hết ly thì scale.y = 0)
-  const table = new K.THREE.Group();
-  table.add(cylM(K, 0xc8b89a, 1.7, 0.08, 0, 0.72, 0));
-  table.add(cylM(K, 0x8a7a5c, 0.14, 0.72, 0, 0.36, 0));
-  for (let i = 0; i < def.params.cups; i++) {
-    const a = (i / def.params.cups) * Math.PI * 2;
-    table.add(cylM(K, 0xf5e9c8, 0.13, 0.22, Math.cos(a) * 0.6, 0.87, Math.sin(a) * 0.6));
-  }
-  table.position.set(p0.x, gy, p0.z);
-  K.ctx.scene.add(table);
-  st.mine.push(table);
-  st.table = table;
-  // bạn nhậu vây bàn: 3 người thường (không tag Béo) — cuối buổi cả bàn quay sang nhìn Minh
-  st.buds = [];
-  const cols = [K.KIT.shirt[0], K.KIT.shirt[2], K.KIT.shirt[3]];
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + 0.7;
-    const g = person(K, cols[i], 1);
-    const sx = p0.x + Math.cos(a) * 1.6, sz = p0.z + Math.sin(a) * 1.6;
-    g.position.set(sx, groundAt(K, sx, sz), sz);
-    K.ctx.scene.add(g);
-    st.mine.push(g);
-    st.buds.push(g);
-  }
-  K.setBeacon([{ x: bs.x, z: bs.z, color: K.KIT.uiGold, h: 18 }]);
-}
-function tickDzo(h, st, def, K) {
-  const P = def.params;
-  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  if (K.dead()) return;
-  if (K.onScooter()) {
-    st.hintT -= h;
-    if (st.hintT <= 0) {
-      st.hintT = 4;
-      K.toast('Xuống xe đã rồi hẵng dzô. Ai lại ngồi trên xe mà uống!', 'No chugging on the bike — park it, Beo is watching.', '#ffd166');
-    }
-    return;
-  }
-  st.roundT += h;
-  if (st.round === 'lead') {
-    if (st.roundT >= P.lead) {
-      st.round = 'open'; st.roundT = 0;
-      K.toast('DZÔ!', 'CHUG!', '#8aff6a');
-      if (K.cue) K.cue('DZÔ!', 'CHUG!', '#8aff6a', P.win + 0.25);
-    }
-  } else if (st.round === 'open') {
-    if (st.roundT > P.win) {
-      // bỏ ly: cả bàn ép rót ly mới — say thêm
-      st.drunk = K.clamp(st.drunk + P.dNoTap, 0, 1);
-      st.round = 'lead'; st.roundT = 0;
-      if (st.drunk >= 1) { K.fail(); return; }
-      K.toast('Chậm mất rồi! Cả bàn bắt uống phạt, say thêm.', 'Missed it — the table pours a new one, and you must down it.', '#ffd166');
-    }
-  }
-}
-function keyDzo(e, st, def, K) {
-  if (!e || e.code !== 'Space' || e.repeat) return false;
-  if (K.onScooter()) return false; // đang cưỡi: Space là phanh, nhả cho main.js
-  const P = def.params;
-  if (st.round === 'open') {
-    st.cups++;
-    st.drunk = K.clamp(st.drunk + P.dDrink, 0, 1);
-    const g = st.table && st.table.children[st.cups + 1]; // +1: children[0] là mặt bàn, [1] là chân
-    if (g && g.scale) g.scale.y = 0.02; // ly đã hết
-    K.toast('DZÔ! Cốc ' + st.cups + '/' + P.cups, 'CHUG! Cup ' + st.cups + '/' + P.cups, '#8aff6a');
-    st.round = 'lead'; st.roundT = 0;
-    if (st.drunk >= 1) { K.fail(); return true; }
-    if (st.cups >= P.cups) { K.succeed(); return true; }
-    return true;
-  }
-  if (st.round === 'lead') {
-    // bấm sớm — chưa hô mà dzô trước
-    st.drunk = K.clamp(st.drunk + P.dSlip, 0, 1);
-    K.toast('Béo chưa hô mà đã uống! Phạt thêm một ngụm, say thêm.', 'Too early — gulp! More drunk.', '#ff4d6d');
-    if (st.drunk >= 1) { K.fail(); return true; }
-  }
-  return true;
-}
-function hudDzo(st, def, en) {
-  const P = def.params;
-  return {
-    prog: en
-      ? 'Beers: ' + st.cups + '/' + P.cups + ' — drunk ' + Math.round(st.drunk * 100) + '% (SPACE when "CHUG!" shows)'
-      : 'Cốc bia: ' + st.cups + '/' + P.cups + ' — men: ' + Math.round(st.drunk * 100) + '% (SPACE lúc hiện "DZÔ!")',
-    bar: 1 - st.drunk,
-  };
-}
-function endDzo(st, def, K) { clearMine(st); }
 
 // ==================================================================
 // 22. CƯỢC TRẬN CẦU — cá độ với hội fan ở góc Phố Cổ: kèo luôn thua 95%.
@@ -1019,7 +920,7 @@ function endHome(st, def, K) {
 
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
-  ch5_dzo: { init: initDzo, tick: tickDzo, hud: hudDzo, key: keyDzo, end: endDzo },
+  ch5_dzo: troDzo,
   ch5_bet: { init: initBet, tick: tickBet, hud: hudBet, key: keyBet, end: endBet },
   ch5_de: { init: initDe, tick: tickDe, hud: hudDe, key: keyDe, end: endDe },
   ch5_lao: { init: initLao, tick: tickLao, hud: hudLao, key: keyLao, end: endLao },
@@ -1043,22 +944,22 @@ export const CHAPTER = {
         objEn: 'Find Beo — Ta Hien beer street (Q to talk)',
       },
       intro: [
-        { sp: 'Béo', vi: 'Mãi keo anh em ơi, dzô! Hôm nay tao bao... cốc đầu tiên! Còn lại tính sau!' },
-        { sp: 'Béo', vi: 'Nghe tao hô "DZÔ!" thì mới uống nhé. Uống linh tinh là gục đấy.' },
-        { sp: 'Minh', vi: 'Uống thì tao không sợ, tao chỉ sợ hai chữ "tính sau".' },
+        { sp: 'Béo', vi: 'Minh ơi, bàn bên thách mình thi uống! Thua là trả tiền bia cả hai bàn!' },
+        { sp: 'Minh', vi: 'Thế thắng thì sao?' },
+        { sp: 'Béo', vi: 'Thắng thì... mày chỉ phải trả bàn mình thôi.' },
       ],
       objective: {
-        vi: 'Ngồi bàn bia hơi Tạ Hiện, dzô đủ 5 cốc mà chưa gục là thắng. Thấy chữ "DZÔ!" hiện lên thì bấm SPACE. Bấm sớm hay bỏ lỡ đều say thêm, say quá là gục. Xong là Minh trả tiền cả bàn.',
-        en: 'Sit at the Ta Hien beer table and down 5 pints without passing out. Hit SPACE when "CHUG!" shows — early taps or skipped glasses grow the drink meter.',
+        vi: 'Thi uống với bàn bên. Béo hô DZÔ! thì giữ Space để tu, nhả ra để thở. Cốc lệch khỏi miệng thì bấm ← → kéo về.',
+        en: 'Out-drink the next table. On "DZÔ!" hold Space to drink, let go to breathe. Arrows pull the glass back to your mouth.',
       },
-      params: { cups: 5, lead: 1.0, win: 0.55, dDrink: 0.16, dNoTap: 0.1, dSlip: 0.14 },
+      params: {},
       success: [
-        { sp: '', vi: 'Hết cốc thứ 5, hóa đơn được đặt xuống bàn. Cả bàn im bặt, quay sang nhìn Minh.' },
+        { sp: '', vi: 'Bàn bên gục cả ba. Hóa đơn được đặt xuống, cả bàn im bặt quay sang nhìn Minh.' },
         { sp: 'Béo', vi: 'Mày mời mà?' },
       ],
       fail: [
-        { sp: '', vi: 'Minh gục xuống bàn. Cả bàn dzô tiếp tới cốc thứ 9.' },
-        { sp: 'Béo', vi: 'Đã bảo nghe tao hô rồi hẵng uống! Hóa đơn cứ để đấy, nó tỉnh rồi uống lại, trả một thể.' },
+        { sp: '', vi: 'Minh gục trước. Bàn bên gọi thêm một đĩa nem, tính vào hóa đơn của Minh.' },
+        { sp: 'Béo', vi: 'Dậy đi Minh! Uống lại ván nữa, tao không mang ví!' },
       ],
       joke: 'Béo mời, Minh trả. Đúng nhịp như mọi lần.',
       captions: [

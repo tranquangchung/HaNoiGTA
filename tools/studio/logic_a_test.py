@@ -67,12 +67,11 @@ DATA = """
       ck('m18 7 potholes',pm(18).holes===7);
       ck('m19 540s hoso, reward 60k inert (pay 0)',pm(19).time===540&&M[19].hoso===true&&M[19].reward===60000&&M[19].pay===0);
       ck('m20 maxMiss 3',pm(20).maxMiss===3);
-      ck('m21 cost 90k, 5 cups, evening 17-23@19',M[21].cost===90000&&pm(21).cups===5&&JSON.stringify(H.HOURS.ch5m21)==='[17,23,19]');
+      ck('m21 cost 90k, evening 17-23@19',M[21].cost===90000&&JSON.stringify(H.HOURS.ch5m21)==='[17,23,19]');
       ck('m22 need=stake 50k odds 9 4 cps lapT 150 loseP .95',M[22].need===50000&&pm(22).stake===50000&&pm(22).odds===9&&pm(22).cps===4&&pm(22).lapT===150&&pm(22).loseP===0.95);
       ck('m23 need=bet 20k result 37 draw 18.5 gate 18.25',M[23].need===20000&&pm(23).bet===20000&&pm(23).result==='37'&&pm(23).drawHour===18.5&&H.GATES.ch5m23.after===18.25);
       ck('m24 need=fee 10k, 4 pipes',M[24].need===10000&&M[24].fee===10000&&pm(24).pipes===4);
       ck('m25 omFee 30k = offNeed, fine 100k, walk/drive free',pm(25).omFee===30000&&pm(25).fine===100000&&pm(25).choices.find(c=>c.route==='om').offNeed===30000&&pm(25).choices.filter(c=>c.route!=='om').every(c=>c.offNeed==null));
-      ck('text=m21 says 5 coc = cups 5',/5 cốc/.test(M[21].objective.vi));
       ck('text=m22 4 markers & one-for-nine',/4 cột mốc/.test(M[22].objective.vi)&&/một ăn chín/.test(M[22].intro[0].vi));
       ck('text=m24 4 điếu & 10 nghìn = pipes/fee',/4 điếu/.test(M[24].objective.vi)&&/10 nghìn/.test(M[24].intro[2].vi));
       ck('text=m23 board says 18:15 / 18:30',/18:15/.test(M[23].giver.objVi)&&/18:30/.test(M[23].giver.objVi));

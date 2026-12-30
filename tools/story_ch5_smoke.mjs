@@ -329,93 +329,26 @@ section('0. hop dong module (CHAPTER/SPOTS/TYPES)');
 }
 
 // ==================================================================
-section('1. mission 21 — dzô đúng nhịp: WIN 5 ly');
+section('1. mission 21 — thi uống với bàn bên: luật chơi');
 {
-  const W = makeWorld({ onFoot: true });
-  const spot = mod.SPOTS.tahien(W.city, W.LAYOUT);
-  const st = begin(W, 'ch5_dzo', spot);
-  ok(st.cups === 0 && st.drunk === 0 && st.round === 'lead', 'trang thai dau: 0 ly, 0 men, round lead');
-  ok(st.mine.length === 4 && st.table.parent === W.scene, 'ban + 3 ban nhậu add vao scene (st.mine = 4)');
-  ok(st.table.children.length === 2 + 5, 'ban co 2 khoi (mat + chan) + 5 ly');
-  ok(W.beacons.length === 1 && W.beacons[0].x === spot.x, 'beacon tai spot nguoi giao');
-  // round lead -> open (hien "DZÔ!") sau P.lead giay
-  ticks(W, 11); // 1.0s lead (0.1*10 >= 1.0)
-  ok(st.round === 'open' && hasToast(W, 'DZÔ!'), 'het lead => round open + toast DZÔ!');
-  // 5 lan dzô dung nhịp => WIN
-  for (let i = 0; i < 5 && !W.result; i++) {
-    if (st.round !== 'open') { st.round = 'open'; st.roundT = 0; }
-    const used = W.cur.key(KEY('Space'), st, W.def, W.K);
-    ok(used === true, 'key Space trong open => true (nuot phim)');
-    if (st.round !== 'open') { ticks(W, 11); } // cho round moi mo cua
-  }
-  ok(W.result === 'win', 'dzô du 5 ly => WIN');
-  ok(Math.abs(st.drunk - 0.8) < 1e-9, '5 ly sach => men 0.80 (duoi 1.0 — truc tuyen win)');
-  ok(st.table.children[6].scale.y === 0.02, 'ly thu 5 da het (children[6].scale.y = 0.02)');
-  ok(st.table.children[1].scale.y === 0.72 && st.table.children[2].scale.y === 0.02, 'chan bàn (children[1], scale.y=0.72) nguyen ven, ly dau (children[2]) da het');
-  ok(hasToast(W, 'Cốc 5/5'), 'toast ly 5/5');
-  const hud = W.cur.hud(st, W.def, false);
-  ok(typeof hud.prog === 'string' && hud.prog.includes('Cốc bia: 5/5') && Math.abs(hud.bar - (1 - st.drunk)) < 1e-9, 'hud VI: prog + bar = 1 - men');
-  const hudEn = W.cur.hud(st, W.def, true);
-  ok(hudEn.prog.includes('Beers: 5/5'), 'hud EN co tieng Anh');
-  W.cur.end(st, W.def, W.K);
-  ok(st.mine.length === 0 && st.mine.every(() => true) && st.buds.every((b) => b.parent === null) && st.table.parent === null, 'end(): ban + ban nhậu goi khoi scene');
-}
-
-section('1b. mission 21 — LOE: bam som (chua hô) lien tuc => men day => gục');
-{
-  const W = makeWorld({ onFoot: true });
-  const st = begin(W, 'ch5_dzo', mod.SPOTS.tahien(W.city, W.LAYOUT));
-  let presses = 0;
-  while (!W.result && presses < 20) { W.cur.key(KEY('Space'), st, W.def, W.K); presses++; }
-  ok(W.result === 'lose', 'bam som 8 lan (0.14/lan) => men >= 1 => LOSE (sau ' + presses + ' lan)');
-  ok(presses === 8, 'dung 8 lan bam (7*0.14=0.98 chua gục, lan 8 => 1.12)');
-  ok(hasToast(W, 'chưa hô'), 'toast bam som');
-  W.cur.end(st, W.def, W.K);
-  ok(st.mine.length === 0, 'end() sau khi thua: don sach');
-}
-
-section('1c. mission 21 — LOE: bo ly (khong bam) lien tuc => men day');
-{
-  const W = makeWorld({ onFoot: true });
-  const st = begin(W, 'ch5_dzo', mod.SPOTS.tahien(W.city, W.LAYOUT));
-  ticks(W, 200); // ~20s: moi round lead(1.0)+win(0.55) => ~12 round bo ly
-  ok(W.result === 'lose' && st.cups === 0, 'bo ly lien tuc => men day => LOSE, khong ly nao duoc tinh');
-  ok(st.drunk >= 1, 'men >= 1 (' + st.drunk.toFixed(2) + ')');
-  W.cur.end(st, W.def, W.K);
-}
-
-section('1d. mission 21 — rang buoc: đang cưỡi xe / paused / dead / phim khac');
-{
-  // đang cưỡi: tick => toast nhac xuong xe (cooldown), round KHONG chay; key Space => false
-  const W = makeWorld({});
-  const st = begin(W, 'ch5_dzo', mod.SPOTS.tahien(W.city, W.LAYOUT));
-  ticks(W, 30);
-  ok(st.roundT === 0 && st.round === 'lead', 'dang cưỡi xe: round dung tich (khong chay)');
-  ok(W.toasts.filter((t) => t.vi.includes('hẵng dzô')).length === 1, 'toast nhac xuong xe co cooldown (1 lan/3s)');
-  ok(W.cur.key(KEY('Space'), st, W.def, W.K) === false, 'dang cưỡi xe: Space tra false (main.js con cho phanh)');
-  W.cur.end(st, W.def, W.K);
-  // paused (dang hoi thoại): tick khong chay round
-  const W2 = makeWorld({ onFoot: true });
-  const st2 = begin(W2, 'ch5_dzo', mod.SPOTS.tahien(W2.city, W2.LAYOUT));
-  W2.ctx.state.paused = true;
-  ticks(W2, 20);
-  ok(st2.roundT === 0, 'paused: tick return som, roundT = 0');
-  W2.ctx.state.paused = false;
-  W2.cur.end(st2, W2.def, W2.K);
-  // dead: tick khong chay
-  const W3 = makeWorld({ onFoot: true });
-  const st3 = begin(W3, 'ch5_dzo', mod.SPOTS.tahien(W3.city, W3.LAYOUT));
-  W3.player.state.dead = true;
-  ticks(W3, 20);
-  ok(st3.roundT === 0 && st3.drunk === 0, 'dead: tick return som');
-  W3.cur.end(st3, W3.def, W3.K);
-  // phim khac Space / repeat => false (khong nuot)
-  const W4 = makeWorld({ onFoot: true });
-  const st4 = begin(W4, 'ch5_dzo', mod.SPOTS.tahien(W4.city, W4.LAYOUT));
-  ok(W4.cur.key(KEY('KeyE'), st4, W4.def, W4.K) === false, 'KeyE => false');
-  ok(W4.cur.key({ code: 'Space', repeat: true }, st4, W4.def, W4.K) === false, 'Space repeat => false');
-  ok(W4.cur.key(null, st4, W4.def, W4.K) === false, 'key(null) => false (khong nem)');
-  W4.cur.end(st4, W4.def, W4.K);
+  const D = await import('file://' + process.cwd() + '/src/addons/tro_dzo.js');
+  const play = (f) => { const G = D.newGame(); let n = 0; while (!G.over && n++ < 60000) { f(G); D.step(G, 1 / 60); } return G; };
+  let br = false;
+  const good = play((G) => {
+    if (G.phase !== 'uong') { br = false; D.release(G); G.dir = 0; return; }
+    if (G.breath > 0.82) br = true; else if (G.breath < 0.12) br = false;
+    if (br) D.release(G); else D.press(G);
+    G.dir = G.drift > 0.2 ? -1 : G.drift < -0.2 ? 1 : 0;
+  });
+  ok(good.over === 'win' && good.wins === 3, 'tu roi tha dung luc => thang');
+  ok(!good.ev.includes('sac') && !good.ev.includes('som'), 'choi dung: khong sac, khong uong som');
+  const idle = play(() => {});
+  ok(idle.over === 'lose' && idle.loss === 3 && idle.wins === 0, 'khong bam gi => thua 3 coc');
+  const G = D.newGame(); while (G.t < 1) D.step(G, 1 / 60); D.press(G);
+  ok(G.wait === 1 && G.ev.includes('som'), 'uong truoc khi ho => bi phat');
+  const H = D.newGame(); while (H.phase !== 'uong') D.step(H, 1 / 60);
+  D.press(H); for (let i = 0; i < 150; i++) D.step(H, 1 / 60);
+  ok(H.ev.includes('sac'), 'giu mai khong tha => sac');
 }
 
 // ==================================================================
