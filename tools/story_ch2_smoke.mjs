@@ -55,6 +55,7 @@ try {
   // bằng hành vi thật khi chưa chạy loadCharLib; paxSpawn trong story.js có
   // fallback makeNpc khi lib null (mission smoke không cần rig).
   writeFileSync(path.join(tmp, '37_scootfleet.mjs'), 'export const buildBiker = () => null;\n');
+  writeFileSync(path.join(tmp, '36_scooter.mjs'), 'export const upgradeScooter = () => null;\n');
   writeFileSync(path.join(tmp, '35_chars.mjs'),
     'export function getLib() { return null; }\n');
 
