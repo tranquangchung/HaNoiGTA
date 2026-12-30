@@ -187,6 +187,7 @@ export function create(ctx) {
 
   // ---------------- state ----------------
   let ev = null;                 // the active event
+  let pup = null;                // the puppet show: its own track, on every evening 19-22h whatever else goes on
   let cd = 40;                   // seconds until the next random event
   let day = 0, lastDayN = null;
   let puppetPaidDay = -1;
@@ -215,7 +216,6 @@ export function create(ctx) {
     } else if (msgVi) toast(msgVi, msgEn, result === 'cancel' ? '#9ad0ff' : '#ff9d5c');
     for (const p of e.people) disposePerson(p);
     for (const o of e.objs) if (o.parent) o.parent.remove(o);
-    if (e.kind === 'puppet') stopPuppetAudio();
     marker.visible = false;
     pwrap.style.display = 'none';
     ehint.style.display = 'none';
@@ -322,6 +322,13 @@ export function create(ctx) {
     // face the viewing promenade
     stage.rotation.y = Math.atan2(VIEW.x - STAGE.x, VIEW.z - STAGE.z);
   }
+  function endPuppet(vi, en) {
+    if (!pup) return;
+    for (const o of pup.objs) if (o.parent) o.parent.remove(o);
+    pup = null;
+    stopPuppetAudio();
+    if (vi) toast(vi, en, '#9ad0ff');
+  }
   function animPuppets(t) { if (show) show.anim(t); }
   function spawnPuppet() {
     if (!stage) buildStage();
@@ -332,7 +339,7 @@ export function create(ctx) {
     e.paid = puppetPaidDay === day;
     e.mx = STAGE.x; e.mz = STAGE.z;
     startPuppetAudio();
-    toast('MÚA RỐI NƯỚC trên hồ Gươm — tới chấm vàng trên bản đồ nhỏ, đứng xem 20 giây',
+    if (!e.paid && !busy()) toast('MÚA RỐI NƯỚC trên hồ Gươm — tới chấm vàng trên bản đồ nhỏ, đứng xem 20 giây',
       'Water puppets on Hoàn Kiếm lake — go to the yellow dot on the minimap, watch for 20 s', '#ffd54a');
     return e;
   }
@@ -517,11 +524,11 @@ export function create(ctx) {
     const hr = hourOf(ctx.state.dayT);
     const d = Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z);
     // somebody already watching sees it to the end
-    if (!e.forced && (hr < 19 || hr >= 22) && !(d < 40 && !e.paid && e.watch > 0)) { end('cancel', 'Buổi múa rối đã kết thúc', 'The puppet show is over'); return; }
-    if (d > 220) { end('cancel'); return; }   // VIEC #1: same 220 m cut-off
+    if (!e.forced && (hr < 19 || hr >= 22) && !(d < 40 && !e.paid && e.watch > 0)) { endPuppet('Buổi múa rối đã kết thúc', 'The puppet show is over'); return; }
+    if (d > 220) { endPuppet(); return; }   // VIEC #1: same 220 m cut-off
     if (!au) startPuppetAudio();   // the game audio may start after the show
     tickPuppetAudio();
-    if (!e.paid && d < 40) {
+    if (!e.paid && d < 40 && !busy()) {
       e.watch += h;
       if (e.watch >= 20) {
         e.paid = true; puppetPaidDay = day;
@@ -537,16 +544,16 @@ export function create(ctx) {
 
   function spawn(kind, force) {
     if (ev || busy()) return null;
+    if (kind === 'puppet') { if (!pup) { pup = spawnPuppet(); stats.spawned++; } return pup; }
     if (!pol.claim('events', force)) return null;   // VIEC #1: one event per 90 s, all modules
     let e = null;
     if (kind === 'snatch') e = spawnSnatch();
     else if (kind === 'crash') e = spawnCrash();
     else if (kind === 'stalled') e = spawnStalled();
-    else if (kind === 'puppet') e = spawnPuppet();
     if (!e) { pol.unclaim(); return null; }
     ev = e;
     stats.spawned++;
-    marker.visible = kind !== 'puppet';   // the lit stage is its own landmark
+    marker.visible = true;
     return e;
   }
 
@@ -561,6 +568,10 @@ export function create(ctx) {
     setWalking(walkingWanted());
     if (walk.on && walk.rend) stepWalking(h);
 
+    const hr0 = hourOf(ctx.state.dayT);
+    if (!pup && hr0 >= 19 && hr0 < 22 && Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z) < 200) spawn('puppet');
+    if (pup) updPuppet(pup, h);
+
     if (ev) {
       // LOI #15: a running street event CANCELS when a story mission starts (Q3
       // fix 1285f26c). An earlier freeze (return before this line) hid that path,
@@ -570,13 +581,11 @@ export function create(ctx) {
       if (ps.dead) return;
       const e = ev;
       e.t += h;
-      if (e.kind !== 'puppet') {   // closest approach, so a walk-away is told apart from a never-engaged event
-        const d = Math.hypot(ps.x - e.mx, ps.z - e.mz);
-        if (d < e.minD) e.minD = d;
-      }
+      const d = Math.hypot(ps.x - e.mx, ps.z - e.mz);   // closest approach, so a walk-away is told apart from a never-engaged event
+      if (d < e.minD) e.minD = d;
       if (e.timeout && e.t > e.timeout) {
         end('timeout', NAMES[e.kind][0] + ' — hết thời gian', NAMES[e.kind][1] + ' — time is up');
-      } else if (e.kind !== 'puppet' && Math.hypot(ps.x - e.mx, ps.z - e.mz) > Math.max(220, e.farD || 0)) {
+      } else if (d > Math.max(220, e.farD || 0)) {
         // VIEC #1: gone at 220 m (was 450). code32: name the event that was
         // missed; if the player never came near (>130 m) it ends in silence.
         if (e.minD > 130) end('cancel', null, null);
@@ -585,13 +594,11 @@ export function create(ctx) {
       else if (e.kind === 'crash') updHelp(e, h, 5, 3.5, 'Đã gọi 115 — người bị nạn an toàn. 📱 Facebook: "Người tốt việc tốt ở Hà Nội" · 1,2k ❤',
         'Called 115 — the rider is safe. 📱 Facebook: "Good Samaritan in Hanoi" · 1.2k ❤');
       else if (e.kind === 'stalled') updHelp(e, h, e.need || 4, 4.2, 'Đẩy giúp xe hỏng — anh bạn cảm ơn! 🙏', 'Pushed the dead scooter to the kerb — its owner thanks you! 🙏');
-      else if (e.kind === 'puppet') updPuppet(e, h);
     } else if (!busy()) {
       const hr = hourOf(ctx.state.dayT);
-      if (hr >= 19 && hr < 22 && Math.hypot(ps.x - STAGE.x, ps.z - STAGE.z) < 200) spawn('puppet');   // inside the 220 m cut-off, or it is announced and cancelled at once
       // VIEC code136: khuya 23:00-06:00 phố vắng — không sinh sự kiện đường phố
       // mới (nạn nhân đứng một mình 2 giờ đêm là vô lý); sự kiện đang chạy vẫn chạy hết
-      else if (hr >= 6 && hr < 23) {
+      if (hr >= 6 && hr < 23) {
         cd -= h;
         if (cd <= 0) {
           cd = 15;   // retry soon if no valid spot was found
@@ -617,7 +624,7 @@ export function create(ctx) {
       // VIEC code60: live distance chip + clear action prompt (the spawn toast
       // number was frozen at spawn time; this one updates as the player moves)
       let dHint = 0;
-      if (ev.kind !== 'puppet') {
+      {
         dHint = distTo(ev.mx, ev.mz);
         const near = ev.helpR ? dHint < ev.helpR + 2 : dHint < 4;
         if (ev.kind === 'crash') ehint.textContent = near
@@ -630,7 +637,7 @@ export function create(ctx) {
           ? 'Tông hoặc xuống xe đấm (F/G)'
           : 'CƯỚP GIẬT · cách bạn ' + dHint + ' m · tông hoặc xuống xe đấm (F/G)';
         ehint.style.display = 'block';
-      } else ehint.style.display = 'none';
+      }
       // VIEC code50 #3: progress bar for the help-type events (push / call 115);
       // VIEC code60: also shown while standing near, so the action reads before
       // any progress exists
@@ -639,10 +646,10 @@ export function create(ctx) {
         pfill.style.width = Math.min(100, Math.round(ev.help / ev.need * 100)) + '%';
         pwrap.style.display = 'block';
       } else pwrap.style.display = 'none';
-      if (ev.kind === 'puppet') {
-        animPuppets(ft);
-        M.gold.emissiveIntensity = 0.5 + 0.8 * (ctx.night || 0);
-      }
+    }
+    if (pup) {
+      animPuppets(ft);
+      M.gold.emissiveIntensity = 0.5 + 0.8 * (ctx.night || 0);
     }
     if (walk.on) {
       for (const p of walk.props) p.rotation.y = ft * 3;
@@ -650,13 +657,15 @@ export function create(ctx) {
     }
   }
 
+  const evNow = () => ev || (pup && !pup.paid ? pup : null);   // what the small map points at
   if (ctx.hud && typeof ctx.hud.addMapLayer === 'function') {
     ctx.hud.addMapLayer((g, W2M, S, big) => {
-      if (big && !(ev && ev.kind === 'puppet')) {      // always on the big map, or nobody finds the show
+      if (big) {      // always on the big map, or nobody finds the show
         const [px, py] = W2M(VIEW.x, VIEW.z);
         if (px > 0 && py > 0 && px < S && py < S) { drawIcon(g, 'puppet', px, py, S / 75); if (g.note) g.note(px, py, S / 55, 'Múa rối nước, diễn từ 19h đến 22h'); }
       }
-      if (!ev) return;
+      const ev = evNow();
+      if (!ev || (big && ev.kind === 'puppet')) return;
       const k = S / 360, r = (big ? 6 : 7) * k * (1 + 0.25 * Math.sin(ft * 6));
       // VIEC #1: dot clamped to the map edge + an outward arrow + metres, so the
       // event stays findable even when its dot falls off the small map.
@@ -690,6 +699,12 @@ export function create(ctx) {
     });
   }
 
+  function describe(ev) {
+      const o = { kind: ev.kind, phase: ev.phase, t: ev.t, x: ev.x, z: ev.z, mx: ev.mx, mz: ev.mz, help: ev.help };
+      if (ev.th) { o.thief = { x: ev.th.x, z: ev.th.z, speed: ev.th.speed }; o.victim = ev.victim; o.bag = ev.bag || null; }
+      if (ev.kind === 'puppet') { o.watch = ev.watch; o.paid = ev.paid; o.audio = !!au; }
+      return o;
+  }
   const api = {
     id: 'events', update, frame,
     helpTitle: ['Sự kiện đường phố', 'Street events'],
@@ -699,7 +714,7 @@ export function create(ctx) {
       { key: 'F/G', vi: 'Cướp giật: tông hoặc đấm/đá tên cướp, nhặt túi trả lại (+60.000₫)', en: 'Bag snatcher: ram or punch/kick him, return the bag (+60,000₫)' },
       { key: '—', vi: 'Tai nạn: đứng cạnh người bị nạn 5 giây gọi 115 (+50.000₫)', en: 'Accident: stay with the injured rider 5 s to call 115 (+50,000₫)' },
       { key: '—', vi: 'Xe hỏng bên lề: đứng cạnh xe 4 giây để đẩy giúp (+40.000₫)', en: 'Dead scooter at the kerb: stay next to it 4 s to push (+40,000₫)' },
-      { key: '—', vi: 'Múa rối nước 19–22h bờ đông bắc hồ Gươm: xem 20 giây (mỗi tối 1 lần)', en: 'Water puppets 19–22h, NE shore of Hoàn Kiếm: watch 20 s (once a night)' },
+      { key: '—', vi: 'Múa rối nước 19–22h bờ đông bắc hồ Gươm: diễn liên tục, xem 20 giây là đầy thể lực (mỗi tối 1 lần)', en: 'Water puppets 19–22h, NE shore of Hoàn Kiếm: watch 20 s (once a night)' },
       { key: '—', vi: 'Phố đi bộ: tối cuối tuần (mỗi ngày thứ 7) quanh hồ Gươm', en: 'Walking street: weekend evenings (every 7th day) around the lake' },
     ],
     debugSpawn(kind, force) {
@@ -707,15 +722,14 @@ export function create(ctx) {
       if (e && kind === 'puppet') e.forced = true;
       return e ? { kind: e.kind, x: e.x, z: e.z, mx: e.mx, mz: e.mz } : null;
     },
-    cancel() { end('cancel'); },
+    cancel() { if (ev) end('cancel'); else endPuppet(); },
     debugAge(sec) { if (ev) ev.t += sec; },   // tests: jump towards the timeout
     get active() {
-      if (!ev) return null;
-      const o = { kind: ev.kind, phase: ev.phase, t: ev.t, x: ev.x, z: ev.z, mx: ev.mx, mz: ev.mz, help: ev.help };
-      if (ev.th) { o.thief = { x: ev.th.x, z: ev.th.z, speed: ev.th.speed }; o.victim = ev.victim; o.bag = ev.bag || null; }
-      if (ev.kind === 'puppet') { o.watch = ev.watch; o.paid = ev.paid; o.audio = !!au; }
-      return o;
+      const ev0 = ev || pup;
+      if (!ev0) return null;
+      return describe(ev0);
     },
+    get puppet() { return pup ? describe(pup) : null; },
     get stats() { return stats; },
     get day() { return day; }, set day(v) { day = v | 0; },
     get walking() { return walk.on; },
