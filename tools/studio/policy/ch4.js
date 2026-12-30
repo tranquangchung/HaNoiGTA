@@ -86,4 +86,26 @@ pol.ch4_family = (c, o) => {
     P.hold('ArrowLeft', st.emDir < 0); P.hold('ArrowRight', st.emDir > 0); st.emK = true;
   } else if (st.emK) { st.emK = false; P.hold('ArrowLeft', false); P.hold('ArrowRight', false); }
 };
+
+// m20 — minesweeper in the market: arrow keys hop cells, st.hint() is the first
+// deducible step toward the back gate. GOOD paces ~1 hop/1.5s; BAD steps on cops
+// on purpose until hit twice (send-back replays in place, nothing is lost), then
+// finishes via hint. No fail branch exists — careless play just costs hops.
+let mpCd = 0;
+const mpDir = (dr, dc) => (dr < 0 ? 'ArrowUp' : dr > 0 ? 'ArrowDown' : dc < 0 ? 'ArrowLeft' : 'ArrowRight');
+pol.ch4_matphuc = (c, o) => {
+  const st = c.st, G = st && st.G;
+  if (!G || st.over || st.won || st.anim || (GH.state && GH.state.paused)) return;
+  if ((mpCd -= 1 / 60) > 0) return;
+  mpCd = 0.9;
+  if (o.bad && G.hits < 2) {   // deliberate: hop onto an adjacent cop cell
+    const r = Math.floor(G.pos / 8), cc = G.pos % 8;
+    for (const d of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const nr = r + d[0], nc = cc + d[1], t = nr * 8 + nc;
+      if (nr >= 0 && nr < 9 && nc >= 0 && nc < 8 && G.mines[t] && !G.seen[t]) { P.tap(mpDir(d[0], d[1])); return; }
+    }
+  }
+  const h = st.hint && st.hint();
+  if (h) P.tap(mpDir(h.dr, h.dc));
+};
 })();

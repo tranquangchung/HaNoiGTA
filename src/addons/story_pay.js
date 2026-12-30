@@ -13,7 +13,7 @@ export const PAY_LINES = {
   ch4m16: 'Cô bán hàng trả {P}. Mỗi tội cái lưng thì không ai đền.',
   ch4m17: 'Thương lái đếm lợn trước, đếm tiền sau: {P}.',
   ch4m18: 'Thợ bánh trả {P}, tay còn run hơn cả tay lái của Minh.',
-  ch4m20: 'Bà bán quà trả {P}, một tay đưa tiền, một tay bịt mũi.',
+  ch4m20: 'Bà bán quà trả {P}, tay vẫn còn mùi cá.',
   ch6m27: 'Năm đơn được {P} tiền ship. Riêng khách "5 phút nữa em xuống" đáng ra phải tính thêm tiền trông xe.',
   ch7m31: 'Tiền thưởng về nhất: {P}. Tùng đưa mà tay không chịu buông.',
   ch7m34: 'Thợ Cường dán cho cái tem lên xe: "Xe này có bằng lái".',
