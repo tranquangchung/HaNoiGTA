@@ -199,7 +199,8 @@ export function create(ctx) {
   const pol = makePolicy(ctx);   // code57 VIEC #1: mission/Grap/dialog gate + 90 s gap
   const storyOn = () => { try { return !!(ctx.story && ctx.story.isActive && ctx.story.isActive()); } catch { return false; } };
   const missionBusy = () => storyOn() || pol.missionBusy();
-  const busy = () => missionBusy() || ps.dead;
+  const folk = () => { const f = ctx.danfolk || {}, d = ctx.danfolkDacau; return !!((f.kite && f.kite.state().active) || (f.loco && f.loco.state().active) || (d && d.thu && d.thu.active)); };
+  const busy = () => missionBusy() || ps.dead || folk();   // nobody breaks down in the middle of a game
 
   function end(result, msgVi, msgEn) {
     if (!ev) return;
