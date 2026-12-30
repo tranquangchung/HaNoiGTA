@@ -28,7 +28,7 @@ const RB_AHEAD = 140;                    // m along the route to the roadblock
 const RB_COOLDOWN = 15;
 const FLAT_T = 8, FLAT_VMAX = 7;         // blown tyres: seconds, speed cap m/s
 // low and ahead of the suspect: at 55 m overhead nobody ever saw it (owner 29/12)
-const HELI_ALT = 9.5, HELI_R = 42, HELI_FUEL = 90;
+const HELI_ALT = 7.5, HELI_R = 42, HELI_FUEL = 90;
 const CHATTER_GAP = 13;
 
 // colour names from a hex (HSL buckets)
@@ -345,29 +345,46 @@ export function create(ctx) {
         heli[k].position.copy(hub).add(root.position);
       }
       fan.parent.remove(fan);
+      // paint over the maker's lettering (a foreign police name and number)
+      root.traverse((o) => {
+        const im = o.isMesh && o.material.map && o.material.map.image;
+        if (!im || !im.width || o.material.map.userData.painted) return;
+        const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+        const x = c.getContext('2d'), k = im.width / 500; x.drawImage(im, 0, 0); x.fillStyle = '#1a1c62';
+        for (const r of [[388, 90, 48, 76], [206, 348, 49, 76], [203, 60, 18, 46], [264, 58, 20, 46]]) x.fillRect(r[0] * k, r[1] * k, r[2] * k, r[3] * k);
+        const t2 = o.material.map.clone(); t2.image = c; t2.source = new THREE.Source(c); t2.userData.painted = true; t2.needsUpdate = true;
+        o.material = o.material.clone(); o.material.map = t2;
+      });
       // "CÔNG AN" canvas decals, one per cabin side
       const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
       const c2 = cv.getContext('2d');
       c2.font = 'bold 84px sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
-      c2.fillStyle = '#123c8c'; c2.fillText('CÔNG AN', 256, 68);
+      c2.fillStyle = '#ffffff'; c2.fillText('CÔNG AN', 256, 68);
       const tex = new THREE.CanvasTexture(cv);
       const dm = new THREE.MeshLambertMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
-      const pg = new THREE.PlaneGeometry(2.4, 0.6);
+      const pg = new THREE.PlaneGeometry(1.7, 0.42);
       for (const s of [1, -1]) {
         const p = new THREE.Mesh(pg, dm);
-        p.position.set(s * 0.8, -0.5, 1.4);
+        p.position.set(s * 0.9, -0.35, 0.1);
         p.rotation.y = s * Math.PI / 2;
         p.userData.noCast = true; p.frustumCulled = false;
         g.add(p);
       }
     });
     // searchlight: unit cone with the apex at the origin, opening along -Y
-    const cg = new THREE.ConeGeometry(1, 1, 20, 1, true); cg.translate(0, -0.5, 0);
-    const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.13, depthWrite: false,
-      blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    // soft at the rim and fading towards the ground: a hard cone looked like a grey pipe
+    const cg = new THREE.CylinderGeometry(0.07, 1, 1, 28, 1, true); cg.translate(0, -0.5, 0);
+    const lightMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { k: { value: 0 } },
+      vertexShader: 'varying float t;varying vec3 n,e;void main(){t=-position.y;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*vec3(normal.x,0.,normal.z));e=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
+      fragmentShader: 'uniform float k;varying float t;varying vec3 n,e;void main(){float r=pow(abs(dot(normalize(n),normalize(e))),2.2);gl_FragColor=vec4(vec3(1.,.95,.82)*k*r*mix(1.,.12,t),1.);}' });
     heli.cone = new THREE.Mesh(cg, lightMat);
-    const sg = new THREE.CircleGeometry(1, 28); sg.rotateX(-Math.PI / 2);
-    heli.spot = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0.35,
+    const sc = document.createElement('canvas'); sc.width = sc.height = 128;
+    const s2 = sc.getContext('2d'), sr = s2.createRadialGradient(64, 64, 0, 64, 64, 64);
+    sr.addColorStop(0, 'rgba(255,244,214,1)'); sr.addColorStop(0.55, 'rgba(255,240,205,.62)'); sr.addColorStop(0.8, 'rgba(255,236,196,.2)'); sr.addColorStop(1, 'rgba(255,236,196,0)');
+    s2.fillStyle = sr; s2.fillRect(0, 0, 128, 128);
+    const sg = new THREE.PlaneGeometry(2, 2); sg.rotateX(-Math.PI / 2);
+    heli.spot = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, opacity: 0.5,
       depthWrite: false, blending: THREE.AdditiveBlending }));
     for (const m of [heli.cone, heli.spot]) { m.castShadow = false; m.userData.noCast = true; m.frustumCulled = false; }
   }
@@ -385,7 +402,7 @@ export function create(ctx) {
     if (heliCovered(x, z)) return false;
     return Math.hypot(heli.tx - x, heli.tz - z) < 24;                // the light / camera is on him
   }
-  const HELI_GAPS = [[0, 42], [0, 32], [0.2, 40], [-0.2, 40], [0.4, 34], [-0.4, 34], [0, 54]];
+  const HELI_GAPS = [[0, 30], [0, 24], [0, 38], [0.2, 30], [-0.2, 30], [0.4, 26], [-0.4, 26], [0, 46]];
   // top of the tallest house under the rotor disc, 0 over open street
   const roofAt = (x, z) => {
     let top = 0;
@@ -438,7 +455,7 @@ export function create(ctx) {
       }
       const b = heli.gap, sw = heli.dir + b.da + Math.sin(heli.a) * 0.05;
       gx = heli.tx + Math.sin(sw) * b.r; gz = heli.tz + Math.cos(sw) * b.r;
-      gy = Math.max(HELI_ALT + Math.sin(heli.a * 1.7) * 0.8, b.top + 4, roofAt(heli.x, heli.z) + 4);
+      gy = Math.max(HELI_ALT + Math.sin(heli.a * 1.7) * 0.8, b.top + 2.6, roofAt(heli.x, heli.z) + 2.6);
     }
     const dx = gx - heli.x, dz = gz - heli.z, dy = gy - heli.y, d = Math.hypot(dx, dz);
     const vmax = (heli.leaving ? 34 : 48) * h;
@@ -503,17 +520,17 @@ export function create(ctx) {
     if (night > 0.3 && !heli.leaving) {
       if (!heli.cone.parent) ctx.scene.add(heli.cone, heli.spot);
       const hx = heli.x - heli.tx, hz = heli.z - heli.tz, hd = Math.max(1, Math.hypot(hx, hz));
-      const lx = heli.tx + hx / hd * 7, lz = heli.tz + hz / hd * 7;      // the pool of light lies 7 m ahead of him
+      const lx = heli.tx + hx / hd * 3, lz = heli.tz + hz / hd * 3;      // the pool of light lies just ahead of him
       const len = Math.max(1, Math.hypot(lx - heli.x, heli.y, lz - heli.z));
       _v.set(lx - heli.x, -heli.y + 0.1, lz - heli.z).normalize();
       _q.setFromUnitVectors(_up.set(0, -1, 0), _v);
       heli.cone.position.set(heli.x, heli.y - 1.2, heli.z);
       heli.cone.quaternion.copy(_q);
-      const rad = Math.min(2, len * 0.05);
+      const rad = Math.min(5, len * 0.14);
       heli.cone.scale.set(rad, len, rad);
       heli.spot.position.set(lx, 0.12 + (city.groundY ? city.groundY(lx, lz) || 0 : 0), lz);
-      heli.spot.scale.setScalar(3);
-      heli.cone.material.opacity = 0.08 + 0.1 * night;
+      heli.spot.scale.setScalar(rad * 1.5);
+      heli.cone.material.uniforms.k.value = 0.3 * night;
     } else hideLight();
   }
 
