@@ -1,5 +1,5 @@
 // Q2 real-play policies — ch8: m36 kho báu (key minigame), m37 đi giải quyết (stern ride),
-// m38 nhận việc Đại ca (talk only), m39 trai phố về làng (sandal fight),
+// m38 rồng rắn lên mây (snake), m39 trai phố về làng (sandal fight),
 // m40 đinh tặc (chase the nail scatterer).
 // All ch8 choice dialogs are SHUFFLED at runtime → picks match by keyword, never index,
 // and every pick is clamped to dlg.ch.length-1 (a 2-choice dialog + index 2 = UILOOP).
@@ -41,9 +41,60 @@
     if (b.length) P.drive(b[0], o.bad ? 28 : 10, -1);
   };
 
-  pol.ch8_deal = (c, o) => {
-    o.pick = (dlg) => o.bad ? pickIdx(dlg, /Từ chối/) : pickIdx(dlg, /Nhận việc/);
-    // talk only; declining re-asks up to maxDecline then fails
+  // RỒNG RẮN (m38): arrow-key snake bot; same brain as tools/rongran_rules.mjs.
+  // G lives at st.G; turns go through real key taps (mission swallows arrows in
+  // capture). Good: chase the nearest kid (lead panicked runners, keep tail
+  // clearance, commit when close). Bad: dive at the fence — crashes in place,
+  // replays from there, never stuck (there is no fail state).
+  const RR_DIRS = [[0, -1, 'ArrowUp'], [0, 1, 'ArrowDown'], [1, 0, 'ArrowRight'], [-1, 0, 'ArrowLeft']];
+  const rrClear = (G, dx, dz) => {
+    let last = 0;
+    for (const d of [0.8, 1.6, 2.4, 3.2, 4.0, 4.8, 5.6, 6.4]) {
+      const x = G.head.x + dx * d, z = G.head.z + dz * d;
+      if (Math.abs(x) > G.hl - 0.35 || Math.abs(z) > G.hl - 0.35) return last;
+      for (const o of G.obst) if (Math.hypot(x - o.x, z - o.z) < o.r + 0.28) return last;
+      for (let i = 2; i < G.tail.length; i++) if (Math.hypot(x - G.tail[i].x, z - G.tail[i].z) < 0.85) return last;
+      last = d;
+    }
+    return last;
+  };
+  pol.ch8_rongran = (c, o) => {
+    const G = c.st && c.st.G;
+    if (!G || G.over || G.phase !== 'play') return;
+    let tx, tz, need;
+    if (o.bad) { tx = Math.abs(G.head.x) > Math.abs(G.head.z) ? Math.sign(G.head.x) * 20 : G.head.x; tz = Math.abs(G.head.x) > Math.abs(G.head.z) ? G.head.z : Math.sign(G.head.z || 1) * 20; need = 0; }
+    else {
+      let tgt = null, best = 1e9;
+      for (const k of G.kids) {
+        const lead = k.beo ? 0.3 : 0.7;
+        const px = k.x + Math.sin(k.h) * k.spd * lead, pz = k.z + Math.cos(k.h) * k.spd * lead;
+        let near = 99;
+        for (let i = 2; i < G.tail.length; i++) near = Math.min(near, Math.hypot(px - G.tail[i].x, pz - G.tail[i].z));
+        const d = Math.hypot(px - G.head.x, pz - G.head.z) * (k.beo ? 0.25 : 1) + (near < 1.6 ? 6 : 0);
+        if (d < best) { best = d; tgt = { x: px, z: pz }; }
+      }
+      if (!tgt) { P.relAll(); return; }
+      tx = tgt.x; tz = tgt.z;
+      need = Math.hypot(tx - G.head.x, tz - G.head.z) < 8 ? 1.6 : 4.8;
+    }
+    let pick = null, pb = 1e9;
+    for (const [dx, dz] of RR_DIRS) {
+      if (dx === -G.dir.x && dz === -G.dir.z) continue;
+      if (rrClear(G, dx, dz) < need) continue;
+      let d = Math.hypot(tx - (G.head.x + dx * 4.5), tz - (G.head.z + dz * 4.5));
+      if (dx === G.dir.x && dz === G.dir.z) d -= 1.0;
+      if (d < pb) { pb = d; pick = [dx, dz]; }
+    }
+    if (!pick && !o.bad) {
+      for (const [dx, dz] of RR_DIRS) {
+        if (dx === -G.dir.x && dz === -G.dir.z) continue;
+        const cl = rrClear(G, dx, dz);
+        const d = Math.hypot(tx - (G.head.x + dx * 4.5), tz - (G.head.z + dz * 4.5)) - cl * 2.5;
+        if (d < pb) { pb = d; pick = [dx, dz]; }
+      }
+    }
+    if (!pick) return;
+    for (const [dx, dz, key] of RR_DIRS) if (dx === pick[0] && dz === pick[1] && (dx !== G.dir.x || dz !== G.dir.z)) P.tap(key);
   };
 
   // NÉM DÉP (code164): real-key minigame bot. G lives at st.nd.G; the mount

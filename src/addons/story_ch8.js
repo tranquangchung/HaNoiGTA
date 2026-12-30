@@ -12,14 +12,16 @@
 //   đăng ký type + thoại (hết giờ là chơi lại tại chỗ, không fail nhiệm vụ).
 // - m37 (giữ mặt nghiêm): thanh căng 0..1; sự kiện theo CỬA -progress (chắn hơn đồng
 //   hồ vì tuyến đường ngắn, người chơi có thể tới sớm/muộn).
-// - m38 (Đại ca): thuần hội thoại; từ chối thì hỏi lại, từ chối quá maxDecline lần là
-//   mất cơ hội (fail nhưng nhiệm vụ thử lại được).
+// - m38 (Rồng rắn lên mây): trò rắn săn mồi trẻ mẫu giáo trong tro_rongran.js; chạm
+//   cháu nào thì cháu đấy nối đuôi, đủ 14 cháu là bắt Béo → thắng. Tự đâm thì ngã tại
+//   chỗ, bắt lại, không thua.
 // - m39 (trai phố về làng): giao hoa tới cổng làng, trai làng chặn, ném dép thắng thì vào.
 // - m40 (đinh tặc): đuổi thằng rải đinh quanh phố cổ, tông trúng 3 lần. Trò nằm trong
 //   tro_dinhtac.js; chương này chỉ đăng ký type + thoại.
 
 import { troDinhTac } from './tro_dinhtac.js';
 import { troKhobau } from './tro_khobau.js';
+import { troRongRan } from './tro_rongran.js';
 
 // ------------------------------------------------------------------ helper chung
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
@@ -222,69 +224,6 @@ function hudStern(st, def, en) {
   };
 }
 function endStern(st) { st.talking = false; st.over = true; }
-
-// ------------------------------------------------------------------ nhiệm vụ 38 — nhận việc Đại ca
-// Thuần hội thoại: hỏi nhận việc (trễ talkDelay giây để intro kịp đóng). Nhận -> succeed
-// kèm pre-talk verbatim ("Không hỏi, không mở, không chậm." / "Lái."). Từ chối -> Đại ca
-// hỏi lại với lời lẽ tăng dần; từ chối đủ maxDecline lần là mất cơ hội (fail, thử lại được).
-const DEAL_ACCEPT = [
-  { sp: 'Đại ca', vi: 'Tốt. Không hỏi, không mở, không chậm.' },
-  { sp: 'Minh', vi: 'Thế... thế em được làm gì ạ?' },
-  { sp: 'Đại ca', vi: 'Lái.' },
-];
-const DEAL_ASK_FIRST = [
-  { sp: 'Đại ca', vi: 'Sao? Nhận việc không?' },
-];
-const DEAL_ASK_2 = [
-  { sp: 'Đại ca', vi: 'Anh hỏi lại nhé. Lương trả tiền mặt, có cơm trưa.' },
-  { sp: 'Đại ca', vi: 'Người ta xếp hàng xin việc này đấy. Nhận không?' },
-];
-const DEAL_ASK_3 = [
-  { sp: 'Đại ca', vi: 'Anh hỏi lần cuối. Thêm cả tiền xăng, tiền gửi xe.' },
-  { sp: 'Đại ca', vi: 'Có thưởng Tết nữa. Nhận hay không?' },
-];
-
-function initDeal(st, def, spot, K) {
-  const P = def.params;
-  st.declined = 0; st.talking = false; st.over = false;
-  st.talkT = P.talkDelay; st.asked = false;
-  K.toast('Khách kính đen đang chờ ở số 5 Hàng Bạc, tới nói chuyện đi...', 'The man in dark glasses waits at Hang Bac #5 — go talk to him...', '#ffd166');
-}
-function askDeal(st, def, K) {
-  const P = def.params;
-  st.talking = true;
-  const lines = st.declined <= 0 ? DEAL_ASK_FIRST : st.declined === 1 ? DEAL_ASK_2 : DEAL_ASK_3;
-  K.talk(lines, {
-    choices: shuffle([
-      { vi: 'Nhận việc', act: 'accept' },
-      { vi: 'Từ chối — để hôm khác', act: 'decline' },
-    ]),
-    onPick: (c) => {
-      st.talking = false;
-      if (c.act === 'accept') { st.over = true; K.succeed(DEAL_ACCEPT); return; }
-      st.declined++;
-      if (st.declined >= P.maxDecline) { st.over = true; K.fail(); return; }
-      K.toast('Đại ca chưa hài lòng — hỏi lại (' + st.declined + '/' + P.maxDecline + ')', 'The Big Brother is not satisfied — asking again (' + st.declined + '/' + P.maxDecline + ')', '#ffd166');
-      askDeal(st, def, K);
-    },
-  });
-}
-function tickDeal(h, st, def, K) {
-  if (st.over) return;
-  if (st.talking) return;
-  if (st.asked) return;
-  st.talkT -= h;
-  if (st.talkT <= 0) { st.asked = true; askDeal(st, def, K); }
-}
-function hudDeal(st, def, en) {
-  const P = def.params;
-  return {
-    prog: en ? 'Negotiating with the Big Brother — declined ' + (st.declined || 0) + '/' + P.maxDecline
-      : 'Thương lượng với Đại ca — từ chối ' + (st.declined || 0) + '/' + P.maxDecline,
-    bar: -1,
-  };
-}
-function endDeal(st) { st.talking = false; st.over = true; }
 
 // ------------------------------------------------------------------ nhiệm vụ 39 — Trai phố về làng
 // Đại ca nhờ mang bó hoa về làng cho Thắm. Các pha: 'go' — chạy tới cổng làng (lá cờ);
@@ -520,6 +459,13 @@ export const SPOTS = {
     const step = (LAYOUT && LAYOUT.oqStreet) || 62;
     return { x: lay.x0 + 3 * step, z: lay.z1 - 2 * step, name: 'số 5 Hàng Bạc' };
   },
+  // Vườn hoa gần hồ Gươm (m38 — Rồng rắn lên mây). Không có POI vườn hoa nên lấy bãi
+  // đất trống góc 0.25 rad, cách tâm hồ 318 m (nền gạch + rào hoa trò tự dựng); noSnap
+  // vì sân nằm trên cỏ, không phải vỉa hè.
+  vuonho: (city, LAYOUT) => {
+    const lake = (LAYOUT && LAYOUT.lake) || (city && city.pois && city.pois.lake) || { x: 0, z: 0 };
+    return { x: lake.x + Math.cos(0.35) * 318, z: lake.z + Math.sin(0.35) * 318, name: 'vườn hoa gần hồ Gươm', noSnap: true };
+  },
   // Làng ven đô (m39). Bản đồ không có POI Việt Hưng nên lấy rìa phía bắc
   // của khu đô thị mới (LAYOUT.modern) làm "vùng ven" phù hợp nhất; ghi vào báo cáo.
   lang: (city, LAYOUT) => {
@@ -549,7 +495,7 @@ export const SPOTS = {
 export const TYPES = {
   ch8_khobau: troKhobau,
   ch8_stern: { init: initStern, tick: tickStern, hud: hudStern, key: () => false, end: endStern },
-  ch8_deal: { init: initDeal, tick: tickDeal, hud: hudDeal, key: () => false, end: endDeal },
+  ch8_rongran: troRongRan,
   // _ndp: smoke/testInject module tro_nemdep thật (dynamic import không chạy được
   // khi nạp file qua data-URL); trình duyệt thì import động tự nạp.
   ch8_lang: { init: initLang, tick: tickLang, hud: hudLang, key: () => false, end: endLang, _ndp: (m) => { NDP_MOD = m; } },
@@ -625,34 +571,37 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch8m38', num: 38, title: 'Nhận việc Đại ca', type: 'ch8_deal', reward: 100000,
+      id: 'ch8m38', num: 38, title: 'Rồng rắn lên mây', type: 'ch8_rongran', reward: 100000,
       giver: {
-        name: 'Đại ca Hàng Bạc', short: 'Đại ca',
-        where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
-        objVi: 'Nói chuyện với Đại ca ở số 5 Hàng Bạc — nhận việc là xong nhiệm vụ',
-        objEn: 'Talk to the Big Brother at Hang Bac #5 — accepting completes the mission',
+        name: 'Cô giáo mầm non', short: 'Cô giáo',
+        where: { vi: 'vườn hoa gần hồ Gươm', en: 'flower garden near Hoan Kiem lake' }, spot: 'vuonho',
+        objVi: 'Tìm cô giáo mầm non ở vườn hoa gần hồ Gươm (Q để nói chuyện)',
+        objEn: 'Find the kindergarten teacher at the flower garden near Hoan Kiem lake (Q to talk)',
       },
       intro: [
-        { sp: 'Khách kính đen', vi: 'Ngồi đi. Nhớ anh không? Hôm trước anh đi xe em, bo 500k. Anh thích em ở chỗ không hỏi gì.' },
-        { sp: 'Khách kính đen', vi: 'Anh đang cần một tài xế. Nội quy có ba câu thôi, đọc đi.' },
-        { sp: 'Minh', vi: '(đọc tờ giấy) "Không hỏi. Không mở. Không chậm." ...Em hỏi một câu được không ạ? À thôi.' },
+        { sp: 'Cô giáo', vi: 'Anh ơi giúp em! Em quay đi một phút, cả lớp chạy hết rồi!' },
+        { sp: 'Minh', vi: 'Lớp mình bao nhiêu cháu hả cô?' },
+        { sp: 'Cô giáo', vi: 'Mười bốn cháu! Anh cứ dắt cháu nào về là cháu đấy bám đuôi!' },
       ],
       objective: {
-        vi: 'Nói chuyện với Đại ca ở số 5 Hàng Bạc và nhận việc. Từ chối 3 lần là mất việc.',
-        en: 'Talk to the Big Brother at Hang Bac #5. Accepting completes the mission; three declines lose the chance.',
+        vi: 'Bấm mũi tên để rẽ, chạm vào cháu nào là cháu đấy nắm áo nối đuôi. Đừng đâm vào đuôi của mình!',
+        en: 'Use the arrow keys to turn; touching a kid makes it grab your shirt and join the line. Do not crash into your own tail!',
       },
-      params: { maxDecline: 3, talkDelay: 1.2 },
+      params: {},
       success: [
-        { sp: '', vi: 'Từ hôm nay Minh là tài xế riêng của Đại ca. Lái cho ai, chở cái gì thì không được hỏi.' },
+        { sp: 'Cô giáo', vi: 'Mười ba, mười bốn, mười lăm... Ơ, lớp em có mười bốn cháu thôi mà?' },
+        { sp: '', vi: 'Cháu thứ mười lăm là Béo, đội mũ tai thỏ, tay cầm hộp sữa.' },
+        { sp: 'Béo', vi: 'Lớp này có bữa xế, mày ạ.' },
       ],
-      fail: [
-        { sp: '', vi: 'Từ chối ba lần, Đại ca đứng dậy, bước đi rất ngầu, va phải cái ghế. Trời tối mà vẫn đeo kính đen. Thử lại nhé!' },
-      ],
-      joke: 'Nội quy có ba câu. Minh phạm câu đầu tiên ngay lúc vừa đọc xong.',
+      fail: [],
+      joke: '',
       captions: [
-        CAP('Hôm nay được lên chức. Chức gì thì không được nói 🤫', '@daica_hangbac', 'xóa bài đi'),
-        CAP('Gặp lại người bo 500k. Lần này anh ấy không bo nữa.', '@daica_hangbac', 'lần này trả lương'),
-        CAP('Công việc mới: tài xế riêng. Sếp đeo kính cả ban đêm.', '@daica_hangbac', 'XÓA'),
+        {
+          text: 'Hôm nay làm đầu rồng. Đuôi rồng đòi đi tè ba lần.', comments: [
+            { user: '@co_giao_memnon', text: 'Mai lớp em đi công viên, anh rảnh không ạ' },
+            { user: '@beo_tahien', text: 'Sữa ngon' },
+          ],
+        },
       ],
     },
     {
