@@ -25,7 +25,7 @@ const btn = (t, f, c) => { const x = document.createElement('button'); x.textCon
 const sec = (t, list) => { const h = document.createElement('h3'), g = document.createElement('div'); h.textContent = t; g.className = 'g'; g.append(...list); p.append(h, g); };
 // green ticks: missions the owner has played and approved; kept in this browser only
 // OK0 = approved by message; {on, off} = clicks in this browser, so a longer OK0 still shows up later
-const OK0 = [2, 5, 12, 13, 15, 17, 26, 33, 41], rows = [];
+const OK0 = [2, 5, 12, 13, 15, 17, 26, 31, 32, 33, 41], rows = [];
 let sv = null; try { sv = JSON.parse(localStorage.getItem('thuDuyet')); } catch (e) { /* private window */ }
 if (Array.isArray(sv)) sv = { on: sv, off: [] };
 sv = sv && sv.on && sv.off ? sv : { on: [], off: [] };
