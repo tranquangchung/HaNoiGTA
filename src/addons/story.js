@@ -3080,8 +3080,8 @@ export function create(ctx) {
       el.pObj.textContent = job.obj;
       // sua2 bug4 (choiC-1 mục 3): khoảng cách tới đích CỦA VIỆC itself —
       // goD() bám theo guide winner nên đơn Grap đang bật sẽ đè số của sidejob
-      const jd = (job.x != null && isFinite(job.x)) ? fmtDist(dist(job.x, job.z)) + ' · ' : '';
-      el.pProg.textContent = jd + job.prog;
+      const jd = (job.x != null && isFinite(job.x)) ? fmtDist(dist(job.x, job.z)) : '';
+      el.pProg.textContent = [jd, job.prog].filter(Boolean).join(' · ');
       el.pBar.style.display = 'none';
       return;
     }
@@ -3451,6 +3451,7 @@ export function create(ctx) {
   // (xe chết máy chắn lộ trình...) tự hủy, không làm kẹt người lái.
   const api = { key, start, update, frame, debug, titleOf: (id) => { for (const c of CHAPTERS) for (const m of (c && c.missions) || []) if (m.id === id) return typeof m.title === 'string' ? m.title : (m.title && m.title.vi) || ''; return ''; }, nearGiver: () => nearGiverNow, isActive: () => !!cur, racing: () => !!cur && /^ch7_(tayrace|bet)$/.test(cur.def.type), busy: () => phase === 'active' || phase === 'talk' || phase === 'post',   // con_lai #3: 'post' = bảng chọn caption FB đang mở — sự kiện đường phố phải im
     // sidejobs.js dùng lại khung thoại + hành khách của cốt truyện (VIEC A.2/A.4)
+    get errandNow() { return errand; },
     errand(e) { errand = e ? Object.assign({ guide: true, color: GUIDE_COL.side.hex }, e) : null; return errand; },
     // VIEC code86: mission route line — 51_mmenu.js toggles it from "Chỉ đường"; returns new state
     toggleGuideRoute() { guideRouteOn = !guideRouteOn; return guideRouteOn; },
