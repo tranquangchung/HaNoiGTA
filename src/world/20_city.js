@@ -1526,8 +1526,8 @@ export function buildCity(THREE, opts = {}) {
   }
 
   // ================= OLD QUARTER =================
-  flat.push(T.box(600, 0.06, 560, 610, -0.06, -360, KIT.roadOld));   // top -0.03: 50 mm under the tile patch; pavement x310..910 z-640..-80
-  tiledPatch(600, 560, 610, -360, 0.020, 4);                       // tiles 0.020: 16 mm over the lanes (0.036), 26 mm under the streets (0.046)
+  flat.push(T.box(600, 0.06, 595, 610, -0.06, -342.5, KIT.roadOld));   // top -0.03: 50 mm under the tile patch; pavement x310..910 z-640..-45 (the south street, z -60, has houses on both sides)
+  tiledPatch(600, 595, 610, -342.5, 0.020, 4);                       // tiles 0.020: 16 mm over the lanes (0.036), 26 mm under the streets (0.046)
   const OQX = [], OQZ = [];
   for (let i = 0; i <= 9; i++) OQX.push(320 + 62 * i);
   for (let j = 0; j <= 9; j++) OQZ.push(-60 - 62 * j);
@@ -3128,9 +3128,9 @@ export function buildCity(THREE, opts = {}) {
   for (const z of mzs) roadG.push(T.ribbonUV([[412, z], [908, z]], 2.5, Y_ST, 8));
   for (const x of mxs) roadG.push(T.ribbonUV([[x, 452], [x, 948]], 2.5, Y_MODV, 8));
   // arterials A1 (x=878) and A2 (x=1000) with shoulders + centre dashes
-  // A1: shoulder stops 6 m short of the OQ lanes (z >= -54) and short of the modern
+  // A1: shoulder starts where the Old Quarter tiles end (z >= -45) and short of the modern
   // patch (z <= 409.9) so the 0.022 margin never shares a cell with either
-  walkG.push(T.ribbonUV([[878, -54], [878, 409.9]], 5.7, MARG_Y[(margI++) % MARG_Y.length], 4));
+  walkG.push(T.ribbonUV([[878, -45], [878, 409.9]], 5.7, MARG_Y[(margI++) % MARG_Y.length], 4));
   roadG.push(T.ribbonUV([[878, -60], [878, 460]], 3.5, Y_ART, 8));
   // A2: shoulder at 0.036 clears the modern patch (0.020) by 16 mm. Q5-11: road ends before the pier.
   // margI++ consumes the slot the baseline road(..., true) used, so later margins keep their layer
