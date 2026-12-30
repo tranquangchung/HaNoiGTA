@@ -123,37 +123,29 @@ pol.ch9_gift = (c, o) => {
   P.drive(target, 7, 2);
 };
 
-// m44 listen — GOOD sneaks to the eave point (inside the stall circle, out of
-// every guard's line of sight) and holds; BAD parks in the north guard's lane.
-pol.ch9_listen = (c, o) => {
-  const st = c.st, Pm = c.def.params, s = GH.player.state, p = P.pos();
-  const de = dist(p, st.eave);
-  if (s.vehicle && !s.onFoot) {
-    if (o.bad) {
-      const badPt = { x: st.q.x, z: st.q.z - 9.5 }, d = dist(p, badPt);
-      if (d > 2.5) { P.drive(badPt, 8, 2); return; }
-      brake(p);
-      return;
-    }
-    const dp = { x: st.eave.x, z: st.eave.z + 9 }, d = dist(p, dp);
-    if (d > 3) { P.drive(dp, 8, 3); return; }
-    if (p.s > 0.8) { brake(p); return; }
-    brake(p); P.tapE();
-    return;
+// Pac-Man player: nearest paper by paths that stay clear of goons; if cornered, the way that ends farthest from them.
+const mcWay = (G, near) => {
+  const g = G.grid, R = g.length, C = g[0].length, DX = [0, 1, 0, -1], DR = [-1, 0, 1, 0], me = G.me, id = (c, r) => r * C + ((c % C) + C) % C;
+  const open = (c, r) => r >= 0 && r < R && ((c >= 0 && c < C) || r === 7) && g[r][((c % C) + C) % C];
+  const flood = (src) => { const D = new Map(src.map((k) => [k, 0])), q = [...src]; while (q.length) { const k = q.shift(), c = k % C, r = (k / C) | 0; for (let d = 0; d < 4; d++) if (open(c + DX[d], r + DR[d])) { const n = id(c + DX[d], r + DR[d]); if (!D.has(n)) { D.set(n, D.get(k) + 1); q.push(n); } } } return D; };
+  const src = []; for (const o of G.goons) if (o.state === 'song' && !(G.power > 1)) { src.push(id(o.c, o.r)); if (o.dir >= 0) src.push(id(o.c + DX[o.dir], o.r + DR[o.dir])); }
+  const F = src.length ? flood(src) : null, far = (k) => (F ? F.get(k) : 99);
+  let c0 = me.c, r0 = me.r; if (me.dir >= 0 && me.t > 0) { c0 += DX[me.dir]; r0 += DR[me.dir]; }
+  const s0 = id(c0, r0), seen = new Map([[s0, [-1, 0]]]), q = [s0]; let best = -1, bs = -1;
+  while (q.length) {
+    const k = q.shift(), [f, n] = seen.get(k), c = k % C, r = (k / C) | 0;
+    if (k !== s0 && G.papers.has(k)) return f;
+    if (n > 0 && n < 7 && far(k) - n > bs) { bs = far(k) - n; best = f; }
+    for (let d = 0; d < 4; d++) if (open(c + DX[d], r + DR[d])) { const m = id(c + DX[d], r + DR[d]); if (!seen.has(m) && far(m) > near + (n + 1) * 0.8) { seen.set(m, [f < 0 ? d : f, n + 1]); q.push(m); } }
   }
-  if (o.bad) return; // already parked in the guard lane on the scooter
-  const seen = st.watches.some((w) => {
-    const dx = p.x - w.x, dz = p.z - w.z, d = Math.hypot(dx, dz);
-    if (d > Pm.visionR || d < 0.01) return false;
-    if ((dx * w.fx + dz * w.fz) / d < Math.cos(Pm.halfFov)) return false;
-    return !segHit(w.x, w.z, p.x, p.z, st.q.x, st.q.z, Pm.stallR);
-  });
-  if (seen && de > Pm.eaveR) { // back off along the safe southern line
-    const ux = (p.x - st.eave.x) / (de || 1), uz = (p.z - st.eave.z) / (de || 1);
-    P.drive({ x: st.eave.x + ux * 9, z: st.eave.z + uz * 9 }, 5, 2);
-    return;
-  }
-  P.drive(st.eave, 3, 1.5); // stand at the eave; eavesdrop hold accumulates
+  return best;
+};
+let mcT = 0;
+pol.ch9_mecung = (c, o) => {
+  const st = c.st, G = st && st.G;
+  if (!G || G.over || o.bad) { P.relAll(); return; }
+  if ((mcT -= 1 / 60) > 0) return; mcT = 0.12;
+  const d = mcWay(G, 1); if (d >= 0 && d !== G.me.want) P.tap(['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'][d]);
 };
 
 // m45 ruin — GOOD rides to the nearest ruin target; BAD rides to the farthest

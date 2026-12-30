@@ -49,6 +49,9 @@ const CAST = {
   'Dân làng': { pants: 0x4a4036, add: ['sandal'] },
   'Chú Chiến': { tpl: 2, shirt: 0x6d4520, pants: 0x3a3a3a, hair: GREY },
   'Đại ca': { tpl: 4, shirt: 0x15161b, pants: 0x15161b, hair: BLACK, add: ['shades'], sy: 1.05, wide: 1.06 },
+  'Đàn em đỏ': { tpl: 4, shirt: 0x17171b, pants: 0x17171b, hair: BLACK, add: ['shades', 'tie'], tie: 0xd8283f, sy: 1.04, wide: 1.03 },
+  'Đàn em xanh': { tpl: 4, shirt: 0x17171b, pants: 0x17171b, hair: BLACK, add: ['shades', 'tie'], tie: 0x2f5d9b, sy: 1.0 },
+  'Đàn em vàng': { tpl: 4, shirt: 0x17171b, pants: 0x17171b, hair: BLACK, add: ['shades', 'tie'], tie: 0xe3b23c, sy: 1.06, wide: 1.02 },
   'Hằng': { tpl: 7, shirt: 0xd4506a, pants: 0x2a2a33, hair: BLACK },
   'anh Phong': { tpl: 4, cop: true, hair: BLACK, add: ['copcap'], sy: 1.03 },
   'Hướng dẫn viên': { tpl: 1, shirt: 0x37b3a5, pants: 0x33404f, hair: BLACK, add: ['cap', 'bag'], cap: 0xf2c94c },
@@ -86,6 +89,12 @@ function piece(THREE, kind, L) {
   if (kind === 'chain') { const t = put(new THREE.TorusGeometry(0.105, 0.013, 8, 22), 0xe8b923, 0, 0.13, 0.075, true); t.rotation.x = 1.15; }
   if (kind === 'sandal') { put(new THREE.BoxGeometry(0.1, 0.28, 0.03), 0x2f6db5, 0, 0.12, 0.05); put(new THREE.BoxGeometry(0.1, 0.03, 0.05), 0xf0f0f0, 0, 0.17, 0.08); }
   if (kind === 'bag') put(new THREE.BoxGeometry(0.26, 0.3, 0.13), 0x7a5a33, 0, 0.02, -0.17);
+  if (kind === 'tie') {
+    const c = L.tie || 0xd8283f;
+    put(new THREE.BoxGeometry(0.05, 0.045, 0.022), c, 0, 0.145, 0.088);
+    const b = put(new THREE.BoxGeometry(0.055, 0.16, 0.016), c, 0, 0.045, 0.092);
+    b.rotation.x = 0.1;
+  }
   return g;
 }
 
@@ -117,7 +126,7 @@ export function createCast(ctx, THREE, getLib, KIT) {
     const head = char.group.getObjectByName('Head'), chest = char.group.getObjectByName('Chest');
     for (const k of add) {
       if (k === 'cone' || k === 'helmet') continue;
-      const on = k === 'chain' || k === 'bag' ? chest : k === 'sandal' ? char.group.getObjectByName('HandR') : head;
+      const on = k === 'chain' || k === 'bag' || k === 'tie' ? chest : k === 'sandal' ? char.group.getObjectByName('HandR') : head;
       if (on) on.add(piece(THREE, k, look));
     }
     char.mixer.setTime(Math.random() * 3);                    // no two people breathe in step

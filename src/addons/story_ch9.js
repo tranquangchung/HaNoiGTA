@@ -13,6 +13,7 @@
 // ('quan'|'xe'|'lan'); chương 10 chỉ ĐỌC. Mỗi lần ghi kèm K.persist().
 
 import { troNhaong } from './tro_nhaong.js';
+import { troMecung } from './tro_mecung.js';
 
 // ------------------------------------------------------------------ caption helpers
 // Cùng shape với CAP bên story_data.js (khung đọc def.captions khi lên Phây).
@@ -481,9 +482,9 @@ export const CHAPTER = {
         CAP('Hàng hiệu, chuẩn thật, bao kiểm tra.', '@nguoithuong', 'kiểm tra rồi 🙂'),
       ],
     },
-    // ---- 44. Nghe lén ông bán đất ----
+    // ---- 44. Mê cung trong ngõ ----
     {
-      id: 'ch9m44', num: 44, title: 'Nghe lén ông bán đất', type: 'ch9_listen', hoso: false,
+      id: 'ch9m44', num: 44, title: 'Mê cung trong ngõ', type: 'ch9_mecung', hoso: false,
       giver: {
         name: 'Lan',
         short: 'Lan',
@@ -493,31 +494,24 @@ export const CHAPTER = {
         spot: 'nghelo',
       },
       intro: [
-        { sp: 'Lan', vi: 'Anh góp cho ông Quang Xích 3 triệu mua đất rồi mà chưa được xem đất lần nào. Em sợ ông ấy lừa anh.' },
-        { sp: 'Lan', vi: 'Ông ấy đang gọi điện ở cái quán trong ngõ. Anh ra nấp sau quán, nghe thử xem ông ấy có lừa anh không.' },
-        { sp: 'Minh', vi: 'Nghe lén thì kỳ cục lắm em ơi. Mà... quán ấy có trà đá không?' },
-        { sp: 'Lan', vi: 'Anh đi bộ nhé, xe anh nổ to cả phố nghe thấy. Với lại quanh quán có hai người canh đấy, đừng để họ nhìn thấy.' },
+        { sp: 'Lan', vi: 'Anh Minh! Ông bán đất bỏ chạy, giấy tờ rơi khắp ngõ kìa!' },
+        { sp: 'Minh', vi: 'Thế thì nhặt lại làm bằng chứng!' },
+        { sp: 'Lan', vi: 'Cẩn thận, ba thằng đàn em của ông ấy cũng đang nhặt đấy!' },
       ],
       objective: {
-        vi: 'Đi bộ tới quán trong ngõ, nấp sau quán, nghe xem Quang Xích có lừa tiền đất của Minh không. Bị người canh nhìn thấy 3 lần hoặc hết 150 giây là thua.',
-        en: 'Walk to the alley eatery and hide behind it to eavesdrop on Quang Xich\'s call. Three sightings by the lookouts, or 150 seconds gone, and it\'s over.',
+        vi: 'Dùng mũi tên chạy trong ngõ, nhặt hết giấy tờ. Đừng để đàn em tóm. Ăn bún đậu mắm tôm thì chúng nó phải chạy!',
+        en: 'Use the arrow keys to run the alley and pick up every sheet. Don\'t let the goons grab you. Grab a bun dau mam tom and they\'ll run!',
       },
-      params: {
-        time: 150, eaveR: 2.5, holdNeed: 4, seeMax: 3, visionR: 14, halfFov: 0.6, spotCool: 6, stallR: 5, patrolSpd: 2.2,
-      },
+      params: {},
       success: [
-        { sp: 'Quang Xích', vi: 'Nó góp 3 triệu rồi chị ạ. Đất đâu mà đất, cái ao cá ấy mà! Để em chặn số nó luôn.' },
-        { sp: 'Minh', vi: 'Ơ... số vừa bị chặn là số tao đấy.' },
-        { sp: 'Lan', vi: 'Em bảo rồi mà... Thôi, anh đừng buồn. Để em pha cho cốc trà, không lấy tiền.' },
+        { sp: 'Minh', vi: 'Đủ rồi! Ơ, tờ nào cũng cùng một lô đất này!' },
+        { sp: 'Lan', vi: 'Một lô mà bán cho bốn mươi người cơ à?' },
+        { sp: 'Minh', vi: 'Bốn mươi mốt. Còn tờ này ghi tên Béo.' },
       ],
-      fail: [
-        { sp: 'Lan', vi: 'Thôi bỏ đi anh. Mà lần sau nấp thì đừng có hắt hơi.' },
-      ],
-      joke: 'Đất thì ảo. Nút chặn thì bấm thật.',
+      fail: [],
+      joke: '',
       captions: [
-        CAP('Tin người là đẹp. Tin người trên mạng là ngu. Tôi vừa đẹp vừa ngu.', '@quangxich_official', '(đã chặn bạn)'),
-        CAP('Anh em tốt là anh em không có số tài khoản của nhau.', '@beo_tahien', 'tao không có tiền nên tao tốt'),
-        CAP("Hôm nay mới hiểu chữ 'tử tế' có hai nghĩa.", '@lan_shop', 'em bảo rồi mà 😢'),
+        CAP2('Nhặt được bốn mươi mốt cái sổ đỏ của cùng một mảnh đất.', { user: 'Béo', text: 'Tao mua trước mà' }, { user: 'Lan', text: 'Lần sau anh ăn mắm tôm xong đứng xa em ra nhé' }),
       ],
     },
     // ---- 45. Mất trắng ----
@@ -861,167 +855,8 @@ export const TYPES = {
     },
   },
 
-  // ---- 44. Nghe lén ông bán đất — nấp sau quán hẻm nghe lén Quang Xích ----
-  ch9_listen: {
-    init(st, def, spot, K) {
-      const P = def.params;
-      st.mine = [];
-      st.time = P.time;
-      st.hold = 0;
-      st.seen = 0;
-      st.cool = -99;  // global cooldown sau khi bị nhìn thấy (P.spotCool giây)
-      st.gagT = -99;  // thoại điện thoại của Quang Xích (mỗi 11 giây một câu)
-      st.rideT = -99; // throttle toast "máy nổ to quá"
-      // Quán hẻm: bàn + mái che đỏ đặt bằng dryPoint rồi SNAP về nút đường — đích
-      // phải tới được bằng đường thật (city test). Mọi geometry quanh quán (điểm
-      // nghe, Quang Xích, vòng tuần tra) đều tương đối q nên snap không phá công
-      // thức chắn tầm nhìn. Geometry riêng → st.mine, end() dọn bằng clearMine.
-      const dp = K.dryPoint(spot.x + 34, spot.z + 18);
-      const q0 = K.snapPoint(dp.x, dp.z);
-      // VIEC 2026-12-29 (đồ đạc giữa lòng đường): quán hẻm không nằm giữa tim
-      // đường — tìm khoảnh trống trong bán kính 120 m (quanh điểm cũ, theo yêu
-      // cầu khu phố cổ), mặt quán hướng ra đường; null thì giữ nguyên như cũ.
-      const cs = K.clearSpot(q0.x, q0.z, 4.0, 120);
-      const q = cs ? { x: cs.x, z: cs.z, fx: cs.fx, fz: cs.fz } : { x: q0.x, z: q0.z, fx: 0, fz: 1 };
-      st.q = q;
-      const g = new K.THREE.Group();
-      g.add(blk(K, 0x8a5a2b, 2.2, 0.1, 1.1, 0, 0.76, 0));        // mặt bàn
-      g.add(blk(K, 0x5a3a1b, 0.14, 0.76, 0.9, -0.9, 0.38, 0));   // chân trái
-      g.add(blk(K, 0x5a3a1b, 0.14, 0.76, 0.9, 0.9, 0.38, 0));    // chân phải
-      g.add(blk(K, 0x5a3a1b, 0.09, 2.2, 0.09, -1.3, 1.1, -0.9)); // cột 1
-      g.add(blk(K, 0x5a3a1b, 0.09, 2.2, 0.09, 1.3, 1.1, -0.9));  // cột 2
-      g.add(blk(K, 0xb0413e, 3.0, 0.08, 2.0, 0, 2.25, 0));       // mái che đỏ
-      g.position.set(q.x, groundAt(K, q.x, q.z), q.z);
-      g.rotation.y = Math.atan2(q.fx, q.fz);   // mặt quán hướng ra đường
-      placeMine(st, K, g);
-      // Quang Xích gọi điện ở phía BẮC quán (khứa tuần tra phía đó)
-      st.tung = { x: q.x, z: q.z - 3.5 };
-      K.addProp(K.makeNpc(0x3fa34d, null, 'Quang Xích'), st.tung.x, st.tung.z);
-      // Lan chờ ở điểm gặp
-      st.lan = { x: spot.x + 1.5, z: spot.z - 1.0 };
-      K.addProp(K.makeNpc(0xe75480, null, 'Lan'), st.lan.x, st.lan.z);
-      // Điểm nghe lén: NAM quán — quán chắn giữa người nghe và hai tên canh
-      st.eave = { x: q.x, z: q.z + 2.8 };
-      K.setBeacon([{ x: st.eave.x, z: st.eave.z, color: K.KIT.uiGold, h: 2.2 }]);
-      // Hai tên canh đường tuần tra hai hướng, mặt quay theo hướng đi.
-      // VIEC 2026-12-29: quán đã dời khỏi tim đường — vòng 8 góc quanh quán tìm
-      // hướng tuần tra không cắt nhà/nước (quét collider mỗi 0.5 m); không chọn
-      // được thì dùng bố cục gốc tịnh tiến theo q.
-      const wcols = [0x7a4a3a, 0x4a6a7a];
-      const city = K.ctx.city || {};
-      const segFree = (ax, az, bx, bz) => {
-        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5));
-        for (let i = 0; i <= n; i++) {
-          const px = ax + (bx - ax) * i / n, pz = az + (bz - az) * i / n;
-          try {
-            if (city.waterAt && city.waterAt(px, pz)) return false;
-            const near = city.colliders && city.colliders.query ? city.colliders.query(px, pz, 0.5) : null;
-            if (near && near.length) return false;
-          } catch (e) { return false; }
-        }
-        return true;
-      };
-      const baseWps = [[{ x: -10, z: -8 }, { x: 10, z: -8 }], [{ x: 9, z: 1 }, { x: 9, z: 9 }]];
-      let wps = null;
-      for (let k = 0; k < 8 && !wps; k++) {
-        const a = k * Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a);
-        const cand = baseWps.map((w) => w.map((pt) => ({
-          x: q.x + pt.x * ca + pt.z * sa,
-          z: q.z - pt.x * sa + pt.z * ca,
-        })));
-        if (cand.every((w) => segFree(w[0].x, w[0].z, w[1].x, w[1].z))) wps = cand;
-      }
-      if (!wps) wps = baseWps.map((w) => w.map((pt) => ({ x: q.x + pt.x, z: q.z + pt.z })));
-      st.watches = wps.map((w, i) => {
-        const obj = K.makeNpc(wcols[i], null);
-        K.addProp(obj, w[0].x, w[0].z);
-        const dx = w[1].x - w[0].x, dz = w[1].z - w[0].z, dl = Math.hypot(dx, dz) || 1;
-        return {
-          x: w[0].x, z: w[0].z, obj,
-          fx: dx / dl, fz: dz / dl,
-          wps: w, wi: 0,
-        };
-      });
-      K.toast('Lá cờ vàng là điểm nghe lén. Có hai người canh đi quanh quán, bị nhìn thấy thì tránh ra ngay.',
-        'The golden flag marks the eavesdrop spot. Mind the two patrolling the stall — once seen, break their line of sight.', '#ffd166');
-    },
-    tick(h, st, def, K) {
-      if (K.dead()) return;
-      const P = def.params;
-      st.time -= h;
-      if (st.time <= 0) { st.time = 0; K.fail(); return; }
-      // Tuần tra: đi tới waypoint rồi đổi chiều, mặt quay theo hướng đi
-      for (const w of st.watches) {
-        const tgt = w.wps[w.wi];
-        const dx = tgt.x - w.x, dz = tgt.z - w.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 0.4) {
-          w.wi = (w.wi + 1) % w.wps.length;
-        } else {
-          const step = Math.min(d, P.patrolSpd * h);
-          w.x += dx / d * step; w.z += dz / d * step;
-          w.fx = dx / d; w.fz = dz / d;
-          w.obj.position.set(w.x, groundAt(K, w.x, w.z), w.z);
-        }
-      }
-      // Bị thấy: trong bán kính + trong nửa góc nhìn + quán KHÔNG chắn giữa →
-      // st.seen++, cooldown toàn cục P.spotCool giây; đủ P.seeMax là thua.
-      if (st.t - st.cool > P.spotCool) {
-        for (const w of st.watches) {
-          const dx = K.px() - w.x, dz = K.pz() - w.z;
-          const d = Math.hypot(dx, dz);
-          if (d > P.visionR || d < 0.001) continue;
-          if ((dx * w.fx + dz * w.fz) / d < Math.cos(P.halfFov)) continue;
-          if (segHitsCircle(w.x, w.z, K.px(), K.pz(), st.q.x, st.q.z, P.stallR)) continue;
-          st.seen++; st.cool = st.t;
-          K.toast('Bị người canh nhìn thấy rồi! (' + st.seen + '/' + P.seeMax + '). Tránh ra chỗ khác đã.',
-            'A lookout has seen you! (' + st.seen + '/' + P.seeMax + ') — get out of their sight.', '#ff4d6d');
-          if (st.seen >= P.seeMax) { K.fail(); return; }
-          break;
-        }
-      }
-      // Thoại điện thoại lộ ra khi tới gần Quang Xích (26 m), mỗi 11 giây một câu
-      if (K.dist(st.tung.x, st.tung.z) < 26 && st.t - st.gagT > 11) {
-        st.gagT = st.t;
-        K.toast('Quang Xích nói vào điện thoại: "Chị Hằng à? Em bảo chỗ ấy sắp có metro, thế là nó góp luôn..."',
-          'Quang Xich on the phone: "Hello, Ms. Hang, right? That plot is a sure thing — the metro is coming..."', '#ffd166');
-      }
-      // Nghe lén: chỉ khi ĐANG BỘ trong bán kính eaveR; trên xe là máy to tiếng
-      const de = K.dist(st.eave.x, st.eave.z);
-      if (K.onScooter()) {
-        st.hold = 0;
-        if (de <= P.eaveR + 8 && st.t - st.rideT > 6) {
-          st.rideT = st.t;
-          K.toast('Xe nổ to quá, chẳng nghe thấy gì. Xuống xe, đi bộ lại gần đi.',
-            'The engine is too loud — nothing can be heard. Kill it and walk back closer.', '#ffd166');
-        }
-        return;
-      }
-      if (de <= P.eaveR) {
-        st.hold += h;
-        if (st.hold >= P.holdNeed) {
-          st.hold = P.holdNeed;
-          K.toast('Nghe rõ rồi! Quang Xích lừa Minh thật.', 'Got it! Quang Xich really is cheating Minh.', '#ff4d6d');
-          K.succeed();
-          return;
-        }
-      } else {
-        st.hold = 0; // rời điểm nghe → tích luỹ về 0
-      }
-    },
-    hud(st, def, en) {
-      const P = def.params;
-      const t = Math.max(0, Math.ceil(st.time));
-      const head = en
-        ? 'Eavesdrop · on foot behind the stall · hold ' + st.hold.toFixed(1) + '/' + P.holdNeed + 's'
-        : 'Nghe lén · đi bộ sau quán · giữ ' + st.hold.toFixed(1) + '/' + P.holdNeed + 's';
-      const tail = en ? ' · seen ' + st.seen + '/' + P.seeMax : ' · bị thấy ' + st.seen + '/' + P.seeMax;
-      return { prog: head + tail + ' · ' + t + 's', bar: Math.min(1, st.hold / P.holdNeed) };
-    },
-    end(st, def, K) {
-      clearMine(st);
-    },
-  },
+  // ---- 44. Mê cung trong ngõ — luật chơi nằm cả trong tro_mecung.js ----
+  ch9_mecung: troMecung,
 
   // ---- 45. Mất trắng — lô đất hóa ao cá; chạy cứu MỘT trong ba thứ ----
   ch9_ruin: {
