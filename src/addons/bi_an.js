@@ -12,10 +12,10 @@ import { createFishing } from './cau_dep.js';
 import { LAYOUT } from '../core/00_const.js';
 
 const KEY = 'hanoi36_bian';
-const ORDER = ['tau_dien', 'dep', 'thung', 'oto', 'truc_thang', 'gap'];
+const ORDER = ['tau_dien', 'dep', 'thung', 'oto', 'truc_thang'];
 // what each errand costs at the real price (the addons charge it themselves;
 // bi_an only shows the price up front when the player cannot pay yet)
-const FEE = { tau_dien: 8000, dep: 20000, thung: 100000, oto: 150000, truc_thang: 200000, gap: 0 };
+const FEE = { tau_dien: 8000, dep: 20000, thung: 100000, oto: 150000, truc_thang: 200000 };
 const PRICE = { tau_dien: 'Vé tàu điện', dep: 'Thuê thuyền vịt', thung: 'Thuê ca nô', oto: 'Thuê ô tô', truc_thang: 'Thuê trực thăng' };
 
 // exact message texts required by VIEC.md — do not reword
@@ -25,7 +25,6 @@ const MSG = {
   thung: 'Ba thùng xốp trôi trên sông Hồng, gần cầu Long Biên. Thuê ca nô vớt cho sạch sông. Bên trong không có gì đâu, tôi xem rồi.',
   oto: 'Có bà cụ gần ga Cát Linh muốn đi ô tô một vòng Hồ Gươm. Thuê xe rồi chở bà đi hộ tôi. Chạy êm thôi, bà đang bế con gà.',
   truc_thang: 'Bay qua hồ Gươm xem hộ Cụ Rùa có nhà không. Tôi gọi mãi cụ không nghe máy.',
-  gap: 'Cảm ơn nhé, đi đủ cả rồi. Ra ga Thái Hà gặp tôi.',
 };
 const TITLES = {
   tau_dien: ['Chiếc ô đỏ', 'The red umbrella'],
@@ -33,7 +32,6 @@ const TITLES = {
   thung: ['Ba thùng xốp', 'Three foam boxes'],
   oto: ['Bà cụ và con gà', 'The grandma and her chicken'],
   truc_thang: ['Cụ Rùa từ trên trời', 'Turtle Tower from above'],
-  gap: ['Gặp Số lạ', 'Meeting the stranger'],
 };
 // [icon, vi, en] — registered through achieve.register(), bumped on completion
 const BADGE = {
@@ -42,7 +40,6 @@ const BADGE = {
   thung: ['📦', 'Sạch một khúc sông', 'One stretch of river cleaned'],
   oto: ['🐔', 'Tài xế của gà', "The chicken's driver"],
   truc_thang: ['🚁', 'Thăm Cụ Rùa từ trên trời', 'Turtle Tower visit from above'],
-  gap: ['🤝', 'Bạn của số lạ', 'Friend of the unknown number'],
 };
 const DONE_LINE = {
   tau_dien: 'Ông cụ: “Ô của tôi đây rồi. Trời nắng chang chang, may quá.”',
@@ -50,7 +47,6 @@ const DONE_LINE = {
   thung: 'Sông sạch rồi. Ba thùng xốp đã vào bờ.',
   oto: 'Bà cụ: “Êm quá. Con gà ngủ mất rồi.”',
   truc_thang: 'Số lạ: "Cụ vẫn khoẻ à? Thế là yên tâm rồi, cảm ơn nhé."',
-  gap: 'Xong hết việc của Số lạ. Bạn có thêm một người bạn: ông Hoè.',
 };
 
 export function create(ctx) {
@@ -66,6 +62,7 @@ export function create(ctx) {
   }
   const sv0 = load();
   const sv = Object.assign({ v: 1, done: {}, cur: null, parked: null, offer: null, lastAt: 0, playT: 0, need: 0, seen: 0 }, sv0 || {});
+  for (const k of ['cur', 'parked', 'offer']) { const o = sv[k]; if (o && ORDER.indexOf(o.id || o) < 0) sv[k] = null; }   // an errand that no longer exists
   if (sv0) {
     // old v1 saves (code116 era): messages were already going out — treat them as
     // seen and replace the old 10-15 min spacing with the 3 in-game day spacing
@@ -156,7 +153,7 @@ export function create(ctx) {
   }
   function taskOk(id) {
     const s = spots(); if (!s) return false;
-    if (id === 'tau_dien' || id === 'gap') return !!(s.umb || s.man) && !!s.man;
+    if (id === 'tau_dien') return !!(s.umb || s.man) && !!s.man;
     if (id === 'dep') return !!s.sandal;
     if (id === 'thung') return !!s.boxes;
     if (id === 'oto') return !!s.grandma;
@@ -166,7 +163,6 @@ export function create(ctx) {
   function nextTask() {
     for (const id of ORDER) {
       if (sv.done[id]) continue;
-      if (id === 'gap' && !ORDER.slice(0, 5).every((k) => sv.done[k])) continue; // 6 waits for all five
       if (!taskOk(id)) continue;
       return id;
     }
@@ -241,8 +237,6 @@ export function create(ctx) {
 
   function keep(g) { if (ctx.scene) ctx.scene.add(g); sceneObjs.push(g); return g; }
   function clearScene() {
-    if (man) { try { man.dispose(); } catch (e) { /* already gone */ } man = null; }
-    if (show) { show = null; ctx.freeCam = null; }
     for (const g of sceneObjs) {
       if (ctx.scene) ctx.scene.remove(g);
       g.traverse((o) => {
@@ -379,8 +373,6 @@ export function create(ctx) {
       if (!d.picked && s.grandma && !makeNPC(6, GRANDMA, s.grandma.x, s.grandma.z, Math.PI * 1.5, chicken)) again();
     } else if (id === 'truc_thang') {
       if (d.seen && d.at) turtleG = propTurtle(d.at[0], d.at[1], false);
-    } else if (id === 'gap') {
-      if (s.man && !d.stage) { if (!makeNPC(0, OLD_MAN, s.man.x, s.man.z, s.man.h, cane)) again(); propUmbrella(s.man.x + 0.6, s.man.z + 0.3, -0.06); }
     }
   }
 
@@ -393,6 +385,7 @@ export function create(ctx) {
     rebuildScene(true);
     // the achieve addon shows its own "🏅 THÀNH TỰU" toast on bump — don't double up
     toast(DONE_LINE[id], 'Badge: ' + BADGE[id][1], '#8f8');
+    if (ORDER.every((k) => sv.done[k])) toast('Bạn đã làm xong cả ' + ORDER.length + ' việc của Số lạ.', 'All of the stranger\'s errands are done.', '#c39bff');
   }
   function abandon(quiet) {
     if (!sv.cur && !sv.parked) return;
@@ -412,85 +405,6 @@ export function create(ctx) {
   const lakeA = (p) => Math.atan2((p.z - (LK.z || 0)) / (LK.rz + 22), (p.x - (LK.x || 0)) / (LK.rx + 22));
   const onRing = (p) => { const e = Math.hypot((p.x - (LK.x || 0)) / LK.rx, (p.z - (LK.z || 0)) / LK.rz); return e > 1 && e < 1.4; };
   let sandalG = null, turtleG = null;
-  // ---- the last errand: the stranger wants to hear how it all went, then asks for one ride to the lake
-  const bikeOn = (p) => !!(p.vehicle && !p.onFoot && !p.vehicle.onWater && ['car', 'heli', 'bicycle'].indexOf(p.vehicle.type) < 0);
-  const lakeSpot = () => ringAt(Math.PI / 2 + 0.1);        // the south bank, straight across from the Turtle Tower
-  const HE = 'Ông Hoè';
-  function chat(after) {
-    const st = A('story'); if (!st || !st.talk) { after(); return; }
-    const ask = (lead, q, opts, next) => st.talk(lead.concat([{ sp: HE, vi: q }]), {
-      choices: opts.map((o) => ({ vi: o[0] })), onPick: (c, i) => next({ sp: HE, vi: opts[i < 0 || !opts[i] ? 0 : i][1] }),
-    });
-    ask([{ sp: HE, vi: 'Cháu tới rồi à? Số lạ là tôi đây, tên Hoè. Cái ô đỏ hôm nọ cũng của tôi.' },
-      { sp: HE, vi: 'Tôi về hưu, chân đau, chẳng đi đâu được. Nhờ cháu đi hộ, rồi về đây kể tôi nghe.' }],
-    'Con gà của bà cụ đi ô tô có ngoan không?', [
-      ['Ngoan ạ, nó ngủ suốt.', 'Thế là hơn tôi. Tôi cứ lên ô tô là say.'],
-      ['Nó cứ đòi lái ông ạ.', 'Gà chưa có bằng, cháu không cho nó lái là đúng.']], (a) =>
-      ask([a], 'Thế ba thùng xốp dưới sông, bên trong có gì không?', [
-        ['Không có gì ạ.', 'Tôi bảo rồi mà cháu vẫn mở ra xem chứ gì!'],
-        ['Có một con cá ngồi trong ạ.', 'Thôi chết, cháu vớt mất thuyền của nó rồi.']], (b) =>
-        ask([b], 'Còn Cụ Rùa, cụ có nhà không?', [
-          ['Cụ có nhà, vẫn khoẻ ông ạ.', 'Mấy chục năm ra hồ, tôi chưa được gặp cụ lần nào.'],
-          ['Cụ hỏi thăm ông đấy ạ.', 'Cháu nịnh khéo thế! Mấy chục năm ra hồ, tôi đã gặp cụ lần nào đâu.']], (c) =>
-          st.talk([c, { sp: HE, vi: 'Cháu có xe máy, chở tôi ra Hồ Gươm một lát được không? Lâu lắm rồi tôi chưa ra đấy.' },
-            { sp: 'Minh', vi: 'Được chứ ạ. Ông lên xe đi, cháu chạy êm thôi.' }], { after }))));
-  }
-  let man = null, show = null, asking = false;
-  function meet(p, s, d) {
-    const story = A('story');
-    if (!d.stage) {
-      if (!asking && s.man && dist(p.x, p.z, s.man.x, s.man.z) < 3.5 && Math.abs(p.speed || 0) < 2) {
-        asking = true;
-        chat(() => { asking = false; if (sv.cur && sv.cur.id === 'gap') { sv.cur.data.stage = 1; save(); rebuildScene(true); } });
-      }
-      return;
-    }
-    if (d.stage < 3 && (!man || man.gone)) {                  // also after a reload in the middle of the ride
-      const far = d.stage === 2;
-      man = story && story.pax ? story.pax({ tpl: 0, palette: OLD_MAN, hat: 'helmet', hatColor: 0xeeeeee, wave: false, name: HE, x: far ? p.x + 2 : s.man.x, z: far ? p.z + 2 : s.man.z }) : null;
-      d.stage = 1; save();
-      if (!man) { finish('gap'); return; }
-    }
-    if (d.stage === 1) {
-      const g = man.grp.position;
-      if ((man.st === 'wait' || man.st === 'idle') && bikeOn(p) && dist(p.x, p.z, g.x, g.z) < 6 && Math.abs(p.speed || 0) < 1.5) man.board({});
-      if (man.st === 'seat') { d.stage = 2; save(); toast(HE + ' lên xe rồi. Chở ông ra bờ Hồ Gươm nhé.', 'He is on. Take him to the lake.', '#8f8'); }
-    } else if (d.stage === 2) {
-      if (man.st !== 'seat') { d.stage = 1; save(); return; }   // got off on the way: pick him up again
-      const q = lakeSpot();
-      if (dist(p.x, p.z, q.x, q.z) < 14) {
-        if (Math.abs(p.speed || 0) > 1) { if (!d.near) { d.near = 1; toast('Tới nơi rồi, dừng hẳn xe cho ông xuống.', 'Here we are. Stop the bike.', '#ffd166'); } }
-        else { d.stage = 3; save(); man.alight({}); show = { t: 0, k: 0 }; }
-      }
-    } else if (d.stage === 3 && !show) show = { t: 0, k: 0 };    // reloaded during the scene
-  }
-  // both stand on the bank, the old turtle comes up, he finally sees it
-  function showTick(h) {
-    const q = lakeSpot(), c = ctx.city;
-    show.t += h;
-    if (show.t < 2.2) return;                                 // he gets off first
-    if (show.z === undefined) {                               // the cut to the lake: he stands right at the water's edge
-      let z = q.z; while (z > (LK.z || 0) + LK.rz - 12 && !(c && c.waterAt && c.waterAt(q.x, z))) z -= 0.5;
-      show.z = z;
-      if (man && !man.gone) man.respawn(q.x, z + 2);
-    }
-    const tx = q.x - 1.5, tz = show.z - 10;
-    const mg = man && !man.gone ? man.grp : null, mx = mg ? mg.position.x : q.x, mz = mg ? mg.position.z : q.z;
-    if (mg) mg.rotation.y = Math.atan2(tx - mx, tz - mz);
-    const dx = tx - mx, dz = tz - mz, l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
-    ctx.freeCam = { p: [mx - fx * 3.6 - fz * 1.8, gy(mx, mz) + 2.9, mz - fz * 3.6 + fx * 1.8], l: [mx + fx * 9, 0.2, mz + fz * 9] };
-    if (show.k === 0 && show.t > 3.4) { show.k = 1; turtleG = propTurtle(tx, tz, true); }
-    if (show.k === 1 && show.t > 7.5) {
-      show.k = 2;
-      const st = A('story'), end = () => { const x = mx, z = mz, a = mg ? mg.rotation.y : 0; finish('gap'); if (makeNPC(0, OLD_MAN, x, z, a, cane)) byeT = 30; turtleG = propTurtle(tx, tz, false); };
-      if (st && st.talk) st.talk([
-        { sp: HE, vi: 'Kìa! Cụ nổi lên thật kìa! Mấy chục năm rồi, giờ tôi mới được gặp cụ.' },
-        { sp: 'Minh', vi: 'Chắc cụ cũng ra xem ai nhắn tin cho cụ suốt đấy ông ạ.' },
-        { sp: HE, vi: 'Cảm ơn cháu nhé. Từ nay đừng gọi tôi là Số lạ nữa, lưu tên vào: ông Hoè.' },
-        { sp: HE, vi: 'Cháu cứ về trước đi, tôi ngồi với cụ một lát. Con gái tôi ra đón sau.' }], { after: end });
-      else end();
-    }
-  }
   // open water beside the tower, on the side the helicopter looks from
   function turtleSpot(p, t) {
     const a0 = Math.atan2(p.x - t.x, p.z - t.z), c = ctx.city;
@@ -581,13 +495,6 @@ export function create(ctx) {
         if (!up) return at(nearestOf(heliPads(h)) || s.turtle, 'Ra bãi trực thăng thuê một chuyến.', 'Giá thuê 200.000₫');
         if (d.seen) return at(nearestOf(heliPads(h)) || s.turtle, 'Thấy Cụ Rùa rồi. Bay về bãi đáp báo cho Số lạ.', 'Bấm O để máy bay tự về');
         return at(s.turtle, 'Bay tới trên Tháp Rùa giữa Hồ Gươm, ở đó 5 giây tìm Cụ Rùa.', d.t ? 'Đã ngó ' + Math.floor(d.t) + '/5 giây' : '');
-      }
-      case 'gap': {
-        if (!d.stage) return at(s.man, 'Ra ga Thái Hà gặp Số lạ.');
-        if (d.stage === 2) return at(lakeSpot(), 'Chở ông ra bờ Hồ Gươm, chỗ nhìn thẳng ra Tháp Rùa.', 'Tới nơi thì dừng hẳn xe');
-        if (d.stage === 3) return at(lakeSpot(), 'Đứng ngắm hồ với ông một lát.');
-        const g = man && !man.gone ? man.grp.position : s.man;
-        return at({ x: g.x, z: g.z }, bikeOn(p) ? 'Đỗ xe máy cạnh ông cho ông lên.' : 'Lấy xe máy rồi quay lại đón ông.');
       }
     }
     return null;
@@ -705,8 +612,6 @@ export function create(ctx) {
         }
       }
       if (d.seen && (p.onFoot || !p.vehicle || p.vehicle.type !== 'heli')) finish('truc_thang');   // back on the ground: report
-    } else if (cur.id === 'gap') {
-      meet(p, s, d);
     }
   }
 
@@ -729,7 +634,6 @@ export function create(ctx) {
       }
     }
     if (gateT >= 2) { gateT = 0; gateTick(); }
-    if (show) showTick(h);
     if (turtleG && turtleG.parent) swimTurtle(turtleG, h);
     fishing.update(h);                                 // the sandal errand's rod
   }

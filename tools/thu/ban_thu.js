@@ -56,7 +56,7 @@ sec('Nhiệm vụ làm mới (thay cách chơi)', by(NEW));
 sec('Nhiệm vụ vừa sửa', by(FIX));
 sec('Tất cả 50 nhiệm vụ', M.map(mb));
 sec('Nhiệm vụ bí ẩn của "Số lạ" (bấm là tới nơi, F3 nhảy tới bước kế)', [['tau_dien', '☂️ Chiếc ô đỏ'], ['dep', '🩴 Chiếc dép tổ ong'], ['thung', '📦 Ba thùng xốp'],
-  ['oto', '🐔 Bà cụ và con gà'], ['truc_thang', '🚁 Cụ Rùa từ trên trời'], ['gap', '🤝 Gặp Số lạ']].map((q) => btn(q[1], () => {
+  ['oto', '🐔 Bà cụ và con gà'], ['truc_thang', '🚁 Cụ Rùa từ trên trời']].map((q) => btn(q[1], () => {
   open(false); if (!G().state.started) window.ghStart();
   const st = info(), P = G().player; if (st.cur) G().story.giveUp();
   if (P.state.vehicle && !P.state.onFoot && P.detachVehicle) P.detachVehicle();
