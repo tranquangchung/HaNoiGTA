@@ -345,8 +345,8 @@ function vf3LightGeo() {
     return g;
   };
   const geo = mergeGeometries([
-    lamp(0.30, 0.09, 0.05, 0.58, 0.80, 1.705), lamp(0.30, 0.09, 0.05, -0.58, 0.80, 1.705),
-    lamp(0.26, 0.09, 0.05, 0.60, 0.82, -1.705), lamp(0.26, 0.09, 0.05, -0.60, 0.82, -1.705),
+    lamp(0.30, 0.09, 0.05, 0.58, 0.80, 1.625), lamp(0.30, 0.09, 0.05, -0.58, 0.80, 1.625),   // the nose is at 1.63 here, not 1.70
+    lamp(0.26, 0.09, 0.05, 0.60, 0.82, -1.67), lamp(0.26, 0.09, 0.05, -0.60, 0.82, -1.67),
   ]);
   const n = geo.attributes.position.count;   // 4 boxes * 36 verts
   const idle = new Float32Array(n * 3), brake = new Float32Array(n * 3);
@@ -837,6 +837,23 @@ function buildTypeModel(type, opts, body) {
       wheels.push(proxy);
       if (p[3]) steerWheels.push(proxy);
     });
+    // code180: wheel-well fillers. The baked car_vf arches open ~14 cm wider
+    // than the tyres (arch inner edge ~0.51 from the axle vs 0.368 tyre), so
+    // daylight showed through the arch slit (owner: "khe hở lạ"). One dark
+    // half-shell per wheel, merged into a single draw; wheel positions and the
+    // spin/steer proxies above are untouched, and the shell sits between tyre
+    // and arch so it only ever shows inside the slit.
+    const linerGeos = wpos.map((p) => {
+      const lg = new _T.CylinderGeometry(0.48, 0.48, 0.17, 12, 1, true,
+        -Math.PI * 0.05, Math.PI * 1.1);
+      lg.rotateZ(Math.PI / 2);                  // axis along x
+      lg.translate(p[0], p[1], p[2]);
+      return lg;
+    });
+    const linerM = new _T.Mesh(mergeGeometries(linerGeos), M(0x101114, 'liner'));
+    linerM.material.side = _T.DoubleSide;
+    linerM.userData.noCast = true;
+    body.add(linerM);
     // lazy GLB swap: baked rest + tinted body replace the boxes, lamp mesh
     // joins (4 draws/car, same split the traffic cars use).
     let lres = null, dead = false;
@@ -875,7 +892,7 @@ function buildTypeModel(type, opts, body) {
       fr1.visible = fr2.visible = false;
       body.add(fr1); body.add(fr2);
       parts.lod = (far) => {
-        for (const m of [rest, bm, lampM, im]) if (m) m.visible = !far;
+        for (const m of [rest, bm, lampM, im, linerM]) if (m) m.visible = !far;
         for (const m of fb) m.visible = !far;
         fr1.visible = fr2.visible = far;
       };
@@ -895,7 +912,14 @@ function buildTypeModel(type, opts, body) {
       { g: new _T.BoxGeometry(0.70, 0.06, 0.28), c: KIT.line, p: [0, 0.52, 1.06] }, // footrest
       { g: new _T.BoxGeometry(0.14, 0.10, 1.90), c: KIT.steelDark, p: [0, 0.44, -0.10] },  // main beam
       { g: new _T.BoxGeometry(0.26, 0.08, 0.44), c: KIT.steelDark, p: [0, 0.72, -0.72] },  // saddle
-      { g: new _T.CylinderGeometry(0.03, 0.03, 0.30, 6), c: KIT.steelDark, p: [0, 0.52, -0.72] },
+      // code180: seat post was 30 cm (y 0.37..0.67) — 1 cm short of the saddle
+      // underside (0.68) and floating over the beam; lengthened to span both
+      { g: new _T.CylinderGeometry(0.03, 0.03, 0.40, 6), c: KIT.steelDark, p: [0, 0.55, -0.72] },
+      // code180: main beam ended 12 cm short of the rear hub (beam z -1.05..0.85
+      // at y 0.39..0.49, hub at y 0.30) — drop plate joins beam bottom to hub
+      { g: new _T.BoxGeometry(0.06, 0.18, 0.10), c: KIT.steelDark, p: [0, 0.34, -1.05] },
+      // code180: handlebar float: stem from beam top (0.49) up to the bar (1.00)
+      { g: new _T.CylinderGeometry(0.025, 0.025, 0.56, 6), c: KIT.steelDark, p: [0, 0.73, -0.22] },
       { g: new _T.CylinderGeometry(0.02, 0.02, 0.52, 6), c: KIT.steelDark, p: [0.52, 0.52, 0.95], r: [0.12, 0, 0] },
       { g: new _T.CylinderGeometry(0.02, 0.02, 0.52, 6), c: KIT.steelDark, p: [-0.52, 0.52, 0.95], r: [0.12, 0, 0] },
       { g: new _T.CylinderGeometry(0.045, 0.045, 0.07, 8), c: KIT.lamp, p: [0, 0.76, 1.14], r: [Math.PI / 2, 0, 0] },

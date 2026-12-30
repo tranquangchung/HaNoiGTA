@@ -56,7 +56,7 @@ the `J-Ponzo/gltf-universal-animation-library` mirror (README: CC0 1.0, Quaterni
 ## Borrowed 3D models (assets/muon, Sketchfab, CC BY 4.0, modified)
 | file | upstream model | author | changes | page |
 |---|---|---|---|---|
-| wave.glb | Honda Supra x 125 | untitled.vvti | lighter, wheels split, no logo | https://sketchfab.com/3d-models/none-6d61abb3aa3a4161bda31ef783111015 |
+| wave.glb | Honda Supra x 125 | untitled.vvti | full mesh, flat colours, wheels split, no logo | https://sketchfab.com/3d-models/none-6d61abb3aa3a4161bda31ef783111015 |
 | air.glb | Vario PSX Style | Han66st | lighter, wheels split, no logo | https://sketchfab.com/3d-models/none-6c67aa3f3c60455ba12780f442c65a81 |
 | cub.glb | Honda Super CUB | Azimut Cheng | lighter, wheels split, no logo | https://sketchfab.com/3d-models/none-dfac2b92b05746709674bea223ee596d |
 | dau.glb | Yamaha RX115 (White) | ashminggu | lighter, wheels split, no logo | https://sketchfab.com/3d-models/none-f7c99cafa3b44d1ea8ff4c28c3fb1de5 |
