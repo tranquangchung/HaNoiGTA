@@ -1,0 +1,10 @@
+"""bay_cot.py: what stands close to the helicopter on both pads, and a close look at the turtle."""
+async def run(g):
+    await g.js("""window.__run=false;GH.story.debug.load({introSeen:true,done:['ch1m1','ch1m2'],cardSeen:[1,2,3]});ghStart();window.ST=n=>{for(let i=0;i<n;i++)__step(1/60);for(let i=0;i<3;i++)__render()};window.TAP=c=>{const e=t=>dispatchEvent(new KeyboardEvent(t,{code:c,key:c,bubbles:true}));e('keydown');ST(4);e('keyup');ST(10)};window.LOOK=(x,y,z,a,r,h)=>{GH.freeCam={p:[x+Math.sin(a)*r,h,z+Math.cos(a)*r],l:[x,y,z]};for(let i=0;i<4;i++)__render()};ST(60);GH.player.detachVehicle();GH.state.dayT=.17;GH.player.state.money=1e6;1""")
+    for n, x, z in (('a', -451, 84),):
+        print('KQ', n, await g.js("""(()=>{GH.player.teleport(%d+6,%d+6,0);ST(90);TAP('KeyE');ST(30);const c=GH.city.colliders,q=c.query(%d,%d,14)||[];return JSON.stringify([GH.player.state.vehicle&&GH.player.state.vehicle.type,q.slice(0,14).map(b=>[b.prop||b.name||b.kind||b.id,+(((b.minX??b.x0??b.x)||0)).toFixed(1),+(((b.minZ??b.z0??b.z)||0)).toFixed(1),+(b.h||b.maxY||0).toFixed?.(1)])])})()""" % (x, z, x, z)))
+        await g.shot(n + '0')
+        await g.js("LOOK(%d,3,%d,.8,20,9);1" % (x, z)); await g.shot(n + '1')
+        await g.js("LOOK(%d,3,%d,3.6,20,9);1" % (x, z)); await g.shot(n + '2')
+        print('KQ truot', await g.js("""(()=>{const R=new GH.THREE.Raycaster(),out={};for(let i=0;i<48;i++){const a=i/48*6.283,o=new GH.THREE.Vector3(%d,4.5,%d);R.set(o,new GH.THREE.Vector3(Math.sin(a),0,Math.cos(a)));R.far=14;let h=[];try{h=R.intersectObjects(GH.scene.children,true)}catch(e){return String(e)}for(const q of h.slice(0,3)){let n=q.object,s=[];while(n&&s.length<4){if(n.name)s.push(n.name);n=n.parent}const k=s.join('<')||q.object.type;out[k]=out[k]||[+q.point.x.toFixed(1),+q.point.z.toFixed(1),+q.distance.toFixed(1)]}}return JSON.stringify(out).slice(0,600)})()""" % (x, z)))
+        await g.js("(()=>{TAP('KeyO');let n=0;while(GH.player.state.vehicle&&n<40){for(let i=0;i<60;i++)__step(1/60);n++}GH.freeCam=null;return n})()")

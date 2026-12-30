@@ -16,10 +16,10 @@ const VHOME = 42;            // m/s on the way back by itself (was stuck at 5.4 
 const LAND_R = 5.5;          // must be over the H to finish landing
 
 const RADIO = [
-  { id: 'guom', x: -30, z: 150, r: 140, vi: 'Dưới kia là Hồ Gươm. Cụ Rùa đi vắng, em chụp ảnh giúp cụ.' },
-  { id: 'longbien', x: 1160, z: -160, r: 230, vi: 'Cầu Long Biên đấy. Hơn trăm tuổi rồi, đừng bay sát, cụ giật mình.' },
-  { id: 'tranquoc', x: -250, z: -430, r: 130, vi: 'Chùa Trấn Quốc. Bay khẽ thôi, các thầy đang ngủ trưa.' },
-  { id: 'badinh', x: -620, z: 120, r: 210, vi: 'Ba Đình đây. Ngồi thẳng lưng lên em.' },
+  { id: 'guom', x: -30, z: 150, r: 140, vi: 'Bãi bay gọi: bên dưới là Hồ Gươm, tháp nhỏ giữa hồ là Tháp Rùa.' },
+  { id: 'longbien', x: 1160, z: -160, r: 230, vi: 'Bãi bay gọi: bên dưới là cầu Long Biên. Cầu hơn trăm tuổi rồi, đừng bay sát quá.' },
+  { id: 'tranquoc', x: -250, z: -430, r: 130, vi: 'Bãi bay gọi: bên dưới là chùa Trấn Quốc. Bay cao lên chút cho chùa đỡ ồn.' },
+  { id: 'badinh', x: -620, z: 120, r: 210, vi: 'Bãi bay gọi: bên dưới là Ba Đình. Bay nghiêm chỉnh nhé.' },
 ];
 const INVITE = 'Hai trăm nghìn, ba phút, không tắc đường. Cả Hà Nội chỉ có chỗ này hứa được câu đấy.';
 
@@ -146,7 +146,9 @@ export function create(ctx) {
     sock.translate(0.9, 4.6, 0);
     const pole = paint(new THREE.CylinderGeometry(0.09, 0.12, 4.8, 6), [0.8, 0.8, 0.82]);
     pole.translate(0, 2.4, 0);
-    g.add(new THREE.Mesh(mergeColored(THREE, [pole, sock]), matVC));
+    const wind = new THREE.Mesh(mergeColored(THREE, [pole, sock]), matVC);
+    wind.position.set(-6.2, 0, -5.6);      // at the rim: in the middle it ran right through the helicopter
+    g.add(wind);
     // night edge lights: 8 bulbs, one instanced draw
     const inst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 6, 5), lightMat, 8);
     const m4 = new THREE.Matrix4();
@@ -548,7 +550,7 @@ export function create(ctx) {
     const s = heli.state;
     s.x = p.x; s.z = p.z; s.y = p.y + 0.4; s.heading = 0.6;
     s.vx = s.vy = s.vz = 0; s.speed = 0;
-    phase = 'fly'; rideT = 0; takeoffT = 0; radioDone = {}; camInit = false; edgeSaid = false;
+    phase = 'fly'; lookT = 0; rideT = 0; takeoffT = 0; radioDone = {}; camInit = false; edgeSaid = false;
     heliGroup.visible = true;
     try { player.attachVehicle(heli); } catch { /* mount failed */ }
     wantedSet(true);
@@ -582,6 +584,7 @@ export function create(ctx) {
         '', '#9ad0ff');
       return true;
     }
+    if (e.code === 'Escape' && document.body.classList.contains('mm-open')) { hud.toggleBigMap(false); return true; }   // Esc shuts the map, not the flight
     if (e.code === 'KeyO' || e.code === 'Escape') {
       if (phase === 'fly') {
         phase = 'return'; autoLand = true;
@@ -598,7 +601,7 @@ export function create(ctx) {
     }
     // swallow keys that must not fire mid-flight; arrows/Space/Shift pass through
     if (e.code === 'KeyK' || e.code === 'KeyT' || e.code === 'KeyB' || e.code === 'KeyL' ||
-        e.code === 'KeyQ' || e.code === 'Tab' || e.code === 'KeyM') return true;
+        e.code === 'KeyQ' || e.code === 'Tab') return true;
     return false;
   }
 
@@ -674,6 +677,9 @@ export function create(ctx) {
       return hits.some((b) => b.miny - 0.3 < y && b.maxy + 0.3 > y);
     } catch { return false; }
   }
+  // a short look at something below (the turtle), then back to the flight
+  let lookAt = null, lookT = 0;
+  function look(x, y, z, sec) { lookAt = { x, y, z }; lookT = sec; }
   function flyCamera(dt) {
     const s = heli.state;
     const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
@@ -691,7 +697,13 @@ export function create(ctx) {
     if (camMode !== 1 && camBlocked(px, py, pz)) {   // pull in toward the heli
       px += (s.x - px) * 0.7; py += (s.y + 2 - py) * 0.7; pz += (s.z - pz) * 0.7;
     }
-    const k = !camInit ? 1 : Math.min(1, 6 * dt);
+    if (lookT > 0) {
+      lookT -= dt;
+      const dx = s.x - lookAt.x, dz = s.z - lookAt.z, d = Math.hypot(dx, dz) || 1;
+      px = lookAt.x + dx / d * 11; py = lookAt.y + 6.5; pz = lookAt.z + dz / d * 11;
+      lx = lookAt.x; ly = lookAt.y; lz = lookAt.z;
+    }
+    const k = !camInit ? 1 : Math.min(1, (lookT > 0 ? 3 : 6) * dt);
     camInit = true;
     camPos.x += (px - camPos.x) * k; camPos.y += (py - camPos.y) * k; camPos.z += (pz - camPos.z) * k;
     camPos.lx += (lx - camPos.lx) * k; camPos.ly += (ly - camPos.ly) * k; camPos.lz += (lz - camPos.lz) * k;
@@ -781,5 +793,5 @@ export function create(ctx) {
   function start() { camInit = false; }
 
   heli.debugRotors = () => glbRotors.map((r) => ({ name: r.body.name, speed: r.speed, axis: r.axis, r: +r.r.toFixed(1) }));
-  return { id: 'truc_thang', key, start, update, frame, help, debug, _heli: heli };
+  return { id: 'truc_thang', look, key, start, update, frame, help, debug, _heli: heli };
 }
