@@ -1,4 +1,4 @@
-// cau_dep.js — the sandal errand's fishing: from a stopped duck boat, hold J to swing the rod and let go to cast,
+// cau_dep.js — the sandal errand's fishing: from a stopped duck boat, hold Space to swing the rod and let go to cast,
 // then reel the honeycomb sandal in while a catfish that likes it pulls back.
 import * as THREE from 'three';
 
@@ -104,17 +104,17 @@ export function createFishing(ctx, api) {
     const jb = document.getElementById('st-panel'); if (jb) jb.style.visibility = near ? 'hidden' : '';
     el.style.display = near ? '' : 'none'; bar.style.display = 'none';
     const zc = (F.d - MIN_L) / (MAX_L - MIN_L), zw = HIT / (MAX_L - MIN_L);
-    if (F.ph === 'ready') txt.textContent = F.why === 'xa' ? 'Lại gần thêm chút nữa' : F.why === 'chay' ? 'Dừng thuyền lại đã rồi hãy quăng cần' : 'Giữ J để vung cần, thả ra để quăng';
-    else if (F.ph === 'aim') { txt.textContent = 'Thả J khi vạch trắng vào vùng xanh'; showBar(Math.max(0, zc - zw), Math.min(1, zc + zw), F.pw, '#3ecf6b'); }
-    else if (F.ph === 'reel') { txt.textContent = F.fight ? 'Cá trê đang giằng, NHẢ J ra!' : 'Giữ J kéo vào · còn ' + Math.max(0, F.rem - 1.5).toFixed(1) + ' m'; txt.style.color = F.fight ? '#ff8a70' : '#fff'; showBar(0, F.ten, F.ten, F.ten > 0.6 ? '#ff5a3c' : '#ffd166'); }
+    if (F.ph === 'ready') txt.textContent = F.why === 'xa' ? 'Lại gần thêm chút nữa' : F.why === 'chay' ? 'Dừng thuyền lại đã rồi hãy quăng cần' : 'Giữ Space để vung cần, thả ra để quăng';
+    else if (F.ph === 'aim') { txt.textContent = 'Thả Space khi vạch trắng vào vùng xanh'; showBar(Math.max(0, zc - zw), Math.min(1, zc + zw), F.pw, '#3ecf6b'); }
+    else if (F.ph === 'reel') { txt.textContent = F.fight ? 'Cá trê đang giằng, NHẢ Space ra!' : 'Giữ Space kéo vào · còn ' + Math.max(0, F.rem - 1.5).toFixed(1) + ' m'; txt.style.color = F.fight ? '#ff8a70' : '#fff'; showBar(0, F.ten, F.ten, F.ten > 0.6 ? '#ff5a3c' : '#ffd166'); }
     else txt.textContent = F.ph === 'fly' ? 'Vút...' : 'Cuộn dây về';
     if (F.ph !== 'reel') txt.style.color = '#fff';
   }
-  // J belongs to the rod while the boat is in range (elsewhere it jumps)
-  const mine = (e) => e.code === 'KeyJ' && on() && F.d <= REACH + 3 && ctx.state.started && !ctx.state.paused;
-  window.addEventListener('keydown', (e) => { if (!mine(e)) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) press(true); }, true);
-  window.addEventListener('keyup', (e) => { if (e.code === 'KeyJ' && held) press(false); }, true);
+  // Space belongs to the rod while the stopped boat is in range (before that it brakes); V waits, the view is fixed here
+  const mine = (e) => (e.code === 'Space' ? !(F.ph === 'ready' && F.why) : e.code === 'KeyV') && on() && F.d <= REACH + 3 && ctx.state.started && !ctx.state.paused;
+  window.addEventListener('keydown', (e) => { if (!mine(e)) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && e.code === 'Space') press(true); }, true);
+  window.addEventListener('keyup', (e) => { if (e.code === 'Space' && held) press(false); }, true);
   window.addEventListener('blur', () => { held = false; if (F.ph === 'aim') F.ph = 'ready'; });
-  return { update, frame, stop, state: () => ({ ...F, held }),
-    tip: () => (F.ph === 'reel' ? 'Kéo dép vào, cá giằng thì nhả tay.' : F.d <= REACH && on() ? 'Giữ J vung cần, thả ra để quăng vào chiếc dép.' : 'Đạp vịt lại gần chiếc dép rồi dừng lại.') };
+  return { update, frame, stop, owns: mine, state: () => ({ ...F, held }),
+    tip: () => (F.ph === 'reel' ? 'Kéo dép vào, cá giằng thì nhả tay.' : F.d <= REACH && on() ? 'Giữ Space vung cần, thả ra để quăng vào chiếc dép.' : 'Đạp vịt lại gần chiếc dép rồi dừng lại.') };
 }

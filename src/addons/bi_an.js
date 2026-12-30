@@ -21,7 +21,7 @@ const PRICE = { tau_dien: 'Vé tàu điện', dep: 'Thuê thuyền vịt', thung
 // exact message texts required by VIEC.md — do not reword
 const MSG = {
   tau_dien: 'Có người để quên cái ô đỏ ở ga Cát Linh. Lại gần là nhặt được. Mang đi tàu điện tới ga Thái Hà, trả ông cụ đứng ở cửa ga. Đừng hỏi tôi là ai.',
-  dep: 'Giữa hồ Tây có chiếc dép tổ ong đang trôi. Thuê thuyền vịt ra câu hộ tôi, cần câu tôi để sẵn trên thuyền. Câu một chiếc thôi, chiếc kia chủ nó đang đi.',
+  dep: 'Giữa hồ Tây có chiếc dép tổ ong đang trôi. Thuê thuyền vịt ra câu hộ tôi, cần câu tôi để sẵn trên thuyền. Câu một chiếc thôi, chiếc kia chủ nó đang đi, đứng đợi ở bến ấy.',
   thung: 'Ba thùng xốp trôi trên sông Hồng, gần cầu Long Biên. Thuê ca nô vớt cho sạch sông. Bên trong không có gì đâu, tôi xem rồi.',
   oto: 'Có bà cụ gần ga Cát Linh muốn đi ô tô một vòng Hồ Gươm. Thuê xe rồi chở bà đi hộ tôi. Chạy êm thôi, bà đang bế con gà.',
   truc_thang: 'Bay qua hồ Gươm xem hộ Cụ Rùa có nhà không. Tôi gọi mãi cụ không nghe máy.',
@@ -46,7 +46,7 @@ const BADGE = {
 };
 const DONE_LINE = {
   tau_dien: 'Ông cụ: “Ô của tôi đây rồi. Trời nắng chang chang, may quá.”',
-  dep: 'Câu được chiếc dép tổ ong rồi! Con cá trê tiếc lắm, nó tưởng dép là nhà.',
+  dep: 'Chủ dép: “Đúng dép của tôi rồi! Hai hôm nay tôi nhảy lò cò, trẻ con cả phố cứ rủ vào chơi cùng.”',
   thung: 'Sông sạch rồi. Ba thùng xốp đã vào bờ.',
   oto: 'Bà cụ: “Êm quá. Con gà ngủ mất rồi.”',
   truc_thang: 'Số lạ: "Cụ không có nhà à? Thế để tôi nhắn cụ sau."',
@@ -133,6 +133,12 @@ export function create(ctx) {
         let ok = true;
         for (let k = 0; k < 8 && ok; k++) ok = !!c.waterAt(x + Math.sin(k * 0.785) * 8, z + Math.cos(k * 0.785) * 8);
         if (ok) { o.sandal = { x, z }; break out; }
+      }
+      // its owner waits on the bank a few steps from the pier
+      for (const [f, q] of [[-3.5, 3], [-3.5, -3], [-5, 0], [-2, 4.5], [-2, -4.5], [-6, 3], [-6, -3]]) {
+        const x = sw.land.x + Math.sin(a0) * f + Math.cos(a0) * q, z = sw.land.z + Math.cos(a0) * f - Math.sin(a0) * q;
+        if (c.waterAt(x, z) || (c.colliders && c.colliders.query && c.colliders.query(x, z, 0.6).length)) continue;
+        o.owner = { x, z, h: Math.atan2(sw.land.x - x, sw.land.z - z) }; break;
       }
     }
     if (c.waterAt) {                                   // three foam boxes on the Red River near Long Bien
@@ -329,6 +335,19 @@ export function create(ctx) {
 
   // the people models can still be loading right after a reload: try again next tick
   let tries = 0;
+  // the sandal's owner: one foot in a sandal, the other bare (both once it is back)
+  const OWNER = { skin: 0xD99A5B, shirt: 0x4E8D7C, pants: 0x4A3B2C, shoes: 0xD99A5B, hair: 0x2A2420 };
+  function sandalsOn(g, feet) {
+    for (const x of feet) {
+      const sole = new T.Mesh(new T.BoxGeometry(0.13, 0.05, 0.31), lam(0xFF7043)), strap = new T.Mesh(new T.BoxGeometry(0.15, 0.07, 0.1), lam(0xE64A19));
+      sole.position.set(x, 0.025, 0.06); strap.position.set(x, 0.09, 0.1); g.add(sole, strap);
+    }
+  }
+  const oneSandal = (g) => sandalsOn(g, [0.11]), bothSandals = (g) => sandalsOn(g, [0.11, -0.11]);
+  function ownerStays() {
+    const s = spots(), m = s && s.owner, p = ps();
+    if (m && makeNPC(2, OWNER, m.x, m.z, Math.atan2(p.x - m.x, p.z - m.z), bothSandals)) byeT = 20;
+  }
   function again() { if (tries++ < 60) sceneFor = undefined; }
   // the old man stays where he is, umbrella beside him, until the player has walked off
   function manStays() {
@@ -350,6 +369,7 @@ export function create(ctx) {
       if (s.man && !makeNPC(0, OLD_MAN, s.man.x, s.man.z, s.man.h, cane)) again();
     } else if (id === 'dep') {
       if (s.sandal && !d.got) sandalG = propSandal(s.sandal.x, s.sandal.z);
+      if (s.owner && !makeNPC(2, OWNER, s.owner.x, s.owner.z, s.owner.h, oneSandal)) again();
     } else if (id === 'thung') {
       (s.boxes || []).forEach((b, i) => { if (!d.got || !d.got[i]) propBox(b.x, b.z, i); });
     } else if (id === 'oto') {
@@ -390,7 +410,8 @@ export function create(ctx) {
   const fishing = createFishing(ctx, {
     spot: () => { const s = sv.cur && sv.cur.id === 'dep' && !(sv.cur.data || {}).got ? spots() : null; return (s && s.sandal) || null; },
     sandal: () => sandalG, water: () => -0.38,
-    done: () => { if (sv.cur && sv.cur.id === 'dep') { (sv.cur.data = sv.cur.data || {}).got = 1; finish('dep'); } },
+    done: () => { if (sv.cur && sv.cur.id === 'dep') { (sv.cur.data = sv.cur.data || {}).got = 1; save(); rebuildScene(true);
+      toast('Câu được dép rồi! Con cá trê tiếc lắm, nó tưởng dép là nhà. Đạp vịt về bến trả chủ dép.', 'Got it! The catfish had moved in. Take the sandal back to its owner at the pier.', '#8f8'); } },
   });
   // what to do right now: a place and one plain sentence (map "?" and the job panel)
   function step() {
@@ -403,6 +424,7 @@ export function create(ctx) {
         if (!d.rode) return at(s.gate || s.umb, 'Lên tàu ở ga Cát Linh, chọn ga Thái Hà.', 'Vé 8.000₫');
         return at(s.man, 'Trả ô cho ông cụ đứng ngoài cửa ga Thái Hà.');
       case 'dep': {
+        if (d.got) return at(s.owner, afloat() ? 'Đạp vịt về bến, bấm E trả thuyền.' : 'Trả dép cho chủ nó đứng ở bến thuyền vịt.');
         const v = p.vehicle, docks = boatDocks().filter((k) => k.kind === 'swan').map((k) => k.land);
         if (!(v && !p.onFoot && v.type === 'swan') && docks.length) return at(nearestOf(docks), 'Ra bến Hồ Tây thuê thuyền vịt.', 'Giá thuê 20.000₫');
         return at(s.sandal, fishing.tip());
@@ -482,6 +504,9 @@ export function create(ctx) {
           toast('Ông cụ: "Ô này phải đi tàu điện tới mới đúng ô của tôi." Ra ga Cát Linh đi tàu đã.', 'The old man waits — ride the metro from Cat Linh first.', '#ffb74d');
         }
       }
+    } else if (cur.id === 'dep') {
+      if (d.got && !s.owner) finish('dep');
+      else if (d.got && p.onFoot && dist(p.x, p.z, s.owner.x, s.owner.z) < 3) { finish('dep'); ownerStays(); }
     } else if (cur.id === 'thung') {
       d.got = d.got || [0, 0, 0];
       let changed = false;
@@ -666,7 +691,7 @@ export function create(ctx) {
 
   return {
     id: 'bi_an',
-    key() { return false; },                       // never eats a key
+    key(e) { return fishing.owns(e); },            // only while the rod is in use
     start() {
       const ph = A('phone');
       if (ph && typeof ph.registerApp === 'function') {

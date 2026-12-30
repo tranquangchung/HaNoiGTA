@@ -1918,7 +1918,7 @@ export function createPlayer(THREE, city, opts) {
     const cp = ctx && ctx.camera ? ctx.camera.position : null;
     const inside = cp && Math.hypot(cp.x - state.x, cp.z - state.z) < 0.75 && cp.y - state.y < 2.3 && cp.y > state.y;
     const shut = state.vehicle && state.vehicle.closedCabin;    // sits inside: he stuck out through the rotor
-    group.visible = !player.camera.fpv && !inside && !shut;
+    group.visible = (!player.camera.fpv || !!(ctx && ctx.freeCam)) && !inside && !shut;   // a game's own camera looks at him from outside
 
     // on-foot AABB for traffic-agent collisions
     if (state.onFoot) {
