@@ -78,7 +78,6 @@ pol.ch4_family = (c, o) => {
   // famIn the drive to dest continues as before. Headless: famIn never flips
   // but the beacon already tracks dest, so this stays correct.
   if (!st.famIn) { const b = P.beacons(); if (b.length) { P.drive(b[0], 6.5, 2); return; } }
-  if (st.stage === 'ba_wrong' && st.wrong) { P.drive(st.wrong, 4.8, 2); return; }
   P.drive(st.dest, st.stage === 'cay' ? 10.5 : 4.8, 2);
   // em stage: hold the arrow AGAINST the lean. drive() writes the steer keys
   // every tick (last-write-wins), so these holds go AFTER it -- and must only

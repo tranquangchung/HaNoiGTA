@@ -553,7 +553,7 @@ function hudCake(st, def, en) {
 // ==================================================================
 function initFamily(st, def, spot, K) {
   const P = def.params;
-  st.mine = []; st.stage = 'ba'; st.time = P.time; st.prog = 0;
+  st.mine = []; st.stage = 'em_wait'; st.time = P.time; st.prog = 0;
   st.dogLost = false; st.honk = false; st.calm = 0; st.honkRep = 0;
   st.emT = 0; st.leafT = 0; st.warnT = 0; st.catSeen = false; st.dogRun = null;
   st.emDir = 1; st.emDirT = 0; st.cayWarn = 0;
@@ -632,16 +632,14 @@ function initFamily(st, def, spot, K) {
     K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
   }
 }
+// said on the bridge, once there really is river on the left
 function famFireBa(K, st) {
-  // deterministic wrong turn: the junction node just north of the bridge
-  // approach (1000,-150) — perpPt+dryPoint used to land in the river and
-  // snap to a poorly connected node 340m off route
-  const b = (K.ctx.city && K.ctx.city.pois && K.ctx.city.pois.longBien) || K.LAYOUT.longBien;
-  st.wrong = K.snapPoint(b.x0 + 100, b.z + 14);
-  K.setBeacon([{ x: st.wrong.x, z: st.wrong.z, color: 0xffb347, h: 18 }]);
-  K.toast('Bà bắt đầu chỉ đường. Giọng rất tự tin...', 'Grandma is giving directions. Sounds very authoritative...', '#ffd166');
-  K.talk([{ sp: 'Bà', vi: 'Rẽ đây cháu! Ngõ này thông ra cầu, bà đi cả đời rồi!' }], {});
-  st.stage = 'ba_wrong';
+  K.talk([
+    { sp: 'Bà', vi: 'Rẽ trái đi cháu, lối này tắt hơn đấy!' },
+    { sp: 'Minh', vi: 'Bà ơi, bên trái là sông Hồng ạ!' },
+    { sp: 'Bà', vi: 'Ừ nhỉ. Thế thôi, cứ đi thẳng.' },
+  ], {});
+  st.stage = 'cho_wait'; st.emT = st.t + 5;
 }
 function famFireEm(K, st) {
   st.stage = 'em'; st.honk = true; st.calm = 0; st.honkRep = 0; st.emT = st.t;
@@ -748,8 +746,7 @@ function tickFamily(h, st, def, K) {
   if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
   if (st.fin) { ridePlace(K, st, st.cargo, 0, 0.5, -1.05); return; } // khách đang xuống, chờ kết
   if (!famGate(h, st, K, P, () => {
-    const to = st.stage === 'ba_wrong' && st.wrong ? st.wrong : st.dest;
-    K.setBeacon([{ x: to.x, z: to.z, color: K.KIT.uiGold, h: 26 }]);
+    K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
   })) return;
   st.time -= h;
   if (st.time <= 0) { K.fail(); return; }
@@ -760,15 +757,9 @@ function tickFamily(h, st, def, K) {
   const frac = K.clamp(st.prog / st.total, 0, 1);
   const d = dpt({ x: K.px(), z: K.pz() }, st.dest);
   // hành vi theo mốc hành trình, nối tiếp nhau
-  if (st.stage === 'ba' && frac >= P.baFrac) famFireBa(K, st);
-  else if (st.stage === 'ba_wrong') {
-    const dw = dpt({ x: K.px(), z: K.pz() }, st.wrong);
-    if (dw < P.wrongR || frac >= P.baSkipFrac || d < P.arriveR) {
-      K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
-      K.talk([{ sp: 'Bà', vi: 'Ơ... ngõ này bịt từ bao giờ thế nhỉ? Thôi cháu cứ đi đường của cháu.' }], {});
-      st.stage = 'em_wait';
-      st.emT = st.t + 2;
-    }
+  const c = K.ctx.city;
+  if (st.stage === 'ba') {
+    if (st.t >= st.emT && (frac >= P.baSkipFrac || ( c && c.waterAt && c.waterAt(K.px(), K.pz() - 16)))) famFireBa(K, st);
   } else if (st.stage === 'em_wait' && st.t >= st.emT && frac >= P.emFrac) famFireEm(K, st);
   else if (st.stage === 'em') {
     const v = vehOf(K);
@@ -784,7 +775,7 @@ function tickFamily(h, st, def, K) {
     if (st.calm >= 3 || st.t - st.emT > 60) {
       st.honk = false;
       K.toast('Em trai chán quá, ngủ gật trên ghi đông. Yên hẳn.', 'Little brother gives up and dozes off. Silence.', '#8aff6a');
-      st.stage = 'cho_wait';
+      st.stage = 'ba';
       st.emT = st.t + 2;
     }
   } else if (st.stage === 'cho_wait' && st.t >= st.emT && frac >= P.choFrac) famFireCho(K, st);
@@ -857,11 +848,10 @@ function tickFamily(h, st, def, K) {
 function hudFamily(st, def, en) {
   const tl = Math.max(0, Math.round(st.time));
   const names = en
-    ? { ba: 'grandma points the wrong way', em: 'little brother wrestles the bars — steer against the lean', cho: 'the dog wants to chase a cat', cay: 'kumquat blocks the road — floor it!', done: 'everyone sits still' }
-    : { ba: 'bà chỉ sai đường', em: 'em trai giật tay lái: bấm ← → giữ xe', cho: 'chó đòi đuổi mèo', cay: 'cây quất che mặt: phóng nhanh lên!', done: 'cả nhà ngồi im' };
+    ? { em: 'little brother wrestles the bars — steer against the lean', cho: 'the dog wants to chase a cat', cay: 'kumquat blocks the road — floor it!', done: 'everyone sits still' }
+    : { em: 'em trai giật tay lái: bấm ← → giữ xe', cho: 'chó đòi đuổi mèo', cay: 'cây quất che mặt: phóng nhanh lên!', done: 'cả nhà ngồi im' };
   let cur = names[st.stage] || '';
-  if (st.stage === 'ba_wrong') cur = en ? "following grandma's (wrong) directions" : 'đi theo chỉ dẫn (sai) của bà';
-  if (st.stage === 'em_wait' || st.stage === 'cho_wait' || st.stage === 'cay_wait') cur = '...';
+  if (st.stage === 'ba' || st.stage === 'em_wait' || st.stage === 'cho_wait' || st.stage === 'cay_wait') cur = '...';
   return {
     prog: en
       ? 'Family ride — ' + tl + 's left. Now: ' + cur
@@ -1336,7 +1326,7 @@ export const CHAPTER = {
         vi: 'Chở cả nhà bà qua cầu Long Biên trước khi hết giờ. Trên xe mỗi người bày một trò, làm theo chữ hiện trên màn hình là qua.',
         en: 'Get the family across the Long Bien bridge before time runs out — the route is short now, but every member plays a different trick. When it is someone\'s turn, the screen tells you what to do.',
       },
-      params: { time: 430, arriveR: 26, baFrac: 0.09, baSkipFrac: 0.30, wrongR: 14, emFrac: 0.32, choFrac: 0.55, cayFrac: 0.75, leafT: 12, caySpd: 9, giveR: 80, giveT: 20 },
+      params: { time: 430, arriveR: 26, baSkipFrac: 0.7, emFrac: 0.1, choFrac: 0.6, cayFrac: 0.75, leafT: 12, caySpd: 9, giveR: 80, giveT: 20 },
       success: [{ sp: '', vi: 'Cả nhà sang bên kia cầu an toàn. Lan chạy ra ôm bà, ôm mẹ, ôm em, ôm cả cây quất. Minh đứng đợi mãi không tới lượt.' }],
       fail: [{ sp: '', vi: 'Hết giờ! Cả nhà xuống ngồi nghỉ, mở luôn bao gạo ra nấu cơm. Thử lại nhé!' }],
       joke: 'Tới nơi mới thấy thiếu con chó. Nó đã bắt xe ôm khác sang trước rồi.',
