@@ -1,11 +1,12 @@
 // danfolk_dacau.js — Đá cầu on the sidewalk around Hồ Gươm: a circle of
 // 3-4 kids keeps a shuttlecock up; the player joins the circle.
-//   • the shuttle falls toward your feet with a shrinking rhythm ring —
-//     press Space exactly as it crosses foot level to kick it back
+//   • the shuttle comes down left, right or straight ahead: step to the ring
+//     with ArrowLeft/Right, then press Space as it drops to foot level
+//   • GOAL keeps in a row = one of the gang
 //   • every kick really swings the player's leg (bone animation)
 //   • streak of keeps is counted; the best record is remembered (localStorage)
 //   • a miss drops the shuttle; the kids pick it up and serve again
-// Keys: Space = kick, B/Esc = quit the circle. No WASD, no map marker.
+// Keys: ArrowLeft/Right = step, Space = kick, B/Esc = quit the circle. No WASD, no map marker.
 // Scene builds when the player is <120 m away, tears down beyond; the kids
 // play 6:00-21:00 and rest in the rain.
 // Save: localStorage 'hanoi36_danfolk_dacau'. Debug: ctx.danfolkDacau.
@@ -17,6 +18,8 @@ const SHORE_M = 1.12;        // radius factor: sidewalk ring, clear of story spo
 const BUILD_R = 120;         // m — build the scene when the player is closer
 const SPEC_R = 6.5;          // m — "B: đá cầu" hint radius
 const CIRCLE_R = 2.3;        // m — NPC circle radius around the spot
+const GOAL = 10;             // keeps in a row
+const STEP_MAX = 1.5, STEP_V = 3.4, REACH = 0.6;   // m, m/s, m: how far Minh steps and how near he must stand
 const KICK_D = 0.4;          // s — leg-swing animation length
 const WIN_LO = 0.3, WIN_HI = 1.55, WIN_D = 1.7;   // kick window: shuttle y & dist
 
@@ -35,7 +38,8 @@ export function create(ctx) {
     pos: new THREE.Vector3(),
     dropT: 0, restT: 0, npcT: 0,
     kickT: 0, lastNpc: -1,
-    foot: new THREE.Vector3(),
+    foot: new THREE.Vector3(),        // where the shuttle will come down
+    home: null, side: null, off: 0, aim: 0, won: false, lock: 0,
     tipDone: false,
   };
   const stats = { best: 0, rounds: 0, keeps: 0 };
@@ -276,7 +280,7 @@ export function create(ctx) {
     ensureHud();
     if (!hudEl) return;
     hudEl.style.display = 'block';
-    hudEl.textContent = `Tâng: ${S.streak} · Kỷ lục: ${stats.best}`;
+    hudEl.textContent = `🪶 Tâng ${S.streak}/${GOAL} · kỷ lục ${stats.best} · ← → bước tới vòng tròn, Space đá · B ra`;
   }
 
   // ---------------------------------------------------------------- flight
@@ -332,7 +336,13 @@ export function create(ctx) {
     return i;
   }
   function serveFrom(i) {              // NPC kicks it toward the player's feet
-    const T = Math.max(1.05, 1.75 - stats.best * 0.02 - S.streak * 0.04);
+    const T = Math.max(1.05, 1.75 - S.streak * 0.04);
+    // further to the side as the streak grows, never further than one can step in time
+    const far = Math.min(STEP_MAX, 0.5 + S.streak * 0.12);
+    S.aim = S.streak < 1 ? 0 : (Math.random() < 0.2 ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 0.45) * far);
+    S.foot.set(S.home.x + S.side.x * S.aim, 0, S.home.z + S.side.z * S.aim);
+    targetRing.position.set(S.foot.x - root.position.x, 0.03, S.foot.z - root.position.z);
+    timingRing.position.copy(targetRing.position);
     launch(npcPos(i), [S.foot.x - root.position.x, 0.05, S.foot.z - root.position.z], T, 1.5, 'land');
     S.phase = 'fly';
     sndKick();
@@ -349,6 +359,9 @@ export function create(ctx) {
     try { ctx.player.teleport(px, pz, u + Math.PI); } catch { /* core */ }
     const dirX = -Math.sin(u), dirZ = -Math.cos(u);   // toward circle center
     S.foot.set(px + dirX * 0.45, 0, pz + dirZ * 0.45);
+    S.home = { x: S.foot.x, z: S.foot.z }; S.base = { x: px, z: pz };
+    S.side = { x: -dirZ, z: dirX };                   // the player's right hand
+    S.off = 0; S.aim = 0; S.won = false; S.lock = 0; held.clear();
     // rings sit in root space
     targetRing.position.set(S.foot.x - sp.x, 0.03, S.foot.z - sp.z);
     timingRing.position.copy(targetRing.position);
@@ -358,8 +371,8 @@ export function create(ctx) {
     S.kickT = 0;
     stats.rounds++;
     save();
-    toast('Đá cầu: bấm Space đúng lúc cầu rơi ngang chân • B bỏ cuộc',
-      'Cuoc: press Space as the shuttle drops to foot level • B to quit');
+    toast(`Đá cầu: ← → bước tới vòng tròn, cầu rơi ngang chân thì bấm Space. Tâng ${GOAL} quả liền là vào hội!`,
+      `Shuttlecock: ← → step to the ring, Space as it drops to foot level. ${GOAL} in a row and you are in!`);
     S.phase = 'rest';
     S.restT = 0.9;                                // short beat, then serve
     updateHUD();
@@ -387,13 +400,15 @@ export function create(ctx) {
     serveFrom(pickNpc());
   }
   function tryKick() {
+    if (S.lock > 0) return;                       // the leg is still coming down after a miss
     const p = S.pos;
     const dy = p.y;
     const dx = (p.x + root.position.x) - S.foot.x;
     const dz = (p.z + root.position.z) - S.foot.z;
     const dist = Math.hypot(dx, dz);
     swingLeg();                                   // the leg always swings
-    if (dy >= WIN_LO && dy <= WIN_HI && dist < WIN_D) {
+    const near = Math.abs(S.off - S.aim) < REACH;
+    if (near && dy >= WIN_LO && dy <= WIN_HI && dist < WIN_D) {
       S.streak++;
       stats.keeps++;
       sndKick();
@@ -401,6 +416,10 @@ export function create(ctx) {
       if (S.streak === 3 || (S.streak > 3 && S.streak % 5 === 0)) {
         sndStreak();
         toast(`Đẹp! ${S.streak} lần giữ cầu`, `Nice! ${S.streak} keeps in a row`, '#8be28b');
+      }
+      if (S.streak >= GOAL && !S.won) {
+        S.won = true; sndRecord();
+        toast(`🏆 ${GOAL} quả liền! Bọn trẻ: "Từ mai anh vào đội bọn em nhé, khỏi thi tuyển!"`, `🏆 ${GOAL} in a row! The kids: "You are on our team now!"`, '#ffd54a');
       }
       if (S.streak > stats.best) {
         const first = stats.best === 0;
@@ -419,13 +438,16 @@ export function create(ctx) {
       launch([p.x, Math.max(p.y, 0.3), p.z], [np.base[0], 1.0, np.base[1]], T, 0.9, 'npcget', i);
       S.phase = 'fly';
     } else {
+      S.lock = 0.9;
       sndNope();                                  // early press — it keeps falling
-      toast('Đá sớm quá, cầu còn trên trời!', 'Too early — the shuttle is still up in the sky!', '#ffab91');
+      if (!near) toast('Cầu rơi chỗ khác mà! Bước tới vòng tròn đã.', 'It lands over there! Step to the ring first.', '#ffab91');
+      else toast('Đá sớm quá, cầu còn trên trời!', 'Too early — the shuttle is still up in the sky!', '#ffab91');
     }
   }
   function exitRound(byQuit) {
     if (!S.active) return;
     S.active = false;
+    ctx.freeCam = null;
     S.phase = 'idle';
     S.fly = null;
     shuttle.visible = false;
@@ -477,6 +499,10 @@ export function create(ctx) {
   }
 
   // ---------------------------------------------------------------- keys
+  const held = new Set();
+  window.addEventListener('keydown', (e) => { if (S.active && /^Arrow(Left|Right)$/.test(e.code)) held.add(e.code); });
+  window.addEventListener('keyup', (e) => held.delete(e.code));
+  window.addEventListener('blur', () => held.clear());
   function key(e) {
     if (!S.active) return false;
     ensureAudio();
@@ -536,6 +562,11 @@ export function create(ctx) {
       toast('Công an đang đuổi, chơi bời gì giờ này!', 'Cops are chasing — no playing around now!', '#ff8a80');
       return;
     }
+    // side steps inside the circle, always facing the kids
+    const go = (held.has('ArrowRight') ? 1 : 0) - (held.has('ArrowLeft') ? 1 : 0);
+    if (S.lock > 0) S.lock -= h;
+    S.off = Math.max(-STEP_MAX, Math.min(STEP_MAX, S.off + go * STEP_V * h));
+    p.x = S.base.x + S.side.x * S.off; p.z = S.base.z + S.side.z * S.off;
     if (S.phase === 'npchold') {
       S.npcT -= h;
       if (S.npcT <= 0) {
@@ -564,6 +595,11 @@ export function create(ctx) {
   }
   function frame(dt) {
     if (!S.active) return;
+    // from behind Minh: the kids, the ring and the shuttle all in the picture
+    const fx = S.side.z, fz = -S.side.x;       // forward = side turned a quarter
+    const cy = (st().y || 0);
+    ctx.freeCam = { p: [S.base.x - fx * 3.6 + S.side.x * 0.9, cy + 2.5, S.base.z - fz * 3.6 + S.side.z * 0.9],
+      l: [S.base.x + fx * 2.2, cy + 0.95, S.base.z + fz * 2.2] };
     if (S.fly) advanceFly(dt);
     // rings only while the shuttle is dropping TO the player; compact at the feet
     const incoming = S.phase === 'fly' && S.fly && S.fly.onEnd === 'land';
@@ -649,6 +685,7 @@ export function create(ctx) {
   }
 
   const api = {
+    get thu() { return { active: S.active, phase: S.phase, land: !!(S.fly && S.fly.onEnd === 'land'), y: S.pos.y, off: S.off, aim: S.aim, streak: S.streak, won: S.won }; },   // tests
     id: 'danfolk_dacau',
     key, start, update, frame, dispose,
     debug: {
