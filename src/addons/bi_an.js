@@ -74,6 +74,9 @@ export function create(ctx) {
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch { /* full/blocked */ } }
 
+  const boatDocks = () => { const b = (ctx.addons || []).find((a) => a && Array.isArray(a.docks)) || ctx.boats; return (b && b.docks) || []; };
+  let padC = null;
+  const heliPads = (h) => { if (!padC) { try { padC = h.debug().pads; } catch { return []; } } return padC || []; };   // the pads never move: asked once
   const A = (id) => (ctx.addons || []).find((a) => a && a.id === id);
   const gy = (x, z) => { const c = ctx.city; return c && c.groundY ? c.groundY(x, z) : 0; };
   const toast = (vi, en, col) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col || '#c39bff'); };
@@ -101,6 +104,7 @@ export function create(ctx) {
       iCat: s0 ? s0.i : 0, iThai: s2 ? s2.i : 2,
       // plaza in front of the gate: the +0.6 point sat INSIDE the station
       // building's collider (umbrella spawned unseen inside a wall — probe dbg10)
+      gate: s0 ? { x: s0.ex, z: s0.ez } : null,
       umb: s0 ? { x: s0.ex - 8.0, z: s0.ez + 6.0 } : null,   // open grass, clear of the tower and the stairs
       man: s2 ? { x: s2.exitX + 2.4, z: s2.exitZ + 0.4 } : null, // just outside the Thái Hà exit
       grandma: s0 ? { x: s0.ex - 4.2, z: s0.ez - 1.0 } : null,
@@ -130,9 +134,11 @@ export function create(ctx) {
       o.sandal = { x: sx, z: sz };
     }
     if (c.waterAt) {                                   // three foam boxes on the Red River near Long Bien
-      for (const bx of [1040, 1130, 1220]) {
-        for (let z = -420; z <= -60; z += 10) {
-          if (c.waterAt(bx, z)) { o.boxes.push({ x: bx, z }); break; }
+      // out in the stream: 16 m of water on every side, or they are picked up from the bank
+      const deep = (x, z) => { for (let a = 0; a < 8; a++) if (!c.waterAt(x + Math.cos(a * 0.785) * 16, z + Math.sin(a * 0.785) * 16)) return false; return c.waterAt(x, z); };
+      for (const bx of [1080, 1140, 1190]) {
+        for (let z = -400 + o.boxes.length * 60; z <= -60; z += 10) {
+          if (deep(bx, z)) { o.boxes.push({ x: bx, z }); break; }
         }
       }
     }
@@ -359,28 +365,68 @@ export function create(ctx) {
   }
 
   // ---------------- progress — 2 checks per second while an errand is active ----------------
-  function target() {
+  const ps = () => (ctx.player && ctx.player.state) || {};
+  const afloat = () => { const v = ps().vehicle; return !!(v && !ps().onFoot && (/^(canoe|swan|cruise)$/.test(v.type) || v.onWater)) || !!(ctx.thuyen && ctx.thuyen.riding); };
+  const inCar = () => { const v = ps().vehicle; return !!v && !ps().onFoot && v.type === 'car'; };
+  const nearestOf = (list) => { const p = ps(); let b = null, bd = Infinity; for (const q of list || []) { const d = dist(p.x, p.z, q.x, q.z); if (d < bd) { bd = d; b = q; } } return b; };
+  // the ring road round Hoan Kiem: its point at angle a
+  const LK = LAYOUT.lake || { x: 0, z: 0, rx: 250, rz: 210 };
+  const ringAt = (a) => ({ x: (LK.x || 0) + Math.cos(a) * (LK.rx + 22), z: (LK.z || 0) + Math.sin(a) * (LK.rz + 22) });
+  const lakeA = (p) => Math.atan2((p.z - (LK.z || 0)) / (LK.rz + 22), (p.x - (LK.x || 0)) / (LK.rx + 22));
+  const onRing = (p) => { const e = Math.hypot((p.x - (LK.x || 0)) / LK.rx, (p.z - (LK.z || 0)) / LK.rz); return e > 1 && e < 1.4; };
+  // what to do right now: a place and one plain sentence (map "?" and the job panel)
+  function step() {
     if (!sv.cur) return null;
     const s = spots(); if (!s) return null;
-    const d = sv.cur.data || {};
+    const d = sv.cur.data || {}, p = ps(), at = (q, obj, prog) => (q ? { x: q.x, z: q.z, obj, prog: prog || '' } : null);
     switch (sv.cur.id) {
-      case 'tau_dien': return d.stage === 1 ? s.man : (s.umb || s.man);
-      case 'dep': return s.sandal;
-      case 'thung': {
-        const p = ctx.player && ctx.player.state;
-        let best = null, bd = Infinity;
-        (s.boxes || []).forEach((b, i) => {
-          if (d.got && d.got[i]) return;
-          const dd = p ? dist(p.x, p.z, b.x, b.z) : 0;
-          if (dd < bd) { bd = dd; best = b; }
-        });
-        return best;
+      case 'tau_dien':
+        if (d.stage !== 1) return at(s.umb || s.man, 'Nhặt cái ô đỏ bên ga Cát Linh.');
+        if (!d.rode) return at(s.gate || s.umb, 'Lên tàu ở ga Cát Linh, chọn ga Thái Hà.', 'Vé 8.000₫');
+        return at(s.man, 'Trả ô cho ông cụ đứng ngoài cửa ga Thái Hà.');
+      case 'dep': {
+        const dock = ctx.thuyen && ctx.thuyen.dock;
+        if (!afloat() && dock) return at(dock.land, 'Ra bến Hồ Tây lên thuyền du lịch.', 'Vé 30.000₫');
+        return at(s.sandal, 'Ngồi yên, thuyền sẽ chạy ngang chiếc dép tổ ong.');
       }
-      case 'oto': return d.stage === 1 ? s.carDest : s.grandma;
-      case 'truc_thang': return s.turtle;
-      case 'gap': return s.man;
+      case 'thung': {
+        const got = d.got || [], left = (s.boxes || []).filter((b, i) => !got[i]), n = (s.boxes || []).length;
+        const docks = boatDocks().filter((k) => k.kind === 'canoe').map((k) => k.land);
+        if (!afloat() && docks.length) return at(nearestOf(docks), 'Ra bến ca nô sông Hồng thuê ca nô.', 'Giá thuê 100.000₫');
+        return at(nearestOf(left), 'Lái ca nô sát vào thùng xốp để vớt.', 'Đã vớt ' + (n - left.length) + '/' + n);
+      }
+      case 'oto': {
+        if (d.stage !== 1) {
+          const o = A('oto');
+          if (!inCar()) return at(nearestOf(o && o.spots) || s.grandma, 'Thuê ô tô điện VF để đón bà cụ.', 'Giá thuê 150.000₫');
+          return at(s.grandma, 'Lái ô tô tới đón bà cụ gần ga Cát Linh.');
+        }
+        if (!inCar()) return at(d.car ? { x: d.car[0], z: d.car[1] } : s.grandma, 'Quay lại ô tô đi, bà cụ với con gà đang ngồi đợi.');
+        const acc = d.acc || 0;
+        if (!onRing(p) && Math.abs(acc) < 0.05) return at(s.carDest, 'Chở bà cụ ra Hồ Gươm.');
+        return at(ringAt(lakeA(p) + (acc < 0 ? -0.7 : 0.7)), 'Đi một vòng quanh Hồ Gươm, chạy êm thôi.', 'Được ' + Math.min(99, Math.round(Math.abs(acc) / LOOP * 100)) + '% vòng hồ');
+      }
+      case 'truc_thang': {
+        const h = A('truc_thang'), v = p.vehicle, up = v && !p.onFoot && v.type === 'heli';
+        if (!up) return at(nearestOf(heliPads(h)) || s.turtle, 'Ra bãi trực thăng thuê một chuyến.', 'Giá thuê 200.000₫');
+        return at(s.turtle, 'Bay trên Tháp Rùa, đứng yên 5 giây ngó Cụ Rùa.', d.t ? 'Đã ngó ' + Math.floor(d.t) + '/5 giây' : '');
+      }
+      case 'gap': return at(s.man, 'Ra ga Thái Hà gặp Số lạ.');
     }
     return null;
+  }
+  const LOOP = Math.PI * 2 * 0.95;
+  const target = step;
+  // the job panel and "Chỉ đường" of the story, while no mission needs them
+  let mine = null, panT = 0;
+  function panel() {
+    const st = A('story'); if (!st || !st.errand) return;
+    const t = sv.cur && !sv.parked && !storyBusyNow() && !gigBusyNow() ? step() : null;
+    if (!t) { if (mine) { if (st.errandNow === mine) st.errand(null); mine = null; } return; }
+    if (st.errandNow && st.errandNow !== mine) return;            // somebody else's job is on the panel
+    const title = 'Số lạ nhờ: ' + TITLES[sv.cur.id][0];
+    if (mine && st.errandNow === mine) Object.assign(mine, { x: t.x, z: t.z, title, obj: t.obj, prog: t.prog, label: TITLES[sv.cur.id][0] });
+    else mine = st.errand({ x: t.x, z: t.z, title, obj: t.obj, prog: t.prog, label: TITLES[sv.cur.id][0], bian: true });
   }
 
   function progress() {
@@ -407,10 +453,9 @@ export function create(ctx) {
         toast('Nhặt được cái ô đỏ rồi. Đi tàu điện tới ga Thái Hà trả ông cụ.', 'Red umbrella in hand — take the metro to Thai Ha.', '#8f8');
       }
       const m = A('metro');
-      if (m && m.ride) {
-        if (m.ride.from === s.iCat) d.fromIdx = s.iCat;
-        if (m.ride.to === s.iThai) d.toIdx = s.iThai;
-      } else if (d.fromIdx === s.iCat && d.toIdx === s.iThai) d.rode = true;
+      // any train that ends at Thai Ha counts, once the umbrella is in hand
+      if (m && m.ride) d.toIdx = d.stage === 1 ? m.ride.to : -1;
+      else if (d.toIdx === s.iThai && !d.rode) { d.rode = true; save(); }
       if (d.stage === 1 && s.man) {
         const dm = dist(p.x, p.z, s.man.x, s.man.z);
         if (dm < 3.0 && d.rode) { finish('tau_dien'); return; }
@@ -420,32 +465,45 @@ export function create(ctx) {
         }
       }
     } else if (cur.id === 'dep') {
-      if (s.sandal && !d.got && dist(p.x, p.z, s.sandal.x, s.sandal.z) < 4.0) {
+      if (s.sandal && !d.got && afloat() && dist(p.x, p.z, s.sandal.x, s.sandal.z) < 4.0) {
         d.got = 1; finish('dep');
       }
     } else if (cur.id === 'thung') {
       d.got = d.got || [0, 0, 0];
       let changed = false;
       (s.boxes || []).forEach((b, i) => {
-        if (d.got[i]) return;
+        if (d.got[i] || !afloat()) return;
         if (dist(p.x, p.z, b.x, b.z) < 5.5) { d.got[i] = 1; changed = true; }
       });
-      if (changed) { save(); rebuildScene(true); toast('Vớt được một thùng xốp rồi.', 'One foam box scooped.', '#8f8'); }
-      if (d.got[0] && d.got[1] && d.got[2]) finish('thung');
+      const n = (s.boxes || []).length, k = (s.boxes || []).filter((b, i) => d.got[i]).length;
+      if (n && k >= n) finish('thung');
+      else if (changed) { save(); rebuildScene(true); toast('Vớt được ' + k + '/' + n + ' thùng xốp rồi.', k + '/' + n + ' foam boxes scooped.', '#8f8'); }
     } else if (cur.id === 'oto') {
       const vt = p.vehicle && p.vehicle.type;
-      if (d.stage === 0 && vt === 'car' && s.grandma && dist(p.x, p.z, s.grandma.x, s.grandma.z) < 3.5) {
+      if (d.stage === 0 && vt === 'car' && s.grandma && dist(p.x, p.z, s.grandma.x, s.grandma.z) < 6 && Math.abs(p.speed || 0) < 2) {
         d.stage = 1; d.picked = 1; save(); rebuildScene(true);
-        toast('Bà cụ đã lên xe, tay còn bế con gà. Chạy êm thôi.', 'Grandma is in, chicken and all — drive smoothly.', '#8f8');
+        toast('Bà cụ lên xe rồi, tay còn bế con gà. Chở bà một vòng Hồ Gươm nhé.', 'Grandma is in, chicken and all — drive smoothly.', '#8f8');
       }
-      if (d.stage === 1) {
+      if (d.stage === 1 && vt === 'car') {
+        d.car = [Math.round(p.x), Math.round(p.z)];
         const sp = p.speed || 0;
         if (!d.rude && d.prevSp !== undefined && d.prevSp - sp > 9 && sp < 7) {
           d.rude = 1; save();
           toast('Bà cụ: "Từ từ thôi cháu, gà nó đẻ ra xe bây giờ!"', 'Grandma: slow down, mind the chicken!', '#ffb74d');
         }
         d.prevSp = sp;
-        if (dist(p.x, p.z, s.carDest.x, s.carDest.z) < 18) { finish('oto'); return; }
+        // one whole lap: add up the angle driven along the lake road, either way round
+        if (onRing(p)) {
+          const a = lakeA(p);
+          if (lapA != null) { let k = a - lapA; if (k > Math.PI) k -= Math.PI * 2; else if (k < -Math.PI) k += Math.PI * 2; if (Math.abs(k) < 0.4) d.acc = (d.acc || 0) + k; }
+          lapA = a;
+          if (Math.abs(d.acc || 0) >= LOOP) {
+            const h = p.heading || 0; finish('oto');
+            const q = makeNPC(7, GRANDMA, p.x - Math.cos(h) * 2.2, p.z + Math.sin(h) * 2.2, h + Math.PI / 2, chicken);   // she steps out beside the car
+            if (q) byeT = 25;
+            return;
+          }
+        } else lapA = null;
       }
     } else if (cur.id === 'truc_thang') {
       const py = p.y || (p.vehicle && p.vehicle.state && p.vehicle.state.y) || 0;
@@ -463,11 +521,13 @@ export function create(ctx) {
     const id = gateOk();
     if (id) makeOffer(id);
   }
+  let lapA = null, byeT = 0;
   let gateT = 0, progT = 0, saveT = 0, bobT = 0;
   function update(h) {
     if (!ctx.state || !ctx.state.started || ctx.state.paused) return;
     gateT += h; progT += h;
-    if (progT >= 0.5) { progT = 0; progress(); }
+    if (progT >= 0.5) { progT = 0; progress(); panel(); }
+    if (byeT > 0) { byeT -= h; if (byeT <= 0 && !sv.cur) rebuildScene(true); }
     if (gateT >= 2) { gateT = 0; gateTick(); }
   }
   function frame(dt) {
@@ -521,7 +581,7 @@ export function create(ctx) {
           sv.cur = { id, data: { stage: 0 } }; sv.offer = null; sv.need = 3600 + Math.random() * 300; save();
           rebuildScene(true);
           api.close();
-          toast('Nhận rồi! Bấm M, tìm dấu "?" màu tím.', 'Accepted — press M, look for the purple "?" mark.', '#c39bff');
+          toast('Nhận rồi! Bảng nhiệm vụ ghi việc cần làm, dấu "?" tím trên bản đồ là chỗ cần tới.', 'Accepted — press M, look for the purple "?" mark.', '#c39bff');
           return;
         }
         if (a === 'later' && sv.offer) {
@@ -568,6 +628,7 @@ export function create(ctx) {
   ctx.bian = {
     get sv() { return sv; },
     get target() { return target(); },
+    get step() { return step(); },
     spots: () => spots(),
     fees: FEE,
     force(id) { if (ORDER.includes(id)) { sv.cur = null; sv.parked = null; makeOffer(id); } },

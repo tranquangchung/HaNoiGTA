@@ -191,6 +191,7 @@ export function create(ctx) {
 
   return {
     id: 'oto',
+    get spots() { return depots ? depots.list.map((d) => ({ x: d.ix, z: d.iz })) : []; },   // bi_an points the player here
     key(e) {
       const st = ctx.state;
       if (!st || !st.started || st.paused || e.repeat) return false;
