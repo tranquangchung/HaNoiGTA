@@ -8,19 +8,20 @@
 // or Grap order taken mid-errand -> errand auto-stashes and comes back.
 // Private save key 'hanoi36_bian'; old v1 saves open. Zero scene draws idle.
 import { getLib } from '../world/35_chars.js';
+import { createFishing } from './cau_dep.js';
 import { LAYOUT } from '../core/00_const.js';
 
 const KEY = 'hanoi36_bian';
 const ORDER = ['tau_dien', 'dep', 'thung', 'oto', 'truc_thang', 'gap'];
 // what each errand costs at the real price (the addons charge it themselves;
 // bi_an only shows the price up front when the player cannot pay yet)
-const FEE = { tau_dien: 8000, dep: 30000, thung: 100000, oto: 150000, truc_thang: 200000, gap: 0 };
-const PRICE = { tau_dien: 'Vé tàu điện', dep: 'Thuê thuyền', thung: 'Thuê ca nô', oto: 'Thuê ô tô', truc_thang: 'Thuê trực thăng' };
+const FEE = { tau_dien: 8000, dep: 20000, thung: 100000, oto: 150000, truc_thang: 200000, gap: 0 };
+const PRICE = { tau_dien: 'Vé tàu điện', dep: 'Thuê thuyền vịt', thung: 'Thuê ca nô', oto: 'Thuê ô tô', truc_thang: 'Thuê trực thăng' };
 
 // exact message texts required by VIEC.md — do not reword
 const MSG = {
   tau_dien: 'Có người để quên cái ô đỏ ở ga Cát Linh. Lại gần là nhặt được. Mang đi tàu điện tới ga Thái Hà, trả ông cụ đứng ở cửa ga. Đừng hỏi tôi là ai.',
-  dep: 'Giữa hồ Tây có chiếc dép tổ ong đang trôi. Thuê thuyền ra vớt hộ tôi. Vớt một chiếc thôi, chiếc kia chủ nó đang đi.',
+  dep: 'Giữa hồ Tây có chiếc dép tổ ong đang trôi. Thuê thuyền vịt ra câu hộ tôi, cần câu tôi để sẵn trên thuyền. Câu một chiếc thôi, chiếc kia chủ nó đang đi.',
   thung: 'Ba thùng xốp trôi trên sông Hồng, gần cầu Long Biên. Thuê ca nô vớt cho sạch sông. Bên trong không có gì đâu, tôi xem rồi.',
   oto: 'Có bà cụ gần ga Cát Linh muốn đi ô tô một vòng Hồ Gươm. Thuê xe rồi chở bà đi hộ tôi. Chạy êm thôi, bà đang bế con gà.',
   truc_thang: 'Bay qua hồ Gươm xem hộ Cụ Rùa có nhà không. Tôi gọi mãi cụ không nghe máy.',
@@ -45,7 +46,7 @@ const BADGE = {
 };
 const DONE_LINE = {
   tau_dien: 'Ông cụ: “Ô của tôi đây rồi. Trời nắng chang chang, may quá.”',
-  dep: 'Vớt được chiếc dép tổ ong rồi. Chủ nó hết phải đi cà nhắc.',
+  dep: 'Câu được chiếc dép tổ ong rồi! Con cá trê tiếc lắm, nó tưởng dép là nhà.',
   thung: 'Sông sạch rồi. Ba thùng xốp đã vào bờ.',
   oto: 'Bà cụ: “Êm quá. Con gà ngủ mất rồi.”',
   truc_thang: 'Số lạ: "Cụ không có nhà à? Thế để tôi nhắn cụ sau."',
@@ -123,26 +124,16 @@ export function create(ctx) {
       turtle: { x: tb.x, z: tb.z },
       sandal: null, boxes: [],
     };
-    // dep errand: the sandal floats where the West Lake cruise boat (thuyen_dep)
-    // passes closest to Tran Quoc pagoda — the route ellipse's vertex on the
-    // pagoda axis. The boat loops past it every ~90 s, so a rider picks it up.
-    const th = ctx.thuyen;
-    if (th && th.pg && th.route && th.route.nearPg) {
-      // exact route point: the boat physically passes over the sandal
-      o.sandal = { x: th.route.nearPg.x, z: th.route.nearPg.z };
-    } else if (th && th.pg) {
-      const tl = LAYOUT.tayLake || { x: -560, z: -620 };
-      const ux = tl.x - th.pg.x, uz = tl.z - th.pg.z;
-      const ul = Math.hypot(ux, uz) || 1;
-      const mp = (th.route && th.route.minPg) || 30;
-      let sx = th.pg.x + ux / ul * mp, sz = th.pg.z + uz / ul * mp;
-      if (c.waterAt && !c.waterAt(sx, sz)) {           // safety: walk out to open water
-        for (let r = mp; r <= mp + 60; r += 5) {
-          const qx = th.pg.x + ux / ul * r, qz = th.pg.z + uz / ul * r;
-          if (c.waterAt(qx, qz)) { sx = qx; sz = qz; break; }
-        }
+    // dep errand: the sandal floats a short pedal out from the duck-boat pier
+    const sw = boatDocks().find((k) => k.kind === 'swan');
+    if (sw && c.waterAt) {
+      const lx = sw.moor.x - sw.land.x, lz = sw.moor.z - sw.land.z, a0 = Math.atan2(lx, lz);
+      out: for (const r of [42, 34, 26]) for (const da of [0.35, -0.35, 0, 0.7, -0.7]) {
+        const x = sw.moor.x + Math.sin(a0 + da) * r, z = sw.moor.z + Math.cos(a0 + da) * r;
+        let ok = true;
+        for (let k = 0; k < 8 && ok; k++) ok = !!c.waterAt(x + Math.sin(k * 0.785) * 8, z + Math.cos(k * 0.785) * 8);
+        if (ok) { o.sandal = { x, z }; break out; }
       }
-      o.sandal = { x: sx, z: sz };
     }
     if (c.waterAt) {                                   // three foam boxes on the Red River near Long Bien
       // out in the stream: 16 m of water on every side, or they are picked up from the bank
@@ -358,7 +349,7 @@ export function create(ctx) {
       if (!d.got && s.umb) propUmbrella(s.umb.x, s.umb.z, 0.1);
       if (s.man && !makeNPC(0, OLD_MAN, s.man.x, s.man.z, s.man.h, cane)) again();
     } else if (id === 'dep') {
-      if (s.sandal && !d.got) propSandal(s.sandal.x, s.sandal.z);
+      if (s.sandal && !d.got) sandalG = propSandal(s.sandal.x, s.sandal.z);
     } else if (id === 'thung') {
       (s.boxes || []).forEach((b, i) => { if (!d.got || !d.got[i]) propBox(b.x, b.z, i); });
     } else if (id === 'oto') {
@@ -395,6 +386,12 @@ export function create(ctx) {
   const ringAt = (a) => ({ x: (LK.x || 0) + Math.cos(a) * (LK.rx + 22), z: (LK.z || 0) + Math.sin(a) * (LK.rz + 22) });
   const lakeA = (p) => Math.atan2((p.z - (LK.z || 0)) / (LK.rz + 22), (p.x - (LK.x || 0)) / (LK.rx + 22));
   const onRing = (p) => { const e = Math.hypot((p.x - (LK.x || 0)) / LK.rx, (p.z - (LK.z || 0)) / LK.rz); return e > 1 && e < 1.4; };
+  let sandalG = null;
+  const fishing = createFishing(ctx, {
+    spot: () => { const s = sv.cur && sv.cur.id === 'dep' && !(sv.cur.data || {}).got ? spots() : null; return (s && s.sandal) || null; },
+    sandal: () => sandalG, water: () => -0.38,
+    done: () => { if (sv.cur && sv.cur.id === 'dep') { (sv.cur.data = sv.cur.data || {}).got = 1; finish('dep'); } },
+  });
   // what to do right now: a place and one plain sentence (map "?" and the job panel)
   function step() {
     if (!sv.cur) return null;
@@ -406,9 +403,9 @@ export function create(ctx) {
         if (!d.rode) return at(s.gate || s.umb, 'Lên tàu ở ga Cát Linh, chọn ga Thái Hà.', 'Vé 8.000₫');
         return at(s.man, 'Trả ô cho ông cụ đứng ngoài cửa ga Thái Hà.');
       case 'dep': {
-        const dock = ctx.thuyen && ctx.thuyen.dock;
-        if (!afloat() && dock) return at(dock.land, 'Ra bến Hồ Tây lên thuyền du lịch.', 'Vé 30.000₫');
-        return at(s.sandal, 'Ngồi yên, thuyền sẽ chạy ngang chiếc dép tổ ong.');
+        const v = p.vehicle, docks = boatDocks().filter((k) => k.kind === 'swan').map((k) => k.land);
+        if (!(v && !p.onFoot && v.type === 'swan') && docks.length) return at(nearestOf(docks), 'Ra bến Hồ Tây thuê thuyền vịt.', 'Giá thuê 20.000₫');
+        return at(s.sandal, fishing.tip());
       }
       case 'thung': {
         const got = d.got || [], left = (s.boxes || []).filter((b, i) => !got[i]), n = (s.boxes || []).length;
@@ -485,10 +482,6 @@ export function create(ctx) {
           toast('Ông cụ: "Ô này phải đi tàu điện tới mới đúng ô của tôi." Ra ga Cát Linh đi tàu đã.', 'The old man waits — ride the metro from Cat Linh first.', '#ffb74d');
         }
       }
-    } else if (cur.id === 'dep') {
-      if (s.sandal && !d.got && afloat() && dist(p.x, p.z, s.sandal.x, s.sandal.z) < 4.0) {
-        d.got = 1; finish('dep');
-      }
     } else if (cur.id === 'thung') {
       d.got = d.got || [0, 0, 0];
       let changed = false;
@@ -556,11 +549,13 @@ export function create(ctx) {
       }
     }
     if (gateT >= 2) { gateT = 0; gateTick(); }
+    fishing.update(h);                                 // the sandal errand's rod
   }
   function frame(dt) {
     if (!ctx.state || !ctx.state.started || ctx.state.paused) return;
     sv.playT += dt;                                  // real play seconds for the 3-day gap
     bobT += dt;
+    fishing.frame();
     for (const o of sceneObjs) if (o.userData.ch) o.userData.ch.update(dt);
     for (const pr of props) {                        // bob with the water — active errands only
       pr.g.position.y = pr.y0 + Math.sin(bobT * 1.8 + pr.ph) * 0.07;
@@ -700,7 +695,7 @@ export function create(ctx) {
       }
       rebuildScene(true);                          // restore an active errand after a page reload
     },
-    update, frame,
+    update, frame, fishing,
     helpTitle: ['Việc bí ẩn', 'Mystery errands'],
     help: [
       { key: 'I', vi: 'Điện thoại → app “Số lạ”: đọc tin nhắn, chọn Đi hoặc Để sau', en: 'Phone → "Unknown number" app: read the text, pick Go or Later' },
