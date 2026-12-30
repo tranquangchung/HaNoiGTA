@@ -70,8 +70,9 @@ export function mount(K, spot, st) {
     s.add(mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.03, 10), lam(c), 0, 0.015, 0));
     s.position.set(x, 0, z);
     root.add(s);
+    return s;
   };
-  stoolAt(-0.85, 0, 0xd9534f);        // ghế của fan Rô
+  const roStool = stoolAt(-0.85, 0, 0xd9534f);        // ghế của fan Rô
   stoolAt(0.85, 0, 0x5b8def);         // ghế của fan M10
   stoolAt(0.35, -0.95, 0xe8e4d8);     // ghế trống
 
@@ -100,7 +101,7 @@ export function mount(K, spot, st) {
       slot, root: new THREE.Group(), ch: null, cyl: null, bones: null,
       yaw: 0, sitK: 0, chY: 0, chYT: 0,
       off: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]],   // uaL, uaR, laL, laR
-      shirt: 0xcccccc, tpl: 0, women: false, sandal: null, hidden: false,
+      shirt: 0xcccccc, tpl: 0, women: false, hidden: false,
     }, o || {});
     p.root.userData.goat = slot;
     p.root.name = 'goat-' + slot;
@@ -109,11 +110,10 @@ export function mount(K, spot, st) {
     return p;
   };
   const stageAdd = (o) => root.add(o);
-  const ro = P('ro', { x: -0.85, z: 0, yaw: Math.PI / 2, tpl: 3, shirt: 0xd9534f, sandal: true });
-  const m10 = P('m10', { x: 0.85, z: 0, yaw: -Math.PI / 2, tpl: 1, shirt: 0x9fc3ec, sandal: true });
+  const ro = P('ro', { x: -0.85, z: 0, yaw: Math.PI / 2, tpl: 3, shirt: 0xd9534f });
+  const m10 = P('m10', { x: 0.85, z: 0, yaw: -Math.PI / 2, tpl: 1, shirt: 0x9fc3ec });
   const btu = P('btu', { x: 0, z: 1.05, yaw: Math.PI, tpl: 6, women: true, shirt: 0x7a5ea8 });
-  const kid = P('kid', { x: 0, z: 0, hidden: true, scale: 0.68, shirt: 0xffd166 });
-  for (const p of [ro, m10, btu, kid]) {
+  for (const p of [ro, m10, btu]) {
     p.cyl = makeCyl(p);
     p.root.position.set(p.x, 0, p.z);
     p.root.rotation.y = p.yaw;
@@ -122,12 +122,12 @@ export function mount(K, spot, st) {
   // trà đá phố, không phải quầy bar); lượt 2 bật dậy chỉ mặt nhau; ngồi hẳn
   // xuống là màn hình thắng (VIEC vòng 3 #4)
   ro.sit = m10.sit = true;
-  btu.sit = kid.sit = false;
+  btu.sit = false;
 
   ctx.scene.add(root);
   const H = {
-    ctx, root, st, ro, m10, btu, kid, glasses, sp, gy,
-    t: 0, lastTurn: -1, mode: 'idle', modeT: 0,
+    ctx, root, st, ro, m10, btu, glasses, roStool, sp, gy,
+    t: 0, lastAct: null, mode: 'idle', modeT: 0,
     slamT: -1, bounceT: -1, outro: null, disposed: false, addon: null,
     cam: null, camJump: null, upgraded: false, hidden: [], poll: null,
     strict: stage.strict, minh: null, camP: null,
@@ -172,7 +172,7 @@ export function mount(K, spot, st) {
     const lib = H.charsMod.getLib && H.charsMod.getLib();
     if (!lib) return;
     H.upgraded = true;
-    for (const p of [ro, m10, btu, kid]) spawnSkel(H, p, lib);
+    for (const p of [ro, m10, btu]) spawnSkel(H, p, lib);
   };
   import('../world/35_chars.js').then((m) => { H.charsMod = m; tryUpgrade(); }).catch(() => {});
   H.poll = setInterval(() => { tryUpgrade(); if (H.upgraded || H.disposed) clearInterval(H.poll); }, 400);
@@ -186,7 +186,7 @@ export function mount(K, spot, st) {
     if (H.poll) clearInterval(H.poll);
     for (const o of H.hidden) if (o && o.userData.goatWas) o.visible = true;
     if (ctx.freeCam && ctx.freeCam.goat) ctx.freeCam = null;
-    for (const p of [H.ro, H.m10, H.btu, H.kid]) if (p.ch && p.ch.dispose) p.ch.dispose();
+    for (const p of [H.ro, H.m10, H.btu]) if (p.ch && p.ch.dispose) p.ch.dispose();
     if (root.parent) root.parent.remove(root);
     root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
@@ -197,16 +197,7 @@ export function mount(K, spot, st) {
   };
   H.finish = (kind) => {
     if (kind === 'win') {
-      // VIEC vòng 4: thằng bé đi phía SAU bàn (phía dãy nhà, +Z cục bộ) —
-      // trước đây đi trước bàn nên áp sát ống kính, chắn Minh. Tuyến z=2,4 lệch
-      // sang +x: probe cho thấy z=1,7 bị thân Rô + cây kapok che hết khung.
-      H.outro = { kind: 'win', t: 0, from: [3.4, 2.4], to: [0.8, 2.4] };
-      kid.root.visible = true;
-      kid.root.position.set(H.outro.from[0], 0, H.outro.from[1]);
-      kid.root.rotation.y = -Math.PI / 2;   // mặt theo hướng đi (-x cục bộ)
-      if (kid.ch) kid.ch.setPose('walk', 0.2);
-    } else if (kind === 'lose') {
-      H.outro = { kind: 'lose', t: 0 };
+      H.outro = { t: 0 };
     } else {
       H.dispose(); // bỏ chơi / chết / reset: dọn ngay, không outro
     }
@@ -472,7 +463,7 @@ function makeCyl(p) {
   }
   g.add(hips);
   p.root.add(g);
-  return { g: g, hips: hips, arms: arms, legs: legs, sandal: null };
+  return { g: g, hips: hips, arms: arms, legs: legs };
 }
 function cylPose(p, k, dt) {   // k = 0 đứng, 1 ngồi; trả về thế tay chân theo k
   const c = p.cyl;
@@ -505,29 +496,6 @@ function spawnSkel(H, p, lib) {
   ch.group.position.y = p.chY;
   const bn = (n) => ch.group.getObjectByName(n) || null;
   p.bones = { uaL: bn('UpperArmL'), uaR: bn('UpperArmR'), laL: bn('LowerArmL'), laR: bn('LowerArmR'), handR: bn('HandR') };
-  if (p.sandal) attachSandal(H, p);
-}
-function attachSandal(H, p) {              // dép tổ ong bắt vào xương bàn tay phải
-  if (!p.sandalMesh) {
-    const wrap = new T3.Group();           // không gian xương có tỉ lệ world ×100
-    wrap.scale.setScalar(0.01);            // (xem buildHat trong 35_chars.js)
-    const m = new T3.Mesh(
-      new T3.BoxGeometry(0.09, 0.03, 0.24),
-      new T3.MeshLambertMaterial({ color: 0x8a5a2b }));
-    m.position.set(0, -0.02, 0.06);
-    m.visible = false;                     // chỉ hiện khi cao trào (tension ≥ 86)
-    wrap.add(m);
-    p.sandalMesh = m;
-    p.sandalWrap = wrap;
-  }
-  const bone = !!(p.bones && p.bones.handR);
-  const host = bone ? p.bones.handR
-    : (p.cyl && p.cyl.arms[1] ? p.cyl.arms[1].userData.hand : null);
-  p.sandalWrap.scale.setScalar(bone ? 0.01 : 1);   // fallback hình hộp: mét thật
-  if (host && p.sandalWrap.parent !== host) {
-    if (p.sandalWrap.parent) p.sandalWrap.parent.remove(p.sandalWrap);
-    host.add(p.sandalWrap);
-  }
 }
 // ---------------- động tác tay: offset xương sau khi mixer ghi quat ----------------
 // mixer ghi đè rotation mỗi khung; tay đặt offset ngay sau update() và tự lerp
@@ -546,20 +514,18 @@ function wantOff(H, p) {
   // bóng (L.arms) hoặc hai fan bật lên ăn mừng (L.fans)
   const L = H.st && H.st.ll;
   if (L) {
-    if (p === H.btu && L.arms) return L.arms;
-    if (L.fans && (p === H.ro || p === H.m10)) return L.fans;
+    if (p === L.keep && L.arms) return L.arms;
+    if (p !== L.keep) return L.fans || (p === H.btu ? OFF_HIPS : OFF_REST);
   }
   if (p === H.btu) return OFF_HIPS;                       // đứng sau bàn chống nạnh từ đầu tới cuối
-  if (p === H.kid) return OFF_REST;
   const m = H.mode;
   if (p === H.ro) {
     if (H.slamT >= 0 && H.slamT < 1.1) return OFF_SLAM;  // lượt 0: đập bàn (cửa rộng để test chụp được)
     if (m === 'jump') return H.modeT > 0.55 ? OFF_UP : OFF_REST;
-    if (m === 'pointBoth' || m === 'faceMinh') return OFF_POINT;
     return OFF_REST;
   }
   if (p === H.m10) {
-    if (m === 'pointMe' || m === 'pointBoth' || m === 'jump' || m === 'faceMinh') return OFF_POINT;
+    if (m === 'pointMe' || m === 'jump') return OFF_POINT;
     return OFF_REST;
   }
   return OFF_REST;
@@ -598,25 +564,18 @@ function cylGesture(p) {   // fallback hình hộp: xoay cả nhánh tay theo of
 function step(H, dt) {
   const st = H.st;
   H.t += dt;
-  // kích hoạt theo lượt thoại — mỗi lượt một động tác rõ (VIEC vòng 3 #4):
-  // 0 đập bàn, 1 M10 chỉ Rô, 2 bật dậy chỉ mặt nhau, 3 trèo ghế SIUUU, 4 chỉ Minh
-  if (st && st.asking && H.lastTurn !== st.turn) {
-    H.lastTurn = st.turn;
-    if (st.turn === 0) { H.mode = 'slam'; H.slamT = 0; H.bounceT = 0; }
-    if (st.turn === 1) { H.mode = 'pointMe'; H.modeT = 0; }
-    if (st.turn === 2) {
-      H.mode = 'pointBoth'; H.modeT = 0;
-      for (const p of [H.ro, H.m10]) {           // "đứng bật dậy, chỉ mặt nhau"
-        p.sit = false; p.chYT = 0;
-        if (p.ch) p.ch.setPose('stand', 0.4);
-      }
+  // the mission says what to play: Ri Con slams the table, Râu Con points at him, Ri Con jumps
+  if (st && st.act && H.lastAct !== st.act) {
+    H.lastAct = st.act; H.mode = st.act; H.modeT = 0;
+    if (st.act === 'slam') { H.slamT = 0; H.bounceT = 0; }
+    if (st.act === 'jump') {
+      H.ro.sit = false; H.ro.chYT = 0; if (H.ro.ch) H.ro.ch.setPose('stand', 0.3);
+      H.applyCam(H.camJump);
     }
-    if (st.turn === 3) { H.mode = 'jump'; H.modeT = 0; H.applyCam(H.camJump); }
-    if (st.turn === 4) { H.mode = 'faceMinh'; H.modeT = 0; H.applyCam(H.cam); }
   }
   if (H.modeT != null) H.modeT += dt;
   // người
-  for (const p of [H.ro, H.m10, H.btu, H.kid]) {
+  for (const p of [H.ro, H.m10, H.btu]) {
     const sit = p.sit && !(p === H.ro && H.mode === 'jump');
     if (p.ch) {
       p.ch.update(dt);
@@ -624,24 +583,6 @@ function step(H, dt) {
       p.ch.group.position.y = p.chY;
     } else cylPose(p, sit ? 1 : 0, dt);
     gesture(H, p, dt);
-    if (p.sandalMesh) p.sandalMesh.visible = st && st.tension >= 86;
-  }
-  // quay mặt về phía Minh từ lượt 4 trở đi (công thức đổi toạ độ world→local
-  // phải khớp wpt/minhLocal: lx = dx·cos − dz·sin, lz = dx·sin + dz·cos)
-  if (H.lastTurn >= 4) {
-    const pl = H.ctx.player && (H.ctx.player.state || H.ctx.player.pos);
-    if (pl && pl.x != null) {
-      const cY = Math.cos(H.sp.yaw), sY = Math.sin(H.sp.yaw);
-      const dx = pl.x - H.sp.x, dz = pl.z - H.sp.z;
-      const lx = dx * cY - dz * sY, lz = dx * sY + dz * cY;
-      for (const p of [H.ro, H.m10]) {
-        p.yaw = Math.atan2(lx, lz);
-        let d = p.yaw - p.root.rotation.y;
-        while (d > Math.PI) d -= 2 * Math.PI;
-        while (d < -Math.PI) d += 2 * Math.PI;
-        p.root.rotation.y += d * Math.min(1, dt * 4);
-      }
-    }
   }
   // đập tay lượt 0 + cốc trà nảy
   if (H.slamT >= 0) {
@@ -671,10 +612,6 @@ function step(H, dt) {
 function hideCrowd(H) {
   const ctx = H.ctx;
   const st = H.st;
-  if (st && st.kid) {   // thằng bé của story.js trùng vai outro của cảnh → ẩn
-    const g = st.kid.group || st.kid;
-    if (g && g.visible !== false) g.visible = false;
-  }
   const cr = ctx.crowd && ctx.crowd.cr;
   const cam = H.camP;
   if (!cr || !cr.entries || !cam) return;
@@ -694,6 +631,28 @@ function hideCrowd(H) {
     if (px * px + pz * pz < 2.9) g.visible = false;                // ≤1,7 m ngoài tuyến nhìn
   }
 }
+// The landing: one huge word over the picture, gone by itself.
+function bigShout() {
+  if (typeof document === 'undefined' || !document.body) return true;
+  const d = document.createElement('div');
+  d.id = 'goat-siu';
+  d.textContent = 'SIUUUUU!';
+  d.style.cssText = 'position:fixed;left:0;right:0;top:12%;z-index:60;text-align:center;pointer-events:none;'
+    + 'font:900 italic min(14.5vw,30vh)/1.1 "Be Vietnam Pro",system-ui,sans-serif;color:#ffd21f;'
+    + '-webkit-text-stroke:min(.5vw,7px) #b3122a;paint-order:stroke fill;text-shadow:0 .05em 0 #7a0c1d,0 .1em .2em rgba(0,0,0,.55)';
+  document.body.appendChild(d);
+  if (d.animate) {
+    d.animate([
+      { transform: 'scale(.15) rotate(-14deg)', opacity: 0 },
+      { transform: 'scale(1.18) rotate(-5deg)', opacity: 1, offset: 0.14 },
+      { transform: 'scale(1) rotate(-5deg)', opacity: 1, offset: 0.24 },
+      { transform: 'scale(1.04) rotate(-5deg)', opacity: 1, offset: 0.85 },
+      { transform: 'scale(1.3) rotate(-5deg)', opacity: 0 },
+    ], { duration: 1500, fill: 'forwards' });
+  }
+  setTimeout(() => d.remove(), 1500);
+  return d;
+}
 function jumpStep(H, dt) {
   // 2,4 s: leo ghế 0,72 → giữa không trung 1,32 (đủ dài để chụp được) → đáp
   const u = Math.min(1, H.modeT / 2.4);
@@ -706,36 +665,22 @@ function jumpStep(H, dt) {
     if (H.st && v > 0.1) H.st.roHop = 1;   // báo giữa không trung để test chụp đúng lúc
   } else {
     ro.root.position.y += (0 - ro.root.position.y) * Math.min(1, dt * 6);   // đáp xuống đất
+    if (!H.siu) { H.siu = bigShout(); if (H.st) H.st.landAt = H.st.jumpT; H.roStool.rotation.z = 1.5; H.roStool.position.set(-1.25, 0.12, 0.2); }   // the stool gives way
     if (H.st) H.st.roHop = 1;
     if (u >= 1) { H.mode = 'idle'; H.applyCam(H.cam); }
   }
 }
-function outroStep(H, dt) {
+function outroStep(H, dt) {   // won: both men go quiet and sit back down
   const o = H.outro;
   o.t += dt;
-  if (o.kind === 'win') {
-    const k = Math.min(1, o.t / 3.5);
-    const x = o.from[0] + (o.to[0] - o.from[0]) * k;
-    const z = o.from[1] + (o.to[1] - o.from[1]) * k;
-    H.kid.root.position.set(x, 0, z);
-    if (H.kid.ch) H.kid.ch.setSpeed(k < 1 ? 1.1 : 0);
-    if (k >= 1 && !o.sat) {
-      o.sat = true;
-      if (H.kid.ch) H.kid.ch.setPose('stand', 0.4);
-      H.kid.root.rotation.y = Math.PI;   // đứng lại thì quay mặt về phía camera
-      for (const p of [H.ro, H.m10]) {          // hai fan ngồi xuống ghế (VIEC #5)
-        p.sit = true;
-        p.chYT = SEAT_TOP - SIT_DROP;
-        if (p.ch) p.ch.setPose('sit', 0.5);
-      }
+  if (o.t > 1 && !o.sat) {
+    o.sat = true;
+    H.roStool.rotation.z = 0; H.roStool.position.set(-0.85, 0, 0);
+    for (const p of [H.ro, H.m10]) {
+      p.sit = true;
+      p.chYT = SEAT_TOP - SIT_DROP;
+      if (p.ch) p.ch.setPose('sit', 0.5);
     }
-    if (o.t > 6.5) H.dispose();
-  } else {
-    // thua: cốc trà đổ
-    for (const g of H.glasses) {
-      g.rotation.z += (1.45 - g.rotation.z) * Math.min(1, dt * 3);
-      g.position.y += (g.userData.home.y - 0.1 - g.position.y) * Math.min(1, dt * 2);
-    }
-    if (o.t > 2.5) H.dispose();
   }
+  if (o.t > 4) H.dispose();
 }

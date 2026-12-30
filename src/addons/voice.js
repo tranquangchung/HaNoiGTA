@@ -22,7 +22,7 @@ export function create(ctx) {
   const root = new URL('assets/voice/', typeof document !== 'undefined' ? document.baseURI : 'http://x/').href;
   function duck(on) { const r = (ctx.addons || []).find((x) => x && x.id === 'radio'); if (r && r.duckVoice) r.duckVoice(on); }
   function make(id, tries) {
-    const e = { id, a: new Audio(root + id + '.mp3'), ready: false, tries: tries || 0 };
+    const e = { id, a: new Audio(root + id + '.mp3?2')   /* ?n: raise it when a line is recorded again, browsers keep the old file for days */, ready: false, tries: tries || 0 };
     e.a.preload = 'auto';
     e.a.addEventListener('canplaythrough', () => { e.ready = true; });
     e.a.addEventListener('ended', () => { if (cur && cur.e === e) api.stop(); });

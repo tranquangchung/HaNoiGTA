@@ -1,7 +1,6 @@
 // tro_luanluu.js — mini-game ĐÁ LUÂN LƯU TRONG NGÕ (VIEC.md, cuối ch2m9).
-// Qua 5 lượt cà khịa: hai chồng ghế nhựa làm cột gôn, bà Tư bắt gôn, Minh đá 5 quả.
-// Vào 3 quả là thắng — thắng thì bà Tư nói một câu rồi chạy tiếp kết thúc cũ;
-// thua thì bà mắng một câu và đá lại 5 quả ngay (KHÔNG cãi nhau lại).
+// Hai chồng ghế nhựa làm cột gôn, hai trận: Ri Con bắt gôn, rồi Râu Con bắt gôn.
+// Mỗi trận Minh đá 5 quả, vào 3 là thắng; thua trận nào đá lại đúng trận đó.
 // File này KHÔNG import gì: story_ch2.js nạp động rồi gọi startSet/tick/key/hud/end.
 // Headless (st.gs null — smoke test không mount được cảnh) chạy thuần trạng máy
 // trên st.ll, điều khiển bằng api.key như một TYPES.key thật.
@@ -20,21 +19,28 @@ function mulberry32(a) {
   };
 }
 
-// ---- lời thoại (GIỮ NGUYÊN theo VIEC.md) ----
+// ---- lời thoại ----
 const LINES_INTRO = [
-  { sp: 'Fan Rô', vi: 'Nói mồm mãi mệt lắm. Ra ngõ, đá năm quả là biết ngay!', en: 'All this talk is tiring. Out in the alley — five kicks will settle it!' },
-  { sp: 'Fan M10', vi: 'Đá thì đá. Nhưng tao đau gối, thằng Minh đá hộ tao.', en: 'Fine, let us kick. But my knee hurts — Minh shoots for me.' },
-  { sp: 'Fan Rô', vi: 'Tao đau lưng. Thằng Minh đá hộ tao luôn.', en: 'And my back hurts. Minh shoots for mine too.' },
-  { sp: 'Minh', vi: 'Thế em đá cho phe nào?', en: 'So which side do I kick for?' },
-  { sp: 'Bà Tư', vi: 'Đá cho phe nào cũng phải qua bà. Bà bắt gôn!', en: 'Whichever side you play for, you go through ME. I am in goal!' },
+  { sp: 'Bà Tư', vi: 'Gãy ghế của bà rồi! Minh, ra ngõ đá thắng cả hai thằng cho bà!', en: 'You broke my stool! Minh, go out in the alley and beat them both for me!' },
+  { sp: 'Ri Con', vi: 'Tao bắt gôn trước! Vào ba quả thì tao chịu!', en: 'I keep goal first! Score three and I give up!' },
 ];
-const LINE_GOAL = { vi: 'Ối giời, bà tưởng con đá sang bên kia!', en: 'Good lord, I thought you were going the other way!' };
-const LINE_SAVE = { vi: 'Hồi trẻ bà bắt gôn cho cả hợp tác xã đấy con ạ!', en: 'In my day I was keeper for the whole cooperative, child!' };
-const LINE_OVER = { vi: 'Con đá bóng hay đá máy bay đấy?', en: 'Are you kicking a football or an aeroplane?' };
-const LINE_CAT = { vi: 'Mèo bắt gôn còn giỏi hơn bà!', en: 'That cat keeps goal better than I do!' };
-const LINE_WIN = { sp: 'Bà Tư', vi: 'Thôi, bà già rồi. Vào uống nước đi, bà tính tiền cả thể.', en: 'Enough, I am old. Come in for a drink, I will settle the bill.' };
-const LINE_LOSE = { sp: 'Bà Tư', vi: 'Có bà già bắt gôn mà đá cũng không vào. Đá lại đi con!', en: 'With an old lady in goal and you still cannot score! Kick again, child!' };
-const INSTR = { vi: 'Bà Tư nghiêng bên nào thì đá bên kia · ← → ngắm · GIỮ Space, thả ở vạch xanh', en: 'Shoot away from the side she leans to · ←/→ aim · HOLD Space, release in the green' };
+// Two shoot-outs, one against each man; `fig` is the figure's name in goat_scene.
+const LINE_OVER = { sp: 'Bà Tư', vi: 'Con đá bóng hay đá máy bay đấy?', en: 'Are you kicking a football or an aeroplane?' };
+const LINE_CAT = { sp: 'Bà Tư', vi: 'Mèo bắt gôn còn giỏi hơn mày!', en: 'That cat keeps goal better than you do!' };
+const KEEPERS = [
+  { sp: 'Ri Con', fig: 'ro',
+    goal: { sp: 'Ri Con', vi: 'Ăn may thôi! Tại nắng chói mắt tao!', en: 'Pure luck! The sun was in my eyes!' },
+    save: { sp: 'Ri Con', vi: 'Bay người chuẩn Rô luôn! Thấy chưa?', en: 'I fly just like Ro! See that?' },
+    lose: [{ sp: 'Ri Con', vi: 'Chưa được ba quả! Đá lại đi!', en: 'Not three yet! Go again!' }],
+    win: [{ sp: 'Ri Con', vi: 'Thôi tao chịu!', en: 'Fine, I give up!' },
+      { sp: 'Râu Con', vi: 'Đến lượt tao! Vào ba quả thì tao cũng chịu!', en: 'My turn! Score three and I give up too!' }] },
+  { sp: 'Râu Con', fig: 'm10',
+    goal: { sp: 'Râu Con', vi: 'Ơ, tao tưởng mày đá sang bên kia!', en: 'Oh, I thought you were going the other way!' },
+    save: { sp: 'Râu Con', vi: 'Đi bộ tao cũng bắt được, chuẩn M10!', en: 'I can save that walking, just like M10!' },
+    lose: [{ sp: 'Râu Con', vi: 'Chưa được ba quả! Đá lại đi!', en: 'Not three yet! Go again!' }],
+    win: [{ sp: 'Râu Con', vi: 'Thôi tao cũng chịu! Thế ai mới là GOAT?', en: 'Fine, I give up too! So who is the GOAT?' }] },
+];
+const INSTR = { vi: 'Thủ môn nghiêng bên nào thì đá bên kia · ← → ngắm · GIỮ Space, thả ở vạch xanh', en: 'Shoot away from the side the keeper leans to · ←/→ aim · HOLD Space, release in the green' };
 
 // offset xương tay (cùng shape với wantOff trong goat_scene.js)
 const ARMS_DIVE = [[-1.5, 0, 1.0], [-1.5, 0, -1.0], [-0.4, 0, 0.4], [-0.4, 0, -0.4]];
@@ -46,17 +52,17 @@ const RISE_T = 0.5;       // lực đổi từ 0→1 trong bao nhiêu giây (tha
 const KEEP_T = 0.3;       // quá lâu không thấy tín hiệu Space → tự thả (giây, giờ sim)
 const FLY_T = 0.62;       // thời gian bóng bay (s)
 const RES_T = 1.6;        // thời gian hiện kết quả mỗi quả (s)
-const TALK_T = 0.6;       // sau mấy giây pha kết quả mới mở hộp thoại bà Tư
+const TALK_T = 0.6;       // sau mấy giây pha kết quả mới mở hộp thoại
 const AIM_SPD = 1.7;      // tốc độ dời tâm ngắm khi giữ phím (sanby/giây)
 
 // ngẫu nhiên tất định theo (đợt đá, quả thứ mấy) — cùng set+kick cho cùng một
-// hướng nghiêng của bà Tư, cùng giờ mèo qua, cùng độ xoáy bóng (CHUNG_TRO).
+// hướng nghiêng của thủ môn, cùng giờ mèo qua, cùng độ xoáy bóng (CHUNG_TRO).
 function seedKick(L) {
   const rnd = mulberry32(L.set * 977 + L.kick * 131 + 17);
-  L.leanSide = rnd() < 0.5 ? -1 : 1;       // bà Tư nghiêng về phía nào (±1)
-  L.leanAt = 1.0 + rnd() * 1.6;            // giờ bà nghiêng người (trong pha ngắm)
+  L.leanSide = rnd() < 0.5 ? -1 : 1;       // thủ môn nghiêng về phía nào (±1)
+  L.leanAt = 1.0 + rnd() * 1.6;            // giờ thủ môn nghiêng người (trong pha ngắm)
   L.curve = (rnd() - 0.5) * 0.5;           // bóng bay cong nhẹ (xoáy)
-  L.broom = L.kick >= 4;                   // từ quả 4: bà Tư cầm chổi — với xa hơn
+  L.broom = L.kick >= 4;                   // từ quả 4: thủ môn cầm chổi — với xa hơn
   L.cat = null;
   if (L.kick >= 4 && rnd() < 0.75) {
     const from = rnd() < 0.5 ? -1 : 1;
@@ -313,7 +319,7 @@ function setupScene(L, K, st) {
   cat.position.set(gx - sx * 2.1, 0, gz - sz * 2.1);
   cat.visible = false;
   lug.add(cat);
-  // cây chổi bà Tư cầm từ quả 4
+  // cây chổi thủ môn cầm từ quả 4
   const broom = new THREE.Group();
   const stick = box(0.035, 1.15, 0.035, mat(0x8a5a2b)); stick.position.y = 0.55; broom.add(stick);
   const brush = box(0.2, 0.22, 0.06, mat(0xc9a227)); brush.position.y = 0.06; broom.add(brush);
@@ -336,25 +342,26 @@ function setupScene(L, K, st) {
   }
   L.meshes = { ball: ball, ret: ret, cat: cat, broom: broom, props: props, posts: posts };
 
-  // bà Tư rời ghế ra bắt gôn (lưu vị trí cũ để LU.end trả về)
-  const b = H.btu;
-  if (b) {
-    L.ord0 = b.root.rotation.order;
-    b.root.position.set(gx, 0, gz);
-    b.root.rotation.set(0, Math.atan2(lay.M[0] - gx, lay.M[1] - gz), 0);
-    b.root.rotation.order = 'YZX';                      // nghiêng người trong hệ đã quay theo yaw
-  }
-  // Rô + M10 lùi ra hai bên sau khung thành, không chắn giữa nơi bà Tư đứng
-  L.fan0 = [];
-  for (const f of [H.ro, H.m10]) {
-    if (!f || !f.root) { L.fan0.push(null); continue; }
-    L.fan0.push([f.root.position.x, f.root.position.z]);
-    const s2 = f === H.ro ? 1 : -1;
-    f.root.position.set(gx + lay.n[0] * 1.6 + sx * s2 * 2.9, f.root.position.y,
-      gz + lay.n[1] * 1.6 + sz * s2 * 2.9);
-  }
+  // This match's keeper goes in goal; the other man and bà Tư stand back on either side.
+  const stand = (f) => { f.sit = false; f.chYT = 0; if (f.ch) f.ch.setPose('stand', 0.3); };
+  const spotOf = (f) => ({ f: f, x: f.root.position.x, z: f.root.position.z, yaw: f.root.rotation.y, order: f.root.rotation.order });
+  const other = L.kp.fig === 'ro' ? H.m10 : H.ro;
+  L.keep = H[L.kp.fig];
+  L.watch = [other, H.btu];
+  L.was = [L.keep, other, H.btu].map(spotOf);
+  stand(L.keep); stand(other);
+  const b = L.keep.root;
+  b.position.set(gx, 0, gz);
+  b.rotation.set(0, Math.atan2(lay.M[0] - gx, lay.M[1] - gz), 0);
+  b.rotation.order = 'YZX';                      // nghiêng người trong hệ đã quay theo yaw
+  L.watch.forEach((f, i) => {
+    const s2 = i ? -1 : 1;
+    const x = gx + lay.n[0] * 1.6 + sx * s2 * 2.9, z = gz + lay.n[1] * 1.6 + sz * s2 * 2.9;
+    f.root.position.set(x, 0, z);
+    f.root.rotation.y = Math.atan2(lay.M[0] - x, lay.M[1] - z);
+  });
   // camera cao 2,2 m lùi sau lệch ngang Minh, fov 30°: một khung hình thấy
-  // cả Minh góc dưới, quả bóng, cả khung thành (~40% ngang màn) và bà Tư giữa
+  // cả Minh góc dưới, quả bóng, cả khung thành (~40% ngang màn) và thủ môn giữa
   if (H.applyCam) H.applyCam({ p: cw, l: w(gx, gz, 0.8) });
   const cam3 = K.ctx && K.ctx.camera;
   if (cam3 && cam3.fov != null) {
@@ -388,7 +395,7 @@ function release(L, K) {
   const lay = L.lay;
   const p = L.power;
   let res;
-  if (p < 1 / 3) res = 'save-foot';            // yếu: bà Tư dùng chân chặn
+  if (p < 1 / 3) res = 'save-foot';            // yếu: thủ môn dùng chân chặn
   else if (p > 2 / 3) res = 'over';            // quá mạnh: bay vọt qua đầu
   else {
     res = 'mid';
@@ -452,19 +459,19 @@ function land(L, K) {
 
 const RES_TXT = {
   goal: ['VÀOOOO!', 'GOAL!'],
-  'save-foot': ['Bà Tư dùng chân chặn!', 'Bà Tư blocks with her foot!'],
-  'save-dive': ['Bà Tư đổ người bắt được!', 'Bà Tư dives and saves!'],
-  over: ['Quá mạnh — bóng bay vọt qua đầu bà!', 'Too strong — it sails right over her!'],
+  'save-foot': ['{k} dùng chân chặn!', '{k} blocks with his foot!'],
+  'save-dive': ['{k} đổ người bắt được!', '{k} dives and saves!'],
+  over: ['Quá mạnh, bóng bay vọt qua đầu {k}!', 'Too strong, it sails right over {k}!'],
   cat: ['Bóng trúng con mèo!', 'The ball hits the cat!'],
 };
-const RES_LINE = { goal: LINE_GOAL, 'save-foot': LINE_SAVE, 'save-dive': LINE_SAVE, over: LINE_OVER, cat: LINE_CAT };
+const resLine = (L) => (L.res === 'over' ? LINE_OVER : L.res === 'cat' ? LINE_CAT : L.res === 'goal' ? L.kp.goal : L.kp.save);
 
 function resultStart(L, K) {
   const res = L.res;
-  const txt = RES_TXT[res] || ['', ''];
+  const txt = (RES_TXT[res] || ['', '']).map((t) => t.replace('{k}', L.kp.sp));
   // "VÀOOOO!" nhỏ hơn một nửa để không che khung thành (VIEC vòng 2 #5)
   if (K.cue) K.cue(txt[0], txt[1], res === 'goal' ? '#8aff6a' : '#ffd166', 1.7, res === 'goal' ? 0.5 : 1);
-  // lời bà Tư đi qua hộp thoại chuẩn (có tên + giọng đọc) — mở ở tick khi resT≥TALK_T
+  // lời thủ môn đi qua hộp thoại chuẩn (có tên + giọng đọc) — mở ở tick khi resT≥TALK_T
   if (res === 'goal') { L.fansT = 0; L.fans = ARMS_FAN; }
   if (res === 'cat') L.catHop = 0;
 }
@@ -494,8 +501,8 @@ function resultFx(L, dt) {
   }
 }
 
-function animateBtu(L, dt) {
-  const H = L.gs, b = H && H.btu;
+function animateKeeper(L, dt) {
+  const b = L.keep;
   if (!b || !L.lay) return;
   const lay = L.lay, lean = L.lean;
   let tz = 0, tsh = 0;
@@ -521,12 +528,11 @@ function animateFans(L, dt) {
   L.fansT += dt;
   const u = L.fansT;
   const hop = u < 1.3 ? Math.abs(Math.sin(u * 9)) * 0.22 * (1 - u / 1.6) : 0;
-  if (H.ro) H.ro.root.position.y = hop;
-  if (H.m10) H.m10.root.position.y = hop * 0.85;
+  const w = L.watch || [];
+  w.forEach((f, i) => { f.root.position.y = hop * (i ? 0.7 : 1); });
   if (u > 1.6) {
     L.fansT = -1; L.fans = null;
-    if (H.ro) H.ro.root.position.y = 0;
-    if (H.m10) H.m10.root.position.y = 0;
+    for (const f of w) f.root.position.y = 0;
   }
 }
 
@@ -598,15 +604,17 @@ function endSet(L, st, K) {
   L.phase = 'done';
   const win = L.goals >= 3;
   const after = () => {
-    if (win) {
+    if (win && L.leg < KEEPERS.length - 1) {
+      st.llLeg = L.leg + 1; st.llTry = 0;        // beat one: the other man goes in goal
+      LU.begin(st, L.def, K);
+    } else if (win) {
       st.goatWin = true;
       if (K.succeed) K.succeed();
     } else {
       LU.begin(st, L.def, K);                    // thua: đá lại 5 quả ngay, không cãi lại
     }
   };
-  const ln = win ? LINE_WIN : LINE_LOSE;
-  if (K.talk) K.talk([ln], { after: after });
+  if (K.talk) K.talk(win ? L.kp.win : L.kp.lose, { after: after });
   else after();
 }
 
@@ -643,16 +651,15 @@ function tick(h, st, K) {
   } else if (L.phase === 'result') {
     L.resT += dt;
     resultFx(L, dt);
-    // hộp thoại chuẩn cho lời bà Tư: mở trễ chút cho cú đổ người xong rồi tạm dừng
+    // hộp thoại chuẩn cho lời thủ môn: mở trễ chút cho cú đổ người xong rồi tạm dừng
     if (L.resT >= TALK_T && !L.talked) {
       L.talked = true;
-      const ln = RES_LINE[L.res];
-      if (ln && K.talk && !L.done) K.talk([{ sp: 'Bà Tư', vi: ln.vi, en: ln.en }]);
+      if (K.talk && !L.done) K.talk([resLine(L)]);
     }
     if (L.resT >= RES_T) { nextKick(L, st, K); return; }   // endSet có thể thay st.ll
   }
   updateBar(L);
-  if (L.gs) { animateBtu(L, dt); animateFans(L, dt); moveReticle(L); catMesh(L); }
+  if (L.gs) { animateKeeper(L, dt); animateFans(L, dt); moveReticle(L); catMesh(L); }
 }
 
 const LU = {
@@ -666,14 +673,16 @@ const LU = {
   begin: function (st, def, K) {
     if (st.llOn && st.ll) LU.end(st, K);
     st.llSet = (st.llSet || 0) + 1;
+    st.llTry = (st.llTry || 0) + 1;
+    const leg = st.llLeg || 0;
     const L = {
-      def: def, gs: st.gs || null, kick: 1, goals: 0, set: st.llSet,
+      def: def, gs: st.gs || null, kick: 1, goals: 0, set: st.llSet, leg: leg, kp: KEEPERS[leg], tries: st.llTry,
       phase: 'aim', time: 0, aim: 0, power: 0, powT: 0, lastSpaceT: -9,
       lean: 0, leanSide: 1, leanAt: 2, curve: 0, broom: false, cat: null, prop: 0,
       flight: null, res: '', midRes: '', resT: 0, fansT: -1, fans: null,
       arms: ARMS_KEEP, catHop: null, shakeT: 0, dom: false, held: null, pin: null,
       pinTo: null, lay: null, lug: null, meshes: null, btuZ: 0, btuSh: 0,
-      ord0: null, done: false, talked: false, bar: null, barMk: null,
+      keep: null, watch: null, was: null, done: false, talked: false, bar: null, barMk: null,
     };
     st.ll = L;
     st.llOn = true;
@@ -711,10 +720,11 @@ const LU = {
   hud: function (st, def, en) {
     const L = st.ll;
     if (!L || L.done) return null;
-    const again = L.set > 1 ? (en ? 'Try ' : 'Lượt ') + L.set + ' · ' : '';
+    const again = L.tries > 1 ? (en ? 'Try ' : 'Đá lại lần ') + (en ? L.tries : L.tries - 1) + ' · ' : '';
     // panel khi đá chỉ hiện 2 dòng này (obj + prog), VIEC vòng 2 #5
     return {
-      obj: en ? 'Take 5 penalties — score 3 to win' : 'Đá 5 quả, vào 3 quả là thắng',
+      obj: en ? 'Match ' + (L.leg + 1) + '/2: ' + L.kp.sp + ' in goal. 5 kicks, score 3 to beat him'
+        : 'Trận ' + (L.leg + 1) + '/2: ' + L.kp.sp + ' bắt gôn. Đá 5 quả, vào 3 là thắng',
       prog: en ? (again + 'Kick ' + L.kick + '/5 · Scored ' + L.goals + '/3') : (again + 'Quả ' + L.kick + '/5 · Vào ' + L.goals + '/3'),
       bar: L.goals / 3,
     };
@@ -736,19 +746,10 @@ const LU = {
     }
     const H = L.gs;
     if (H && !H.disposed) {
-      const b = H.btu;
-      if (b) {
-        if (L.ord0 != null) b.root.rotation.order = L.ord0;
-        b.root.rotation.set(0, Math.PI, 0);
-        b.root.position.set(0, 0, 1.05);
-      }
-      if (H.ro) H.ro.root.position.y = 0;
-      if (H.m10) H.m10.root.position.y = 0;
-      if (L.fan0) {                                    // trả fan về chỗ cũ của cảnh cãi nhau
-        const fs = [H.ro, H.m10];
-        for (let i = 0; i < fs.length; i++) if (fs[i] && fs[i].root && L.fan0[i]) {
-          fs[i].root.position.x = L.fan0[i][0]; fs[i].root.position.z = L.fan0[i][1];
-        }
+      for (const w of L.was || []) {                   // everyone back beside the table
+        w.f.root.rotation.set(0, w.yaw, 0);
+        w.f.root.rotation.order = w.order;
+        w.f.root.position.set(w.x, 0, w.z);
       }
       if (H.applyCam && H.cam) H.applyCam(H.cam);
     }

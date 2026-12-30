@@ -242,99 +242,28 @@ export const CHAPTER = {
       },
       intro: [
         { sp: 'Bà Tư', vi: 'Minh ơi cứu bà! Hai thằng kia cãi nhau Rô với M10 từ trưa, gọi đúng hai cốc trà đá mà ngồi bốn tiếng rồi!' },
-        { sp: 'Bà Tư', vi: 'Bà hỏi rồi, GOAT là con dê. Hai thằng to đầu sắp đánh nhau xem ai được làm dê!' },
-        { sp: 'Minh', vi: 'Dạ để con. Vụ này cả thế giới cãi gần hai chục năm chưa xong, con chỉ xin hòa thôi.' },
       ],
       objective: {
-        vi: 'Vượt qua 5 lượt cà khịa. Mỗi lượt chọn một câu (phím 1–3) để hạ nhiệt. Căng thẳng lên 100% là hai phe đánh nhau, hỏng nhiệm vụ. Sau đó đá 5 quả luân lưu với bà Tư, vào 3 quả là xong.',
-        en: 'Survive 5 rounds of trash talk. Pick one line each round (keys 1–3) to cool them down. At 100% tension they fight and you fail. Then take 5 penalties against Bà Tư — score 3 to finish.',
+        vi: 'Đá luân lưu thắng cả hai ông: Ri Con bắt gôn trước, Râu Con bắt gôn sau. Mỗi trận đá 5 quả, vào 3 quả là thắng.',
+        en: 'Win two shoot-outs: Ri Con in goal first, then Râu Con. 5 kicks each, score 3 to win.',
       },
-      // chữ trên thanh căng thẳng: [từ mức, vi, en]
-      moods: [
-        [0, 'Còn uống trà', 'Still sipping tea'],
-        [31, 'Đã đặt cốc xuống', 'Glasses down'],
-        [61, 'Bắt đầu mở điện thoại tìm số liệu', 'Looking up stats'],
-        [86, 'Đã tháo dép', 'Sandals off'],
+      params: {},
+      // the whole argument: one boast, one answer, no replies to pick
+      row: [
+        { sp: 'Ri Con', act: 'slam', vi: '(đập bàn) Rô đủ nghìn bàn rồi nhé! NGHÌN BÀN! M10 nhà mày có chưa?', en: '(slams the table) Ro has a thousand goals! A THOUSAND! What has your M10 got?' },
+        { sp: 'Râu Con', act: 'pointMe', vi: 'Nghìn bàn mà có cúp vàng thế giới không? M10 có rồi nhé!', en: 'A thousand goals, but where is the golden cup? M10 has one!' },
       ],
-      // tension0: mức đầu. rise: cộng thêm mỗi lượt (khiêu khích tự tăng).
-      // goodCut: trừ khi chọn đúng. max: ngưỡng đánh nhau. add đặt trên
-      // từng lựa chọn tệ.
-      params: { tension0: 35, rise: 8, goodCut: 15, max: 100, turns: 5 },
-      clashes: [
-        {
-          who: 'Fan Rô',
-          line: { vi: '(đập bàn) Rô đủ nghìn bàn rồi nhé! NGHÌN BÀN! M10 nhà mày có chưa?', en: '(slams the table) Ro has a thousand goals! A THOUSAND! What has your M10 got?' },
-          opts: [
-            { vi: 'Nghìn bàn thì em nể thật. Nhưng bà Tư có đúng ba cái bàn thôi, anh đập nhẹ tay hộ em!', en: 'A thousand goals, respect. But Mrs. Tu only has three tables, so go easy on this one!', ok: true },
-            { vi: 'Chuẩn, Rô là nhất! Bên kia đếm mỏi tay cũng chưa tới.', en: 'Right, Ro is the best! The other side can count all day.', add: 12 },
-            { vi: 'Nghìn bàn mà trừ penalty đi thì còn mấy bàn hả anh?', en: 'And how many are left without the penalties?', add: 20 },
-          ],
-          baTu: { vi: 'Nghìn bàn cơ à? Quán nó to thế, thuê mặt bằng hết bao nhiêu?', en: 'A thousand tables? What rent does he pay for a place that big?' },
-        },
-        {
-          who: 'Fan M10',
-          line: { vi: 'Nghìn bàn mà có cúp vàng thế giới không? M10 có rồi nhé!', en: 'A thousand goals, but where is the golden cup? M10 has one!' },
-          opts: [
-            { vi: 'Cúp vàng thì M10 giữ rồi. Anh giữ hộ em cái cốc này đã, sắp đổ vào quần anh kia rồi!', en: 'M10 is holding the cup. Please hold this glass, it is about to spill on his trousers!', ok: true },
-            { vi: 'Cúp ấy toàn nhờ penalty, ai chẳng biết.', en: 'That cup was all penalties, everyone knows.', add: 20 },
-            { vi: 'Có mỗi một cái mà anh khoe từ năm 2022 tới giờ.', en: 'Just one, and you have bragged about it since 2022.', add: 12 },
-          ],
-          baTu: { vi: 'Cúp vàng à? Vàng mấy tuổi, được mấy chỉ hả con?', en: 'A gold cup? How many carats, and how much does it weigh?' },
-        },
-        {
-          who: 'Hai phe',
-          line: { vi: '(đứng bật dậy, chỉ mặt nhau) Mày biết gì về bóng đá mà nói!', en: '(jump up, pointing) What do YOU know about football!' },
-          opts: [
-            { vi: 'Khoan! World Cup 2026 hai ông ấy đều thua Tây Ban Nha 1-0. Cùng cảnh ngộ cả, ôm nhau đi hai anh!', en: 'Wait! At the 2026 World Cup they both lost 1-0 to Spain. Same pain, so hug it out!', ok: true },
-            { vi: 'Bóng đá thôi mà, có gì đâu mà căng.', en: 'It is only football, relax.', add: 12 },
-            { vi: 'Hai ông ấy già rồi, giờ ai còn xem nữa.', en: 'They are both old, who still watches them?', add: 20 },
-          ],
-          baTu: { vi: 'Thua Tây Ban Nha à? Khổ, thế thua hết bao nhiêu tiền?', en: 'Lost to Spain? Poor things, how much money did they lose?' },
-        },
-        {
-          who: 'Fan Rô',
-          line: { vi: '(trèo lên ghế nhựa, bật nhảy, xoay người) SIUUUUU!', en: '(climbs on a plastic stool, jumps and spins) SIUUUUU!' },
-          opts: [
-            { vi: 'Rô nhảy trên cỏ, có ai nhảy trên ghế nhựa đâu anh! Gãy ghế là bà Tư rút thẻ đỏ đấy!', en: 'Ro does that on grass, not on a plastic stool! Break it and Mrs. Tu shows you a red card!', ok: true },
-            { vi: 'Anh xuống ngay, cả phố đang nhìn kìa!', en: 'Get down, the whole street is watching!', add: 12 },
-            { vi: 'Nhảy lại đi anh, em quay gửi sang nhóm fan M10.', en: 'Do it again, I will film it for the M10 fan group.', add: 20 },
-          ],
-          baTu: { vi: 'Nó kêu cái gì đấy? Đau bụng thì nhà vệ sinh ở cuối ngõ!', en: 'What is he yelling? If his tummy hurts, the toilet is down the alley!' },
-        },
-        {
-          who: 'Hai phe',
-          line: { vi: '(quay phắt sang Minh) Thế mày bảo ai là GOAT? Nói!', en: '(both turn to Minh) So who is the GOAT? Say it!' },
-          opts: [
-            { vi: 'GOAT là bà Tư! 30 năm bán trà đá, không chấn thương, không nghỉ trận nào, chưa ăn vạ bao giờ!', en: 'Mrs. Tu is the GOAT! 30 years of iced tea, no injuries, no missed games, never took a dive!', ok: true },
-            { vi: 'Em trung lập. Em thích... trọng tài.', en: 'I am neutral. I support... the referee.', add: 12 },
-            { vi: 'Ai trả tiền trà cho em thì người đấy là GOAT.', en: 'Whoever pays for my tea is the GOAT.', add: 20 },
-          ],
-          baTu: { vi: 'Ơ thằng này, thế mày bảo bà là con dê à?', en: 'Hey, are you calling me a goat?' },
-        },
-      ],
-      success: [
-        { sp: 'Thằng bé', vi: 'Hai chú ơi, Rô với M10 là ai thế ạ?' },
-        { sp: '', vi: '(Hai fan nhìn nhau, im lặng, từ từ ngồi xuống.)' },
-        { sp: 'Fan Rô', vi: '...Mày ơi, bọn mình già rồi.' },
-        { sp: 'Fan M10', vi: '...Ừ. Uống trà đi.' },
-        { sp: 'Bà Tư', vi: 'Đấy, ngồi yên có phải đẹp không! Thế bốn tiếng hai cốc trà đá, đứa nào trả tiền?' },
-      ],
+      success: [],
       fail: [
         { sp: 'Bà Tư', vi: 'Trời ơi, vỡ hết cốc của bà rồi! Rô với M10 có biết chúng mày là ai đâu mà đánh nhau!' },
       ],
       joke: 'Cãi nhau bốn tiếng, không ai chịu ai. Đến lúc trả tiền thì cả hai đồng thanh: "Minh trả!"',
       captions: [
-        { text: 'Vừa hòa giải fan Rô với fan M10. Nobel Hòa bình ship về Hàng Bồ giúp tôi 🕊️', comments: [
-          { user: '@cauberungdong', text: 'nhưng Rô vẫn nhất nhé, 1000 bàn SIUUU' },
-          { user: '@bin_metxi', text: 'thế cúp vàng đâu 🐐' },
-          { user: '@baTu_nuocche', text: 'lại bắt đầu đấy' },
+        { text: 'GOAT là bà Tư! Ba mươi năm bán trà đá, chưa nghỉ trận nào!', comments: [
+          { user: '@cauberungdong', text: 'Ronaldo là BOAT' },
+          { user: '@bin_m10', text: 'Messi là GOAT' },
+          { user: '@baTu_nuocche', text: '...' },
         ] },
-        { text: 'Tôi trung lập. Tôi thích... trọng tài.', comments: [
-          { user: '@cauberungdong', text: 'chặn nó đi' },
-          { user: '@bin_metxi', text: 'lần đầu tao đồng ý với mày' },
-        ] },
-        CAP('GOAT là bà Tư. 30 năm bán trà đá, chưa ăn vạ lần nào.',
-          '@baTu_nuocche', '❤️ mai sang trả nốt tiền hai cốc nhé con'),
       ],
     },
     // ---- 10. Họp lớp ----
@@ -632,80 +561,7 @@ function hlReply(st, def, c, K) {
     st.picked + '/' + P.total + ' aboard — next cafe.', '#8aff6a');
 }
 
-// m9: một lượt khiêu khích — hỏi (headless không hiện thoại nên chờ TYPES.key).
-function goatAsk(st, def, K) {
-  const c = def.clashes[st.turn];
-  st.asking = true;
-  st.optsNow = shuffled(c.opts);
-  st.okIdx = st.optsNow.findIndex((o) => o && o.ok);
-  st.badIdx = st.optsNow.findIndex((o) => o && !o.ok);
-  // vị trí phương án tệ nhất (add lớn nhất) — test dùng để cố ý kéo căng thẳng
-  let w = -1, wa = -1;
-  st.optsNow.forEach((o, i) => {
-    const add = (o && o.add) || 0;
-    if (add > wa) { wa = add; w = i; }
-  });
-  st.worstIdx = w;
-  K.talk([{ sp: c.who, vi: c.line.vi }], {
-    choices: st.optsNow,
-    onPick: (o) => goatReply(st, def, o, K),
-  });
-}
-
-// m9: trả lời — mỗi lượt khiêu khích tự tăng `rise`; ok thì hạ `goodCut`,
-// tệ thì cộng thêm `add`. Căng thẳng ≥ max là đánh nhau → hỏng.
-function goatReply(st, def, o, K) {
-  if (!st.asking) return;
-  const P = def.params;
-  st.asking = false;
-  st.tension += P.rise;
-  if (o && o.ok) {
-    st.tension = Math.max(0, st.tension - P.goodCut);
-    K.toast('Hòa giải kịp lúc — căng thẳng hạ ' + P.goodCut + '%.',
-      'Mediated in time — tension down ' + P.goodCut + '%.', '#8aff6a');
-  } else {
-    const add = (o && o.add) || 0;
-    st.tension += add;
-    K.toast('Trả lời thế làm hai bên căng thêm ' + add + '%!',
-      'That reply winds the tension up by ' + add + '%!', '#ff4d6d');
-  }
-  if (st.tension >= P.max) {
-    st.tension = P.max;
-    st.goatFail = true; // cờ cho T.end: outro "cốc trà đổ"
-    K.fail();
-    return;
-  }
-  const c = def.clashes[st.turn];
-  st.turn++;
-  const last = st.turn >= P.turns;
-  if (last) {   // thằng bé chạy lại hỏi ở đoạn thắng
-    st.kid = K.makeNpc(0xffd166, false);
-    if (st.kid && st.kid.scale && st.kid.scale.setScalar) st.kid.scale.setScalar(0.68);
-    K.addProp(st.kid, st.kx, st.kz);
-  }
-  const next = () => {
-    st.busy = false;
-    if (!last) return;
-    // Qua hết 5 lượt: mở mini-game đá luân lưu với bà Tư (VIEC.md); nếu file
-    // trò không nạp được (headless) thì chạy thẳng kết thúc cũ như trước.
-    const endOld = () => {
-      K.toast('Qua đủ 5 lượt cà khịa — hai phe ngồi lại uống trà.',
-        'All 5 rounds passed — both sides sit back down for tea.', '#8aff6a');
-      st.goatWin = true; // cờ cho T.end: outro "thằng bé đi tới, hai fan ngồi xuống"
-      K.succeed();
-    };
-    LUM.then(() => { if (LUx) LUx.startSet(st, def, K); else endOld(); });
-  };
-  if (o && o.ok && c.baTu) {   // bà Tư góp một câu, chỉ khi hòa giải khéo
-    st.busy = true;
-    K.talk([{ sp: 'Bà Tư', vi: c.baTu.vi, en: c.baTu.en }], { after: next });
-  } else next();
-}
-function goatMood(def, v, en) {
-  let m = def.moods[0];
-  for (const x of def.moods) if (Math.round(v) >= x[0]) m = x;
-  return m[en ? 2 : 1];
-}
+const SIU_T = 1.4, JUMP_MAX = 9;   // m9: seconds the big SIUUU stays after the landing; never wait longer than JUMP_MAX
 
 export const TYPES = {
   // ---- m6 Hai bát phở: chở hai bát phở còn nóng — xóc quá tay là hết sạch nước dùng ----
@@ -939,18 +795,17 @@ export const TYPES = {
   // tension += rise; chọn ok thì −goodCut, tệ thì +add; tension ≥ max là đánh nhau.
   ch2_goat: {
     init(st, def, spot, K) {
-      st.tension = def.params.tension0;
-      st.turn = 0;
-      st.asking = false;
+      st.part = 'row';     // row (two lines) -> jump (no words) -> penalties
+      st.act = null;       // what the scene plays now: slam, pointMe, jump
+      st.jumpT = 0;
       st.busy = false;
-      st.kx = spot.x + 2.2;
-      st.kz = spot.z + 3.4;
       // bàn trà + 2 fan ngồi đối diện: cảnh do goat_scene.js dựng (mount async,
       // object thuộc về scene — không qua addProp để outro còn diễn hoạt được
       // sau cleanupMission). Headless không mount được → chỉ còn beacon.
       st.gs = null;
       st.gsDone = false;
       GS.then((m) => {
+        st.gsTried = true;
         if (m && !st.gsDone) {
           try { st.gs = m.mount(K, spot, st); } catch (e) { /* không có cảnh, nhiệm vụ vẫn chạy */ }
         }
@@ -962,42 +817,47 @@ export const TYPES = {
     tick(h, st, def, K) {
       // mini-game luân lưu (cuối m9): delegated sang tro_luanluu.js khi đang chạy
       if (st.llOn) { if (!K.dead() && LUx) LUx.tick(h, st, K); return; }
-      if (K.dead() || st.asking || st.busy || st.turn >= def.params.turns) return;
-      goatAsk(st, def, K);
+      if (K.dead() || st.busy) return;
+      if (st.part === 'row') {
+        st.busy = true;
+        K.talk(def.row.map((L) => ({ ...L, on: () => { st.act = L.act; } })), {
+          after: () => { st.busy = false; st.part = 'jump'; st.act = 'jump'; },
+        });
+      } else if (st.part === 'jump') {
+        const p = K.ctx.player.state;          // Minh stands and watches
+        if (!st.jumpAt) st.jumpAt = [p.x, p.z];
+        p.x = st.jumpAt[0]; p.z = st.jumpAt[1]; p.speed = 0; p.vx = p.vz = 0;
+        st.jumpT += h;
+        const seen = st.landAt != null && st.jumpT - st.landAt > SIU_T;
+        if (!seen && st.jumpT < JUMP_MAX && (st.gs || !st.gsTried)) return;   // no scene (tests): nothing to watch
+        st.part = 'kick'; st.busy = true;
+        LUM.then(() => {
+          if (st.gsDone) return;
+          if (LUx) LUx.startSet(st, def, K); else { st.goatWin = true; K.succeed(); }
+        });
+      }
     },
     key(e, st, def, K) {
       // chỉ nuốt phím khi trò đang chạy; lúc đó ←/→/Space là phím của trò
       if (st.llOn) return LUx ? LUx.key(e, st, K) : true;
-      if (!st.asking) return false;
-      const idx = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-      const opts = st.optsNow;
-      if (idx < 0 || idx >= opts.length) return false;
-      goatReply(st, def, opts[idx], K);
-      return true;
+      return false;
     },
     hud(st, def, en) {
       if (st.llOn && LUx) {
         const h2 = LUx.hud(st, def, en);
         if (h2) return h2;
       }
-      const P = def.params;
-      const turn = Math.min(st.turn + 1, P.turns) + '/' + P.turns;
-      return {
-        prog: en
-          ? 'Tension ' + Math.round(st.tension) + '% · ' + goatMood(def, st.tension, 1) + ' · round ' + turn
-          : 'Căng thẳng ' + Math.round(st.tension) + '% · ' + goatMood(def, st.tension, 0) + ' · lượt ' + turn,
-        bar: Math.min(1, st.tension / P.max),
-      };
+      return null;
     },
     // dọn cảnh m9 tại MỌI đường kết thúc (thắng/thua/bỏ/chết/reset): thắng →
-    // outro thằng bé tới + fan ngồi xuống; thua → cốc trà đổ; còn lại dọn ngay.
+    // hai ông ngồi xuống lại; còn lại dọn ngay.
     end(st, def, K) {
       st.gsDone = true;
       // trả phím/camera/bà Tư về nguyên trạng TRƯỚC khi dọn cảnh
       // (LU.end tự guard nếu trò chưa từng chạy)
       if (st.llOn && LUx) LUx.end(st, K);
       if (st.gs) {
-        try { st.gs.finish(st.goatWin ? 'win' : st.goatFail ? 'lose' : 'abandon'); } catch (e) { console.warn('goat end err:', e && e.message || e); /* không bao giờ kẹt game */ }
+        try { st.gs.finish(st.goatWin ? 'win' : 'abandon'); } catch (e) { console.warn('goat end err:', e && e.message || e); /* không bao giờ kẹt game */ }
         st.gs = null;
       }
     },
