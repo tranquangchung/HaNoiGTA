@@ -84,6 +84,17 @@ export function create(ctx) {
 
   // ---------------- fixed spots (resolved lazily once city + addons exist) ----------------
   let SP = null;
+  // straight ahead of whoever steps out of the station, far enough to be seen and walked up to
+  function manSpot(c, s) {
+    const h = s.exitH || 0, fx = Math.sin(h), fz = Math.cos(h);
+    for (const f of [7, 6, 8, 5]) for (const r of [0, 2, -2, 4, -4]) {
+      const x = s.exitX + fx * f - fz * r, z = s.exitZ + fz * f + fx * r;
+      if (c.waterAt && c.waterAt(x, z)) continue;
+      if (c.colliders && [...c.colliders.query(x, z, 0.8)].some((k) => k.miny < 2)) continue;
+      return { x, z, h: h + Math.PI };
+    }
+    return { x: s.exitX + fx * 5, z: s.exitZ + fz * 5, h: h + Math.PI };
+  }
   function spots() {
     if (SP) return SP;
     const c = ctx.city; if (!c) return null;
@@ -106,7 +117,7 @@ export function create(ctx) {
       // building's collider (umbrella spawned unseen inside a wall — probe dbg10)
       gate: s0 ? { x: s0.ex, z: s0.ez } : null,
       umb: s0 ? { x: s0.ex - 8.0, z: s0.ez + 6.0 } : null,   // open grass, clear of the tower and the stairs
-      man: s2 ? { x: s2.exitX + 2.4, z: s2.exitZ + 0.4 } : null, // just outside the Thái Hà exit
+      man: s2 ? manSpot(c, s2) : null,                 // a few steps ahead of the Thái Hà exit
       grandma: s0 ? { x: s0.ex - 4.2, z: s0.ez - 1.0 } : null,
       carDest,
       turtle: { x: tb.x, z: tb.z },
@@ -294,6 +305,7 @@ export function create(ctx) {
     try { ch = lib.spawn(tpl, { palette: pal, shadow: false, pose: 'stand' }); } catch { ch = null; }
     if (!ch) return null;
     grp.add(ch.group);
+    if (ch.update) { grp.userData.ch = ch; ch.update(0.02); }   // without its idle clip a person stands arms out
     grp.position.set(x, gy(x, z), z);
     grp.rotation.y = face || 0;
     if (extra) extra(grp);
@@ -324,6 +336,15 @@ export function create(ctx) {
     grp.add(body, head, beak);
   }
 
+  // the people models can still be loading right after a reload: try again next tick
+  let tries = 0;
+  function again() { if (tries++ < 60) sceneFor = undefined; }
+  // the old man stays where he is, umbrella beside him, until the player has walked off
+  function manStays() {
+    const m = spots() && spots().man; if (!m) return;
+    const p = ctx.player.state;
+    if (makeNPC(0, OLD_MAN, m.x, m.z, Math.atan2(p.x - m.x, p.z - m.z), cane)) { propUmbrella(m.x + 0.6, m.z + 0.3, -0.06); byeT = 20; }
+  }
   function rebuildScene(force) {
     const id = sv.cur ? sv.cur.id : null;
     if (!force && id === sceneFor) return;
@@ -335,15 +356,15 @@ export function create(ctx) {
     const d = sv.cur.data || {};
     if (id === 'tau_dien') {
       if (!d.got && s.umb) propUmbrella(s.umb.x, s.umb.z, 0.1);
-      if (s.man) makeNPC(0, OLD_MAN, s.man.x, s.man.z, Math.PI * 0.5, cane);
+      if (s.man && !makeNPC(0, OLD_MAN, s.man.x, s.man.z, s.man.h, cane)) again();
     } else if (id === 'dep') {
       if (s.sandal && !d.got) propSandal(s.sandal.x, s.sandal.z);
     } else if (id === 'thung') {
       (s.boxes || []).forEach((b, i) => { if (!d.got || !d.got[i]) propBox(b.x, b.z, i); });
     } else if (id === 'oto') {
-      if (!d.picked && s.grandma) makeNPC(7, GRANDMA, s.grandma.x, s.grandma.z, Math.PI * 1.5, chicken);
+      if (!d.picked && s.grandma && !makeNPC(7, GRANDMA, s.grandma.x, s.grandma.z, Math.PI * 1.5, chicken)) again();
     } else if (id === 'gap') {
-      if (s.man) { makeNPC(0, OLD_MAN, s.man.x, s.man.z, Math.PI * 0.5, cane); propUmbrella(s.man.x + 0.6, s.man.z + 0.3, -0.06); }
+      if (s.man) { if (!makeNPC(0, OLD_MAN, s.man.x, s.man.z, s.man.h, cane)) again(); propUmbrella(s.man.x + 0.6, s.man.z + 0.3, -0.06); }
     }
   }
 
@@ -458,7 +479,7 @@ export function create(ctx) {
       else if (d.toIdx === s.iThai && !d.rode) { d.rode = true; save(); }
       if (d.stage === 1 && s.man) {
         const dm = dist(p.x, p.z, s.man.x, s.man.z);
-        if (dm < 3.0 && d.rode) { finish('tau_dien'); return; }
+        if (dm < 3.0 && d.rode) { finish('tau_dien'); manStays(); return; }
         if (dm < 3.0 && !d.hinted) {
           d.hinted = 1; save();
           toast('Ông cụ: "Ô này phải đi tàu điện tới mới đúng ô của tôi." Ra ga Cát Linh đi tàu đã.', 'The old man waits — ride the metro from Cat Linh first.', '#ffb74d');
@@ -512,7 +533,7 @@ export function create(ctx) {
         if (d.t >= 5) finish('truc_thang');
       }
     } else if (cur.id === 'gap') {
-      if (s.man && dist(p.x, p.z, s.man.x, s.man.z) < 3.0) finish('gap');
+      if (s.man && dist(p.x, p.z, s.man.x, s.man.z) < 3.0) { finish('gap'); manStays(); }
     }
   }
 
@@ -527,13 +548,20 @@ export function create(ctx) {
     if (!ctx.state || !ctx.state.started || ctx.state.paused) return;
     gateT += h; progT += h;
     if (progT >= 0.5) { progT = 0; progress(); panel(); }
-    if (byeT > 0) { byeT -= h; if (byeT <= 0 && !sv.cur) rebuildScene(true); }
+    if (byeT > 0) {
+      byeT -= h;
+      if (byeT <= 0 && !sv.cur) {                      // nobody vanishes in front of the player
+        const p = ctx.player.state;
+        if (sceneObjs.some((o) => o.name === 'biannpc' && dist(p.x, p.z, o.position.x, o.position.z) < 45)) byeT = 2; else rebuildScene(true);
+      }
+    }
     if (gateT >= 2) { gateT = 0; gateTick(); }
   }
   function frame(dt) {
     if (!ctx.state || !ctx.state.started || ctx.state.paused) return;
     sv.playT += dt;                                  // real play seconds for the 3-day gap
     bobT += dt;
+    for (const o of sceneObjs) if (o.userData.ch) o.userData.ch.update(dt);
     for (const pr of props) {                        // bob with the water — active errands only
       pr.g.position.y = pr.y0 + Math.sin(bobT * 1.8 + pr.ph) * 0.07;
       pr.g.rotation.z = Math.sin(bobT * 1.3 + pr.ph) * 0.09;
