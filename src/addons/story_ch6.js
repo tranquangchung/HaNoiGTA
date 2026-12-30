@@ -456,6 +456,40 @@ const SHIP_LINES = [
   ['Khách: "Cảm ơn anh shipper nhiều nhé!" Rồi đóng cửa. Minh vẫn đứng đợi tiền bo.', 'Customer: "Thanks so much!" — That polite, right? Tip incoming?'],
 ];
 
+// the customer waits on the pavement next to the drop point and waves you over
+function shipStand(K, x, z) { const q = K.kerb ? K.kerb({ x, z }) : null; return q ? { x: q.x, z: q.z } : { x, z }; }
+function shipPut(K, pt) {
+  const q = shipStand(K, pt.x, pt.z);
+  pt.sx = q.x; pt.sz = q.z; pt.run = 0;
+  pt.person.position.set(q.x, groundAt(K, q.x, q.z), q.z);
+  pt.person.rotation.y = Math.atan2(pt.x - q.x, pt.z - q.z);
+}
+// Lan's parcels, tied in a tower behind the seat: one less after every delivery
+const PARCELS = [[0.62, 0.26, 0.5, 0xc8a165, 0], [0.54, 0.24, 0.44, 0xb98d52, 0.1], [0.56, 0.2, 0.4, 0xd9b67c, -0.08], [0.44, 0.24, 0.36, 0xc8a165, 0.16], [0.4, 0.18, 0.32, 0xe8d3a6, -0.14]];
+function parcel(K, i) {
+  const [w, h, d, c, ry] = PARCELS[i], g = new K.THREE.Group();
+  g.add(blk(K, c, w, h, d, 0, 0, 0), blk(K, 0xe0567a, w + 0.008, h + 0.008, 0.06, 0, 0, 0), blk(K, 0xffffff, 0.16, h * 0.5, 0.012, w * 0.26, 0, -d / 2 - 0.004));
+  g.rotation.y = ry;
+  return g;
+}
+function shipLoad(K, st) {
+  const g = new K.THREE.Group(); let y = 0;
+  st.boxes = PARCELS.map((q, i) => { const b = parcel(K, i); b.position.set((i % 2 ? 1 : -1) * 0.02, y + q[1] / 2, 0); y += q[1] + 0.005; g.add(b); return b; });
+  st.load = g; st.loadV = null;
+}
+function shipCarry(K, st) {
+  if (!st.load) return;
+  const ps = (K.ctx.player && K.ctx.player.state) || {}, v = ps.vehicle, on = K.onScooter() && v && v.group;
+  if (on) {
+    if (st.loadV !== v) { v.group.add(st.load); st.load.position.set(0, 0.86, -0.78); st.load.rotation.set(0, 0, 0); st.loadV = v; }
+  }                                                         // on foot the parcels simply stay on the parked bike
+}
+function shipHand(K, st, pt) {
+  const b = st.boxes && st.boxes.pop();
+  if (!b) return;
+  unprop(b); b.rotation.y = 0;
+  if (pt.person) { b.position.set(0, 0.95, 0.3); pt.person.add(b); }
+}
 function initShip(st, def, spot, K) {
   const P = def.params;
   const city = K.ctx.city;
@@ -470,11 +504,14 @@ function initShip(st, def, spot, K) {
     const d = K.dryPoint(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r);
     const p = K.snapPoint(d.x, d.z);
     const g = person(K, K.KIT.shirt[(i + 2) % K.KIT.shirt.length], 1);
-    g.position.set(p.x, groundAt(K, p.x, p.z), p.z);
     K.ctx.scene.add(g);
     st.mine.push(g);
-    return { x: p.x, z: p.z, a, r, orders: 1, kind, done: false, rerouted: false, zoned: false, broke: false, hag: false, dogDone: false, person: g };
+    const pt = { x: p.x, z: p.z, a, r, orders: 1, kind, done: false, rerouted: false, zoned: false, broke: false, hag: false, dogDone: false, person: g };
+    shipPut(K, pt);
+    if (K.ctx.storyCast && K.ctx.storyCast.waver) K.ctx.storyCast.waver(g);
+    return pt;
   });
+  shipLoad(K, st); shipCarry(K, st);
   // chồng hàng đợi ở đầu shop
   const p0 = K.dryPoint(spot.x + 3, spot.z + 3);
   const pile = new K.THREE.Group();
@@ -492,11 +529,16 @@ function setBeaconTo(st, K, i) {
 }
 // con chó đuổi theo đơn "cho": sinh MỘT lần, mỗi tick chỉ di chuyển (không tạo object mới)
 function spawnDog(K, st) {
-  const g = new K.THREE.Group();
-  g.add(blk(K, 0x6b4a2f, 0.44, 0.3, 0.75, 0, 0.28, 0));
-  g.add(blk(K, 0x6b4a2f, 0.24, 0.24, 0.28, 0, 0.5, 0.42));
-  g.add(blk(K, 0x3f2c1a, 0.09, 0.26, 0.09, 0.13, 0.66, 0.36));
-  g.add(blk(K, 0x3f2c1a, 0.09, 0.26, 0.09, -0.13, 0.66, 0.36));
+  const g = new K.THREE.Group(), F = 0xb9803f, D = 0x5a3a20;
+  const ball = (c, w, h, d, x, y, z) => { const m = sphM(K, c, 1, x, y, z); m.scale.set(w, h, d); g.add(m); return m; };
+  ball(F, 0.32, 0.34, 0.8, 0, 0.5, 0); ball(F, 0.36, 0.4, 0.4, 0, 0.53, 0.22); ball(0xf0e0c4, 0.24, 0.26, 0.3, 0, 0.45, 0.3);
+  ball(F, 0.28, 0.27, 0.3, 0, 0.82, 0.46); ball(D, 0.15, 0.13, 0.24, 0, 0.77, 0.62); ball(0x15100c, 0.06, 0.05, 0.05, 0, 0.8, 0.74);
+  for (const x of [-1, 1]) { ball(0x15100c, 0.04, 0.05, 0.03, x * 0.075, 0.87, 0.59); const e = ball(D, 0.08, 0.2, 0.05, x * 0.1, 0.99, 0.42); e.rotation.z = -x * 0.25; }
+  const tail = ball(F, 0.08, 0.36, 0.08, 0, 0.75, -0.42); tail.rotation.x = -0.5;
+  g.userData = { legs: [[-0.1, 0.24], [0.1, 0.24], [-0.1, -0.26], [0.1, -0.26]].map(([x, z]) => {
+    const l = new K.THREE.Group(); l.position.set(x, 0.42, z);
+    l.add(cylM(K, F, 0.09, 0.4, 0, -0.2, 0), cylM(K, D, 0.1, 0.06, 0, -0.39, 0.02)); g.add(l); return l;
+  }) };
   const s = (K.ctx.player && K.ctx.player.state) || {};
   const hd = typeof s.heading === 'number' ? s.heading : 0;
   g.position.set(K.px() - Math.sin(hd) * 8, 0, K.pz() - Math.cos(hd) * 8);
@@ -533,6 +575,7 @@ function shipHagPick(st, def, K, pt, c) {
 }
 function shipDeliver(st, def, K, pt) {
   pt.done = true;
+  shipHand(K, st, pt);
   loseDog(K, st); // đơn kế tiếp không còn con chó của đơn vừa rồi
   st.waitT = 0;   // khách kế tiếp lại kiên nhẫn từ đầu
   st.delivered += pt.orders;
@@ -555,6 +598,12 @@ function tickShip(h, st, def, K) {
     K.toast('Khách nhắn: "Đợi lâu quá, em hủy đơn đây!"', 'The customer gave up waiting and cancelled — too slow, the order is gone.', '#ff6a6a');
     K.fail(); return;
   }
+  shipCarry(K, st);
+  for (const q of st.pts) if (q.run > 0) {
+    q.run -= h; const o = q.person.position;
+    o.x += q.rx * 5 * h; o.z += q.rz * 5 * h; o.y = groundAt(K, o.x, o.z);
+    if (q.run <= 0 || K.dist(q.x, q.z) < 45) shipPut(K, q);
+  }
   st.hintT -= h;
   const i = st.pts.findIndex((q) => !q.done);
   if (i < 0) return;
@@ -567,7 +616,7 @@ function tickShip(h, st, def, K) {
     const d2 = K.dryPoint(st.cx + Math.cos(a2) * pt.r, st.cz + Math.sin(a2) * pt.r);
     const p2 = K.snapPoint(d2.x, d2.z);
     pt.x = p2.x; pt.z = p2.z; pt.a = a2;
-    pt.person.position.set(pt.x, groundAt(K, pt.x, pt.z), pt.z);
+    const od = Math.max(1, d); pt.run = 5; pt.rx = (pt.sx - K.px()) / od; pt.rz = (pt.sz - K.pz()) / od;   // off they jog, then wait at the new place
     K.setBeacon([{ x: pt.x, z: pt.z, color: K.KIT.uiRed, h: 16 }]);
     K.toast('Khách nhắn: "Em đổi chỗ rồi anh ơi!" Lá cờ đỏ chuyển sang chỗ khác.', 'Customer changed the address — the red flag moved.', '#ffd166');
     return;
@@ -587,7 +636,10 @@ function tickShip(h, st, def, K) {
       const k2 = Math.min(1, h * 1.2);
       g.position.x += (K.px() - Math.sin(hd) * 6 - g.position.x) * k2;
       g.position.z += (K.pz() - Math.cos(hd) * 6 - g.position.z) * k2;
-      g.position.y = groundAt(K, g.position.x, g.position.z);
+      const run = (st.dogRun = (st.dogRun || 0) + h * 15);
+      g.position.y = groundAt(K, g.position.x, g.position.z) + Math.abs(Math.sin(run)) * 0.1;
+      g.rotation.y = Math.atan2(K.px() - g.position.x, K.pz() - g.position.z);
+      (g.userData.legs || []).forEach((l, q) => { l.rotation.x = Math.sin(run + (q < 2 ? 0 : 2.2) + (q % 2) * 0.5) * 0.9; });
       if (Math.abs(K.speed()) >= P.dogSpd) st.dogT -= h * 2; else st.dogT += h;
       if (st.dogT >= P.dogBiteT) {
         st.timer = Math.max(1, st.timer - P.dogPen);
@@ -648,6 +700,7 @@ function keyShip(e, st, def, K) {
 }
 function endShip(st, def, K) {
   loseDog(K, st); // gỡ con chó (nếu còn) khỏi scene trước khi clearMine
+  unprop(st.load); st.load = null; st.boxes = null; st.loadV = null;
   clearMine(st);
   if (st.pts) for (const pt of st.pts) pt.person = null;
   st.pts = [];
@@ -681,11 +734,16 @@ function initBom(st, def, spot, K) {
   // MỘT bà bán xôi quanh shop (bà biết cả phố — hỏi 1 lần có đầu mối luôn)
   P.nbrAngles.forEach((a, i) => {
     const d = K.dryPoint(spot.x + Math.cos(a) * P.nbrR, spot.z + Math.sin(a) * P.nbrR);
-    const g = person(K, K.KIT.shirt[(i * 2 + 1) % K.KIT.shirt.length], 1);
-    g.position.set(d.x, groundAt(K, d.x, d.z), d.z);
+    const q = shipStand(K, d.x, d.z);          // on the pavement, behind her basket of sticky rice
+    const g = person(K, 0xb5523b, 1, 'Bà bán quà');
+    g.position.set(q.x, groundAt(K, q.x, q.z), q.z);
+    g.add(cylM(K, 0xb98d52, 0.62, 0.34, 0, 0.17, 0.62), cylM(K, 0xf3e3a6, 0.54, 0.08, 0, 0.36, 0.62), cylM(K, 0x4f8a45, 0.22, 0.05, 0.12, 0.42, 0.66));
+    const tag = K.tag && K.tag('Bà bán xôi');
+    if (tag) { tag.position.set(0, 2.2, 0); g.add(tag); }
+    if (K.ctx.storyCast && K.ctx.storyCast.waver) K.ctx.storyCast.waver(g);
     K.ctx.scene.add(g);
     st.mine.push(g);
-    st.nbrs.push({ x: d.x, z: d.z, who: 'Bà bán xôi' });
+    st.nbrs.push({ x: q.x, z: q.z, who: 'Bà bán xôi' });
   });
   // đầu mối (offset quanh shop — không hard-code tọa độ tuyệt đối)
   P.clueDxs.forEach((dx, i) => {
@@ -1590,8 +1648,8 @@ export const CHAPTER = {
         en: 'The order-bomber case: only the sticky-rice lady knows everything — ask her ONCE for the lead (green flag), then chase at once. The customer (beige shirt, on a scooter) is tricky: she ducks into alleys and throws crates to block you. Catch her before time runs out.',
       },
       params: {
-        timer: 300, chaseT: 120, hoiT: 130, askR: 6, clueR: 10, catchR: 7, custSpeed: 2.4, rideSpeed: 3.8, loopR: 35, beacT: 1,
-        nbrAngles: [0.4], nbrR: 10, clueDxs: [[-50, 30]],
+        timer: 300, chaseT: 120, hoiT: 130, askR: 9, clueR: 10, catchR: 7, custSpeed: 2.4, rideSpeed: 3.8, loopR: 35, beacT: 1,
+        nbrAngles: [2.4], nbrR: 14, clueDxs: [[-50, 30]],
         alleyT: 15, alleyR: 45, throwT: 8, throwD: 9, hitR: 2.5,
       },
       success: [
