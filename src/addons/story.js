@@ -14,6 +14,7 @@ import { makeFlag, makeGate, makePaint, makeTag, kerbSpot, clearSpot } from './w
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
 import { buildBiker } from '../world/37_scootfleet.js';
+import { upgradeScooter } from '../world/36_scooter.js';
 // VIEC code72: shared guide colours + one-route/one-needle arbitration
 import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
 import { drawIcon } from './mapicons.js';
@@ -1153,7 +1154,8 @@ export function create(ctx) {
     }
   }
 
-  function makeParkedScooter(color) {
+  // Boxes only for the moment before the real model has loaded (or if it fails to).
+  function makeParkedScooter(color, kind) {
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 1.7),
       new THREE.MeshLambertMaterial({ color }));
@@ -1169,6 +1171,7 @@ export function create(ctx) {
     const w1 = new THREE.Mesh(wg, wm); w1.rotation.z = Math.PI / 2; w1.position.set(0, 0.28, 0.78);
     const w2 = new THREE.Mesh(wg, wm); w2.rotation.z = Math.PI / 2; w2.position.set(0, 0.28, -0.8);
     g.add(body, seat, bar, w1, w2);
+    if (hasDom) upgradeScooter(THREE, g, kind || 'wave', { color });
     return g;
   }
 
@@ -2275,8 +2278,8 @@ export function create(ctx) {
     const p1 = { x: st.slot.x + ux * off, z: st.slot.z + uz * off, y: st.slot.y };
     const p2 = { x: st.slot.x - ux * off, z: st.slot.z - uz * off, y: st.slot.y };
     st.scootPos = [p1, p2];
-    const s1 = makeParkedScooter(KIT.scooter[0]);
-    const s2 = makeParkedScooter(KIT.scooter[4]);
+    const s1 = makeParkedScooter(KIT.scooter[0], 'air');   // ông Tài's: the expensive one
+    const s2 = makeParkedScooter(KIT.scooter[4], 'cub');
     addProp(s1, p1.x, p1.z); s1.rotation.y = Math.PI / 2 - d;
     addProp(s2, p2.x, p2.z); s2.rotation.y = Math.PI / 2 - d;
     st.watcher = makeNpc(KIT.shirt[2], false, 'Ông Tài');
