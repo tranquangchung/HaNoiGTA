@@ -25,9 +25,11 @@ const mb = (m) => btn(m[0] + '. ' + m[2], () => go(m[0]), NEW.includes(m[0]) ? '
 const by = (l) => M.filter((m) => l.includes(m[0])).map(mb);
 // jump to where the errand wants the player next: a few steps short of it, looking at it
 const say = (t) => G().hud.toast(t, '', '#ffd166');
+// a story mission that waits for its giver: that person is the next step
+const giver = () => { const i = info(), o = i.giverPos; return o && i.phase === 'idle' ? { x: o.x, z: o.z, who: i.giverName, obj: 'Gặp ' + i.giverName + ': bấm Q để nói chuyện' } : null; };
 const jump = () => {
-  const g = G(), P = g.player, s = P.state, t = g.bian && g.bian.step, v = !s.onFoot && s.vehicle;
-  if (!t) { say('Chưa nhận nhiệm vụ bí ẩn nào. Bấm F2 để chọn.'); return; }
+  const g = G(), P = g.player, s = P.state, t = (g.bian && g.bian.step) || giver(), v = !s.onFoot && s.vehicle;
+  if (!t) { say('Đang làm nhiệm vụ rồi, đi theo lá cờ trên bản đồ (M). Muốn đổi thì bấm F2.'); return; }
   if (g.freeCam || (g.thuyen && g.thuyen.riding) || (v && (v.onWater || /canoe|swan|cruise|heli/.test(v.type)))) { say('Đang trên tàu, thuyền hoặc trực thăng: ' + t.obj); return; }
   let q = null;
   for (const r of v ? [10, 14, 7] : [6, 5, 8, 4]) for (let i = 0; i < 12 && !q; i++) {
@@ -40,6 +42,7 @@ const jump = () => {
   q = q || [t.x, t.z];
   const h = Math.atan2(t.x - q[0], t.z - q[1]);
   P.teleport(q[0], q[1], h); if (P.camera) { P.camera.yaw = h; P.camera.snap = true; }
+  if (t.who) { g.story.toggleFlag(true); if (v && P.detachVehicle) setTimeout(() => { if (!s.onFoot) P.detachVehicle(); }, 250); say(t.obj); return; }   // beside the bike, facing the person
   say(t.obj + ' (F3: nhảy tới bước kế)');
 };
 sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ đầu', [
@@ -80,6 +83,11 @@ if (n) {
     const s = G().player.state; s.money = Math.max(s.money || 0, 5e6); s.health = 100; s.fed = 100;
     hour(m[3]); window.ghStart(); hour(m[3]);
     window.__thu = n;
+    let k = 0; const w = setInterval(() => {                   // straight to the person who gives it, flag on the map
+      const i = info(); if (++k > 60 || i.cur) { clearInterval(w); return; }
+      if (!giver() || i.placePending) return;
+      clearInterval(w); setTimeout(jump, 500);
+    }, 250);
   }, 200);
 }
 })();
