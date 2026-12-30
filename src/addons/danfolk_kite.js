@@ -158,7 +158,7 @@ export function create(ctx) {
     if (root) return;
     root = new THREE.Group(); ctx.scene.add(root);
     const spots = [[-5, 4, 0.5], [4, 6, 2.2], [-2, -7, 4.1]];
-    const poses = ['stand', 'crouch', 'sit'];
+    const poses = ['stand', 'stand', 'stand'];   // the sit and crouch clips keep the hips up: without a seat they float
     const shirts = [0xe74c3c, 0x2ecc71, 0xf39c12];
     spots.forEach((s, i) => {
       const p = spawnPerson(poses[i], SPOT.x + s[0], SPOT.z + s[1], s[2], shirts[i]);
