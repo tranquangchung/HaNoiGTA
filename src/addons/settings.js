@@ -5,7 +5,7 @@
 // Saved in hanoi36_settings and applied at boot. Graphics quality is owned by
 // the perf addon (its own key hanoi36_gfx); language by the HUD.
 const SAVE_KEY = 'hanoi36_settings';
-const DEF = { sens: 1, invertY: false, fov: 62, vol: { master: 1, music: 1, sfx: 1, voice: 1 } };
+const DEF = { sens: 1, invertX: false, invertY: false, fov: 62, vol: { master: 1, music: 1, sfx: 1, voice: 1 } };
 const QUAL = [['auto', 'Tự động (mát máy)', 'Auto (cool)'], ['low', 'Thấp', 'Low'], ['med', 'Trung bình', 'Medium'], ['high', 'Cao (nóng máy)', 'High (runs hot)']];
 const FPS = [[60, '60 hình/giây', '60 fps'], [30, '30 hình/giây (tiết kiệm pin)', '30 fps (saves battery)'], [0, 'Theo màn hình', 'Match screen']];
 
@@ -15,6 +15,7 @@ function load() {
   const o = JSON.parse(JSON.stringify(DEF));
   if (s && typeof s === 'object') {
     if (Number.isFinite(s.sens)) o.sens = Math.min(3, Math.max(0.2, s.sens));
+    o.invertX = !!s.invertX;
     o.invertY = !!s.invertY;
     if (Number.isFinite(s.fov)) o.fov = Math.min(90, Math.max(50, s.fov));
     for (const k of ['master', 'music', 'sfx', 'voice'])
@@ -34,7 +35,7 @@ export function create(ctx) {
   // ---- apply ----------------------------------------------------------------
   function applyCamera() {
     const pc = ctx.player && ctx.player.camera;
-    if (pc) { pc.sens = S.sens; pc.invertY = S.invertY; if ('baseFov' in pc) { pc.baseFov = S.fov; pc.fovCur = S.fov; } }
+    if (pc) { pc.sens = S.sens; pc.invertX = S.invertX; pc.invertY = S.invertY; if ('baseFov' in pc) { pc.baseFov = S.fov; pc.fovCur = S.fov; } }
     if (ctx.camera) { ctx.camera.fov = S.fov; ctx.camera.updateProjectionMatrix(); }
   }
   function applyVolume() {
@@ -93,6 +94,10 @@ export function create(ctx) {
     el('h3', null, panel, T('Điều khiển', 'Controls'));
     slider(panel, T('Độ nhạy chuột', 'Mouse sensitivity'), 0.2, 3, 0.05, S.sens, (x) => x.toFixed(2) + '×',
       (x) => { S.sens = x; applyCamera(); }).id = 'st-sens';
+    const lx = el('label', null, panel);
+    el('span', 'n', lx, T('Đảo trục ngang (X)', 'Invert X axis'));
+    const cx = el('input', null, lx); cx.type = 'checkbox'; cx.checked = S.invertX; cx.id = 'st-invx';
+    cx.addEventListener('change', () => { S.invertX = cx.checked; applyCamera(); save(); });
     const li = el('label', null, panel);
     el('span', 'n', li, T('Đảo trục dọc (Y)', 'Invert Y axis'));
     const cb = el('input', null, li); cb.type = 'checkbox'; cb.checked = S.invertY; cb.id = 'st-inv';

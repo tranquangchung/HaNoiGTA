@@ -44,7 +44,7 @@ const HOW = [
   ['MÁU (thanh đỏ): chỉ mất khi tông xe, ngã, bị đánh hoặc rơi xuống nước. Hết máu thì vào viện, mất tiền.', 'HEALTH (red bar): only drops from crashes, falls, hits or water. At zero you wake at the hospital, out of pocket.'],
   ['NO BỤNG (thanh cam): tụt dần theo giờ. Ăn ở quán hoặc hàng rong (phím B) là đầy lại. Dưới 20 là đói, thể lực không tự hồi nữa.', 'BELLY (orange bar): drains over time. Eat (B at shops / vendors) to fill it; below 20 your stamina stops refilling on its own.'],
   ['THỂ LỰC (thanh xanh): giữ Shift chạy nhanh thì tụt. Bụng còn no thì đứng nghỉ là tự hồi, muốn nhanh thì uống trà đá, cà phê.', 'STAMINA: spent by holding Shift to sprint, refills when you rest with a full belly. Out of breath? Drink coffee or iced tea, or eat.'],
-  ['Bấm vào bảng nhiệm vụ (hoặc bấm L rồi chọn nhiệm vụ) để cắm một lá cờ vàng trên bản đồ, theo đó tới người giao.', 'Click the mission panel (or press L and pick the mission) to put a gold flag on the map, then go there.'],
+  ['Bấm L rồi Enter (hoặc bấm vào bảng nhiệm vụ) để cắm một lá cờ vàng trên bản đồ, theo đó tới người giao.', 'Press L then Enter (or click the mission panel) to put a gold flag on the map, then go there.'],
   ['Tới nơi thì bấm Q để nói chuyện. Việc cần làm luôn ghi ở góc trên bên trái.', 'Press Q there to talk. What to do next is always written at the top left.'],
   ['Bấm E để lên hoặc xuống xe. Quên việc đang làm thì bấm L.', 'Press E to get on or off a vehicle. Lost track of your task? Press L.'],
   ['Đừng vượt đèn đỏ hay đâm người: công an sẽ đuổi. Màn hình hiện ngôi sao là đang bị truy nã: chạy thật xa rồi trốn tới khi sao tắt hết.', 'Do not run red lights or hit people: the police will chase you. If you have stars, get away and hide until they are gone.'],

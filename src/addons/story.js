@@ -3061,7 +3061,7 @@ export function create(ctx) {
       // sua2 bug4 (choiC-1 mục 3): LUÔN hiện khoảng cách tới người phát nhiệm vụ
       // itself — trước đây goD() bị đơn Grap đè số khi Grap thắng guide
       const enP = !!(ctx.state && ctx.state.lang === 'en');
-      el.pProg.textContent = (giverSpot ? fmtDist(dist(giverSpot.x, giverSpot.z)) + ' · ' : '') + (flagOn() ? (enP ? 'flag on the map' : 'cờ vàng trên bản đồ') : (enP ? 'click here for a flag on the map' : 'bấm vào đây để cắm cờ trên bản đồ'));
+      el.pProg.textContent = (giverSpot ? fmtDist(dist(giverSpot.x, giverSpot.z)) + ' · ' : '') + (flagOn() ? (enP ? 'flag on the map' : 'cờ vàng trên bản đồ') : (enP ? 'L then Enter: flag on the map' : 'bấm L rồi Enter để hiện cờ trên bản đồ'));
       el.pBar.style.display = 'none';
       return;
     }
