@@ -13,9 +13,9 @@ export function newGame(rnd, P) {
 }
 function restart(G) { Object.assign(G, { n: 0, miss: 0, xs: [], loose: 0, row: 0, phase: 'swing', t: 0, clock: 0, ph: -Math.PI / 2, x: -4, y: GAP, v: 0 }); }
 export const ampOf = (G) => 4.0 + 0.05 * G.n;
-export const perOf = (G) => 3.3 - 0.115 * G.n;                                  // seconds for there and back
+export const perOf = (G) => 2.9 - 0.13 * G.n;                                  // seconds for there and back
 // how far the top of the house is pushed sideways right now
-export const swayOf = (G) => Math.min(1.1, G.loose * 0.17) * (G.n / G.fl) * Math.sin(G.clock * 2.1);
+export const swayOf = (G) => Math.min(1.5, G.loose * 0.24) * (G.n / G.fl) * Math.sin(G.clock * 2.1);
 export const targetOf = (G) => (G.n ? G.xs[G.n - 1] : 0) + swayOf(G);
 export function press(G) { if (!G.over && G.phase === 'swing') { G.phase = 'roi'; G.t = 0; G.v = 2; G.ev.push('tha'); } }
 export function step(G, h) {
@@ -218,7 +218,7 @@ export function tick(h, st, def, K) {
 }
 export function hud(st, def, en) {
   const G = st.G || { n: 0, miss: 0, fl: FLOORS, mm: MISS_MAX };
-  return { prog: en ? G.n + '/' + G.fl + ' floors · slips ' + G.miss + '/' + G.mm : 'Xong ' + G.n + '/' + G.fl + ' tầng · Trượt ' + G.miss + '/' + G.mm, bar: G.n / G.fl };
+  return { prog: en ? G.n + '/' + G.fl + ' floors · slips ' + G.miss + '/' + G.mm : 'Xong ' + G.n + '/' + G.fl + ' tầng · Trượt ' + Math.min(G.miss, G.mm) + '/' + G.mm, bar: G.n / G.fl };
 }
 export function end(st, def, K) {
   st.over = true; if (st.off) st.off(); st.off = null;
