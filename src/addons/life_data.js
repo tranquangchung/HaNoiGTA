@@ -14,8 +14,8 @@ export const BUFFS = {
 export const TUNE = {
   coffeeDur: 90, coffeeRun: 1.45, coffeeWalk: 1.3,
   bunChaDur: 120, bunChaCut: 0.4,           // fraction of damage refunded
-  tipsyPerCup: 60, tipsyMax: 300,
-  breathR: 30, breathHeat: 1.5, breathCd: 25,
+  tipsyPerCup: 120, tipsyMax: 600,
+  breathR: 30, postR: 16, breathHeat: 1.5, breathCd: 25,
   menuR: 6,                                  // B works within 6 m of a stall
   // street job "Bán bánh mì"
   jobStock: 15, jobPrice: 25000, jobMaxCust: 3, jobPatience: 60,
