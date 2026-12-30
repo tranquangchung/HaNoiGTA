@@ -1,6 +1,6 @@
 // ban_thu.js: mission picker for the TEST build only (injected by ban_thu.py, never in the real game).
 (() => {
-const M = /*M*/[], NEW = [22, 3, 4, 6, 7, 9, 10, 21, 34, 39, 40], FIX = [1, 11, 14, 15, 16, 17, 18, 19, 27, 28, 37, 48];
+const M = /*M*/[], NEW = [22, 23, 3, 4, 6, 7, 9, 10, 21, 34, 39, 40], FIX = [1, 11, 14, 15, 16, 17, 18, 19, 27, 28, 37, 48];
 const PLACES = [['Cà phê đường tàu', 557, -762, 10], ['Thả diều', 975, -176, 10], ['Lò cò', 726, -176, 10], ['Đá cầu', -17, -231, 10],
   ['Rối nước (20h)', 196, -142, 20], ['Bia hơi (20h)', 614, -300, 20], ['Trạm đo cồn (20h)', 256, 110, 20], ['Ga Cát Linh', -632, 396, 10]];
 const G = () => window.GH, info = () => G().story.debug.info();
@@ -75,7 +75,7 @@ sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ
   btn('Đóng (F2)', () => open(false))]);
 { const c = document.createElement('div'); c.id = 'thuDem'; c.style.cssText = 'margin-top:12px;color:#7dffab;font-weight:700'; p.append(c); }
 // the list agreed on 30 Dec: 34 kept, the rest undecided. A rewrite moves from REDO to TRY when it ships.
-const TRY = [22, 3, 4, 6, 7, 9, 10, 14, 39], REDO = [19, 20, 21, 23, 24, 25, 28, 34, 36, 37, 38, 40, 42, 44], KEEP = [...OK0, ...TRY, ...REDO];
+const TRY = [22, 23, 3, 4, 6, 7, 9, 10, 14, 39], REDO = [19, 20, 21, 24, 25, 28, 34, 36, 37, 38, 40, 42, 44], KEEP = [...OK0, ...TRY, ...REDO];
 sec('🎮 Chơi thử rồi chấm giúp (' + TRY.length + ')', by(TRY));
 sec('✅ Đã duyệt (' + OK0.length + ')', by(OK0));
 sec('🔨 Đang làm lại, tạm thời vẫn là bản cũ (' + REDO.length + ')', by(REDO));
