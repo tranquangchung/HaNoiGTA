@@ -156,7 +156,7 @@ async def run(g):
     await js(g, "GH.state.paused=0;1")
     hud = await js(g, "(()=>{const p=document.getElementById('st-p-prog'),b=document.getElementById('st-p-bar');"
                       "return {prog:p?p.textContent:'',bar:!!b}})()")
-    ck('HUD: tim + TỐC ĐỘ', '♥' in hud['prog'] and 'TỐC ĐỘ' in hud['prog'] and hud['bar'], hud)
+    ck('HUD: tim + dieu kien thang', '♥' in hud['prog'] and 'về 0 là thắng' in hud['prog'] and hud['bar'], hud)
     # ---- S2: máy quay về sau lưng xe, thoại Minh mở giữa chừng -> đóng lại ----
     ph = await js(g, "window.__T.steps(1.6);window.__T.uiTickPick(0)")
     ck('thoại Minh giữa chừng (hộp thường có tên) -> đóng, chạy tiếp auto', ph == 'active', ph)
