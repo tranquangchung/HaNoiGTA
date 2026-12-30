@@ -5,6 +5,7 @@
 import { LAYOUT } from '../core/00_const.js';
 import { drawIcon, addSpots } from './mapicons.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { people } from './nguoi_that.js';
 
 const FEE = 200000;          // dong per ticket
 const RIDE_S = 180;          // 3 minutes
@@ -131,6 +132,7 @@ export function create(ctx) {
   };
   const at = (geo, x, y, z) => { geo.translate(x, y, z); return geo; };
   const lightMat = new THREE.MeshLambertMaterial({ color: 0x552222, emissive: 0xff3322, emissiveIntensity: 0.15 });
+  const sellers = [];                    // {g, p}: the real ticket seller of each pad
   const padsVis = pads.map((p) => {
     const g = new THREE.Group();
     g.position.set(p.x, p.y + 0.06, p.z);
@@ -162,12 +164,17 @@ export function create(ctx) {
     const cap = paint(new THREE.CylinderGeometry(0.2, 0.21, 0.1, 8), [0.8, 0.12, 0.15]);
     cap.translate(0, 1.38, 0);
     const kiosk = paint(new THREE.BoxGeometry(1.5, 1.15, 0.9), [0.75, 0.14, 0.18]);
-    kiosk.translate(1.6, 0.58, 0);
+    const off = PAD_R - 1.4;               // the booth stands at the rim, clear of the rotor
+    kiosk.translate(1.6, 0.58, -off);
     const sign = paint(new THREE.BoxGeometry(1.4, 0.5, 0.08), [0.95, 0.95, 0.9]);
-    sign.translate(1.6, 1.5, 0);
-    g.add(new THREE.Mesh(mergeColored(THREE, [body, head, cap, kiosk, sign]), matVC));
+    sign.translate(1.6, 1.5, -off);
+    for (const q of [body, head, cap]) q.translate(0, 0, -off);
+    g.add(new THREE.Mesh(mergeColored(THREE, [kiosk, sign]), matVC));
+    const plain = new THREE.Mesh(mergeColored(THREE, [body, head, cap]), matVC);
+    g.add(plain); sellers.push({ g, p: people(ctx).add({ shirt: 0xf4f2ec, pants: 0x25324a, tpl: 6 }, (on) => { plain.visible = !on; }) });
     g.visible = false;
     padGroup.add(g);
+    sellers[sellers.length - 1].p.set(g.position.x - Math.sin(g.rotation.y) * (PAD_R - 1.4), g.position.y + 0.12, g.position.z - Math.cos(g.rotation.y) * (PAD_R - 1.4), g.rotation.y, 0);
     return { g, inst };
   });
   // painted target ring shown while flying near a pad

@@ -743,8 +743,8 @@ export function buildTraffic(THREE, city, opts = {}) {
         z += (bdz / bdist) * (5.3 - bdist);
       }
     }
-    vendors.push({ x, z });
     const h = rng() * TAU;
+    vendors.push({ x, z, h });
     // LOI #33: physical presence for the stall so vehicles bounce off instead of
     // clipping through. The box hugs the stall VISUAL (pole span 2.1 m across,
     // ~0.7 m deep) rotated by the heading — the old fat 2.4x2.4 axis-aligned
@@ -1298,7 +1298,8 @@ export function buildTraffic(THREE, city, opts = {}) {
       if (interp) { ix = v.px + (v.x - v.px) * A; iz = v.pz + (v.z - v.pz) * A; ih = angLerp(v.ph, h, A); }
       setInst(cySeat, yN, ix, 0, iz, ih); setC(cySeat, yN, i);
       setInst(cyHood, yN, ix, 0, iz, ih); setC(cyHood, yN, i);
-      setInst(cyPed, yN, ix, 0, iz, ih); setC(cyPed, yN, i);
+      setInst(cyPed, yN, ix, v.rig ? -60 : 0, iz, ih);   // nguoi_that.js seats a real driver
+      setC(cyPed, yN, i);
       localOff(ix, iz, ih, -0.48, 0.3, 0.72);
       setInst(cyWheels, yN * 2, _lo[0], 0.3, _lo[2], ih);
       localOff(ix, iz, ih, 0.48, 0.3, 0.72);
@@ -1829,6 +1830,7 @@ export function buildTraffic(THREE, city, opts = {}) {
         if (m.userData.cols && m.instanceColor) m.instanceColor.needsUpdate = true;
       }
     },
+    plainVendors: (on) => { venBody.visible = venHat.visible = on; },   // nguoi_that.js stands real people there
     peds, vendors, hitPed,          // melee + shop (2026-12-09 user features)
     honkHook(cb) { honkCb = cb; },
     // task-4 (VIEC code107 #4): addons/trafmuon.js installs the GLB skins.

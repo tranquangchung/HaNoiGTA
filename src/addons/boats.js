@@ -14,6 +14,7 @@ import { LAYOUT } from '../core/00_const.js';
 import { vehiclesNear } from '../core/32_vehicles.js';
 import { drawIcon, addSpots } from './mapicons.js';
 import { createMuon } from './muon_xe.js';
+import { people } from './nguoi_that.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const SAVE_KEY = 'hanoi36_boats';
@@ -505,13 +506,18 @@ export function create(ctx) {
         part(pier, cyl, M.post, 0.12, 2.5, 0.12, cx, y + 1.3, cz);
       part(pier, box, M.roof, 2.9, 0.12, 3.2, 0, y + 2.62, cz0 + 1.3, 0.05, 0, 0);
     }
+    const ph = Math.atan2(d.moor.x - d.land.x, d.moor.z - d.land.z), sn = Math.sin(ph), cs = Math.cos(ph);
     [[-0.7, 1.3, 0], [0.75, 2.1, 1]].forEach(([nx, nz, si], i) => {
+      const n0 = pier.children.length;
       const sh = M.shirts[(si + i + (d.kind === 'swan' ? 2 : 0)) % M.shirts.length];
       part(pier, cyl, M.black, 0.15, 0.5, 0.15, nx - 0.09, y + 0.34, nz);
       part(pier, cyl, M.black, 0.15, 0.5, 0.15, nx + 0.09, y + 0.34, nz);
       part(pier, cyl, sh, 0.44, 0.6, 0.3, nx, y + 0.88, nz);
       part(pier, sph, M.skin, 0.26, 0.3, 0.26, nx, y + 1.32, nz);
       part(pier, sph, M.hair, 0.27, 0.17, 0.27, nx, y + 1.42, nz - 0.02);
+      const plain = pier.children.slice(n0);          // the stand-in until the real people are loaded
+      people(ctx).add({ x: d.land.x + cs * nx + sn * nz, y: y + 0.06, z: d.land.z - sn * nx + cs * nz, h: ph + (i ? -0.5 : 0.4), tpl: i ? 0 : 6, hat: i ? 0 : 1 },
+        (on) => { for (const m of plain) m.visible = !on; });
     });
     pier.position.set(d.land.x, 0, d.land.z);
     pier.rotation.y = Math.atan2(d.moor.x - d.land.x, d.moor.z - d.land.z);
@@ -520,39 +526,8 @@ export function create(ctx) {
     return g;
   }
 
-  // ---------------- moored yacht beside the canoe dock ----------------
-  // Free Low Poly Yacht, processed to assets/muon/yacht.glb (bow +Z, metres).
-  // A box hull shows until the file loads; a shape-matching collider (AABB of
-  // the rotated 9.2 x 2.9 m hull) goes in either way so boats bounce off it.
-  let yachtTpl = null, yachtTried = false;
-  const yachts = [];
-  function wantYacht() {
-    if (yachtTried) return;
-    yachtTried = true;
-    new GLTFLoader().loadAsync('assets/muon/yacht.glb').then((g) => {
-      yachtTpl = g.scene;
-      for (const y of yachts) if (y.userData.box) { y.remove(y.userData.box); y.add(yachtTpl.clone(true)); }
-    }).catch(() => { /* missing file: keep the box hull, no crash */ });
-  }
-  function buildYacht(d) {
-    const K = KINDS[d.kind];
-    const ox = d.moor.x + d.out.z * (K.hx + 2.1), oz = d.moor.z - d.out.x * (K.hx + 2.1);
-    const g = new THREE.Group();
-    g.position.set(ox, -0.32, oz);
-    g.rotation.y = d.heading;
-    const fx = Math.abs(Math.sin(d.heading)), fz = Math.abs(Math.cos(d.heading));
-    const hx = fx * 4.6 + fz * 1.45, hz = fz * 4.6 + fx * 1.45;
-    if (city.colliders && city.colliders.add)
-      try { city.colliders.add([ox - hx, 0, oz - hz], [ox + hx, 1.5, oz + hz], 'quầy vé thuyền'); } catch (e) { /* no collider store */ }
-    const b = new THREE.Group();
-    part(b, box, M.hull, 2.6, 0.9, 8.4, 0, 0.45, 0);
-    part(b, box, M.white, 1.8, 0.7, 3.2, 0, 1.2, -0.6);
-    g.add(b); g.userData.box = b;
-    ctx.scene.add(g); yachts.push(g);
-  }
-
   const boats = [];
-  for (const d of docks) { buildDock(d); boats.push(makeBoat(d)); if (d.kind === 'canoe') buildYacht(d); }
+  for (const d of docks) { buildDock(d); boats.push(makeBoat(d)); }
   const boatOf = (v) => (v && v.isBoat && boats.includes(v) ? v : null);
 
   // ---------------- riding: wrap player.update (enter/exit + no mid-water exit) ----------------
@@ -664,7 +639,7 @@ export function create(ctx) {
     // lazy model loads: only within 200 m of a dock, so no load stutter far away
     for (const d of docks) {
       if (d.kind === 'canoe' && Math.hypot(ps.x - d.land.x, ps.z - d.land.z) < 200) {
-        wantCanoeTpl(); wantYacht();
+        wantCanoeTpl();
       }
     }
     let riding = boatOf(ps.vehicle);

@@ -9,6 +9,7 @@ export const ADDONS = [
   'danfolk_kite',   // folk game: kites on the river bank
   'danfolk_loco',   // folk game: hopscotch in the Old Quarter
   'muon_dia_danh',  // borrowed landmark models (Turtle Tower), loaded only near them
+  'nguoi_that',  // real people on piers, boats, helipads, street stalls
   'nearby',      // central "what can I do here" hints + E/B/Q dispatch (yields to story)
   'truc_thang',  // code114: sightseeing helicopter — early so flight keys C/O/Esc beat thuoclao(KeyO)/feedui+phone(KeyC); parked keys pass through
   'gig',         // "Grap": shipper / xe ôm gigs — early so its Y/N keys beat redlight/life/mute
