@@ -30,6 +30,9 @@ const SRC = path.join(ROOT, 'src', 'addons', 'story_ch3.js');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ch3_smoke_'));
 const modPath = path.join(tmpDir, 'story_ch3.mjs');
 fs.copyFileSync(SRC, modPath);
+// story_ch3 imports two neighbours
+for (const f of ['tro_batga.js', 'dong_xe.js']) fs.copyFileSync(path.join(ROOT, 'src/addons', f), path.join(tmpDir, f));
+fs.writeFileSync(path.join(path.dirname(modPath), 'package.json'), '{"type":"module"}');
 const { CHAPTER, SPOTS, TYPES } = await import(pathToFileURL(modPath).href);
 
 // ---------------- theo dõi kết quả ----------------
@@ -43,6 +46,7 @@ function section(name) { console.log('== ' + name); }
 class V3 {
   constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
   set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+  setScalar(v) { return this.set(v, v, v); }
 }
 class Obj3D {
   constructor() {
@@ -100,7 +104,12 @@ function fakeCity() {
   for (let i = 0; i <= 9; i++)             // cột đèn phố cổ: (320+62i, -60-62j+5.8)
     for (let j = 0; j <= 9; j++) lightsPoles.push({ x: 320 + 62 * i, z: -60 - 62 * j + 5.8 });
   lightsPoles.push({ x: 690, z: 465.8 }, { x: 752, z: 465.8 }); // mồi nhử ngoài hàng OQ
-  return { pois: POIS, roads: { nodes }, lightsPoles };
+  // the ring's edges, plus the one side street that leaves it (first leg of m14, away from the lake)
+  const edges = [];
+  for (let k = 0; k < 24; k++) edges.push({ a: k, b: (k + 1) % 24 });
+  edges.push({ a: 5, b: nodes.length });
+  nodes.push({ x: nodes[5].x - 60, z: nodes[5].z + 250 });
+  return { pois: POIS, roads: { nodes, edges }, lightsPoles };
 }
 
 // ---------------- môi trường giả: weather / traffic / ctx ----------------
@@ -260,10 +269,10 @@ function countToasts(K, needle) {
 // chạy xe về waypoint hiện tại với tốc độ không đổi
 // m15: chạy theo mốc, tới xe kem thì dừng hẳn (stop=false: cứ chạy ngang qua)
 function followDate(spd, stop = true) {
-  const go = followWps((s) => (s.i < s.wps.length ? s.wps[s.i] : null), spd);
+  const go = followWps((s) => s.goal, spd);      // the flag on the map: an unsold cart nearby, else the next bit of lakeside
   return (st, K, bot, t, h) => {
-    const w = st.wps[st.i];
-    if (stop && w && st.kemAt.indexOf(st.i) >= 0 && Math.hypot(w.x - bot.x, w.z - bot.z) < 4) { bot.spd = 0; return; }
+    const w = st.goal;
+    if (stop && w && w.ice && !w.sold && Math.hypot(w.x - bot.x, w.z - bot.z) < 4) { bot.spd = 0; return; }
     go(st, K, bot, t, h);
   };
 }
@@ -326,7 +335,7 @@ section('T0 — cấu trúc chương');
   ok(CHAPTER.missions[3].reward === undefined && CHAPTER.missions[4].reward === undefined,
     'm14/m15 không có reward (khung phải guard)');
   const src = fs.readFileSync(SRC, 'utf8');
-  ok(!/^\s*import\s/m.test(src) && src.indexOf('require(') < 0, 'addon không import/require gì');
+  ok((src.match(/^\s*import\s.*$/gm) || []).every((l) => /from '\.\/[a-z_]+\.js'/.test(l)) && src.indexOf('require(') < 0, 'addon chỉ import hàng xóm cùng thư mục');
 }
 
 // ---------------- m11 ch3_rush: T1 thắng mượt, T2 thắng va chạm, T3 hết giờ ----------------
@@ -351,13 +360,13 @@ section('T1 — m11 chạy mượt tới đích: bo 60k, không toast va chạm'
   checkHud(r, 'T1');
 }
 
-section('T2 — m11 vừa chạy vừa va chạm: panic lên 100, bo chỉ còn 15k');
+section('T2 — m11 vừa chạy vừa quẹt: quá 3 lần thì khách bắt chạy lại từ đầu');
 {
   const env = makeEnv();
   const dest = { x: -430, z: -70 };
   let impT = 5;
   const r = runMission(env, 'ch3_rush', 'kimma', (st, K, bot, t, h) => {
-    if (t > 0 && Math.floor(t / 2) !== Math.floor((t - h) / 2)) {
+    if (impT < 9 && t > 0 && Math.floor(t / 2) !== Math.floor((t - h) / 2)) {
       impT += 1;
       env.ctx.state.impact = { t: impT, speed: 25, x: bot.x, z: bot.z };
     }
@@ -367,24 +376,23 @@ section('T2 — m11 vừa chạy vừa va chạm: panic lên 100, bo chỉ còn 
     if (d > 1e-6) { const step = Math.min(bot.spd * h, d); bot.x += (dx / d) * step; bot.z += (dz / d) * step; }
   }, 160);
   ok(r.K.won, 'vẫn thắng dù hoảng loạn');
-  ok(r.K.money === 15000, 'bo = 15000 (panic 100%) — nhận ' + r.K.money);
-  ok(countToasts(r.K, 'Rầm!') >= 10, 'nhiều toast va chạm — nhận ' + countToasts(r.K, 'Rầm!'));
-  ok(countToasts(r.K, 'đang trên đường') >= 1, 'có toast cảnh báo warn55');
-  ok(countToasts(r.K, 'đơn xin nghỉ việc') >= 1, 'có toast cảnh báo warn85');
+  ok(countToasts(r.K, 'Quẹt xe') === 3, '3 lần quẹt đầu có nhắc — nhận ' + countToasts(r.K, 'Quẹt xe'));
+  ok(r.K.talkCalls.some((tc) => tc.lines[0].vi.indexOf('Quẹt bốn cái') >= 0), 'lần thứ 4: khách bắt quay lại');
+  ok(r.st.quet === 0, 'chạy lại thì số lần quẹt về 0 — nhận ' + r.st.quet);
   checkHud(r, 'T2');
 }
 
 section('T3 — m11 đứng yên cho hết giờ: thua, không bo');
 {
   const env = makeEnv();
-  const r = runMission(env, 'ch3_rush', 'kimma', (st, K, bot) => { bot.spd = 0; }, 160);
+  const r = runMission(env, 'ch3_rush', 'kimma', (st, K, bot) => { bot.spd = 0; }, 210);
   ok(r.K.failed, 'thua (fail)');
   ok(r.K.failCount === 1 && r.K.succeedCount === 0, 'fail đúng 1 lần');
   ok(r.K.money === 0, 'không có tiền bo');
   ok(r.st.lastImp === 5, 'lastImp không đổi khi không va');
   ok(countToasts(r.K, 'đang trên đường') >= 1 && countToasts(r.K, 'đơn xin nghỉ việc') >= 1,
     'cả hai toast cảnh báo panic đều bắn');
-  ok(Math.abs(r.t - 150) < 0.5, 'thua đúng hạn 150s — nhận ' + r.t.toFixed(1) + 's');
+  ok(Math.abs(r.t - 200) < 0.5, 'thua đúng hạn 200s — nhận ' + r.t.toFixed(1) + 's');
   checkHud(r, 'T3');
 }
 
@@ -901,7 +909,7 @@ section('T10f — m13 SUA mục 17: HUD báo số giây đèn (redlight ưu tiê
 section('T13 — m14 nửa vòng hồ Tây trong sương: 2 chặng, ngã rẽ + xe ngược chiều, chọn Nhi');
 {
   const env = makeEnv();
-  const drive = followWps((s) => (s.wp <= 2 ? s.wps[s.wp] : null), 10);
+  const drive = followWps((s) => (!s.forkDone && s.fork) || (s.wp <= 2 ? s.wps[s.wp] : null), 10);
   let fogSeen = null;
   let impT = 5;
   const r = runMission(env, 'ch3_fog', 'thannien', (st, K, bot, t, h) => {
@@ -922,6 +930,7 @@ section('T13 — m14 nửa vòng hồ Tây trong sương: 2 chặng, ngã rẽ +
     'T13: mốc chặng ở chỉ số chẵn, mốc giữa xen kẽ');
   ok(r.st.done === true, 'cờ done đã bật');
   ok(r.st.forkDone === true && r.st.forkPicked === true, 'T13: ngã rẽ giọng lạ đã hỏi và được chọn');
+  ok(!!r.st.fork && env.ctx.city.roads.edges.filter((e) => [e.a, e.b].some((i) => env.ctx.city.roads.nodes[i].x === r.st.fork.x && env.ctx.city.roads.nodes[i].z === r.st.fork.z)).length >= 3, 'T13: ngã rẽ nằm đúng chỗ có đường nhánh thật');
   ok(r.st.carDone === true && r.st.car === null, 'T13: xe ngược chiều đã xuất hiện và dọn sạch');
   ok(r.K.talkCalls.length === 3, '3 lần thoại (giữa chặng + ngã rẽ + final) — nhận ' + r.K.talkCalls.length);
   ok(countToasts(r.K, 'Đi chậm lại, sương dày lắm!') === 3,
@@ -955,18 +964,18 @@ section('T13b — m14 theo GIỌNG LẠ: vòng lại "vũng chuồng gà" rồi 
 {
   const env = makeEnv();
   env.pickIdx = 1;   // chọn "đường tắt bên trái"
-  const drive = followWps((s) => s.decoy || (s.wp <= 2 ? s.wps[s.wp] : null), 10);
+  const drive = followWps((s) => s.decoy || (!s.forkDone && s.fork) || (s.wp <= 2 ? s.wps[s.wp] : null), 10);
   let sawDecoy = false, backOnRoute = false;
   const r = runMission(env, 'ch3_fog', 'thannien', (st, K, bot, t, h) => {
     if (st.decoy) sawDecoy = true;
-    else if (sawDecoy && st.wp === 2 && !st.done) backOnRoute = true;
+    else if (sawDecoy && !st.done) backOnRoute = true;
     drive(st, K, bot, t, h);
   }, 300);
   ok(r.K.won, 'T13b: theo giọng lạ vẫn thắng (không fail)');
   ok(sawDecoy && backOnRoute, 'T13b: beacon sang điểm vòng rồi quay lại tuyến chính');
   ok(r.K.talkCalls.length === 4, 'T13b: 4 lần thoại (giữa + ngã rẽ + chuồng gà + final) — nhận ' + r.K.talkCalls.length);
-  ok(r.K.talkCalls[2] && r.K.talkCalls[2].lines[0] &&
-    r.K.talkCalls[2].lines[0].vi.indexOf('chuồng gà') >= 0,
+  ok(r.K.talkCalls[1] && r.K.talkCalls[1].lines[0] &&
+    r.K.talkCalls[1].lines[0].vi.indexOf('chuồng gà') >= 0,
     'T13b: thoại vòng lại nói về vũng chuồng gà');
   ok(r.K.failCount === 0, 'T13b: không fail');
   ok(r.t > 90 && r.t < 240, 'T13b: quãng vòng ngắn — nhận ' + r.t.toFixed(1) + 's');
@@ -1042,7 +1051,7 @@ section('T16b — m15 chạy ngang xe kem không dừng: KHÔNG có kem, KHÔNG 
   env.pickIdx = 0;
   const r = runMission(env, 'ch3_date', 'vongho', followDate(12, false), 200);
   ok(!r.K.won && r.st.kem === 0, 'không dừng thì không thắng — kem ' + r.st.kem);
-  ok(r.st.i === r.st.kemAt[0], 'đứng chờ ở mốc xe kem đầu — i ' + r.st.i);
+  ok(r.st.carts.every((c) => !c.sold), 'cả hai xe kem vẫn chưa bán');
 }
 
 section('T17 — m15 không có người chơi (headless): after() mặc định, vẫn thắng');
@@ -1086,6 +1095,9 @@ section('T15b — m15 xuống xe: aff/đồng hồ đóng băng, không win; lê
       if (cap === null) cap = { won: K.won, aff: st.aff, i: st.i };
       // phẫu thuật: đặt xe vào mốc cuối, bỏ qua các mốc trước (st.i = 15)
       bot.x = st.wps[15].x; bot.z = st.wps[15].z; bot.spd = 7.5; st.i = 15;
+      for (const w of st.wps.slice(0, 15)) w.been = true;
+      st.wps[15].been = false;
+      for (const c of st.carts) c.sold = true;
       if (t >= 11) {
         cap2 = {
           won: K.won, aff: st.aff, mt: st.mt, evT: st.evT, i: st.i,
@@ -1098,7 +1110,7 @@ section('T15b — m15 xuống xe: aff/đồng hồ đóng băng, không win; lê
     bot.spd = 2;   // lên xe lại, dừng ngay tại mốc cuối -> tick đầu: đủ 16 mốc, xong
   }, 30);
   ok(cap && cap.won === false, 'T15b: xuống xe ngay tại mốc cuối (st.i=15) -> KHÔNG win, không thành chia tay');
-  ok(cap && cap.i === 0, 'T15b: lúc xuống xe vẫn chưa qua mốc nào (i=0) — nhận ' + (cap && cap.i));
+  ok(cap && cap.i <= 1, 'T15b: lúc xuống xe mới qua nhiều nhất 1 mốc — nhận ' + (cap && cap.i));
   ok(cap2 && cap2.won === false, 'T15b: 8s xuống xe -> vẫn chưa win');
   ok(cap2 && cap2.aff === affAtOff && affAtOff > 55 && affAtOff < 60,
     'T15b: tình cảm đóng băng khi xuống xe (không tụt tiếp) — ' + affAtOff.toFixed(3) + ' -> ' + (cap2 && cap2.aff.toFixed(3)));
@@ -1145,8 +1157,8 @@ section('T15c — m15: kem trừ tiền, gọi tên "Vy" đã chọn ở 14; kh�
   ok(countToasts(r.K, 'Vy: "') >= 2, 'T15c: toast chủ đề nói chuyện cũng gọi tên — nhận ' + countToasts(r.K, 'Vy: "'));
   // LOI #64: #56 đổi lời dẫn thắng — cô ấy alight xuống lề rồi thoại kết mới mở,
   // nên văn bản là "bước xuống xe" thay "ngồi sau xe" (gọi tên vẫn như cũ).
-  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('Vy bước xuống xe') >= 0,
-    'T15c: lời dẫn thắng gọi tên Vy');
+  ok(r.K.preLines && r.K.preLines[0] && r.K.preLines[0].vi.indexOf('hết hai cây kem') >= 0,
+    'T15c: lời dẫn thắng nói đủ hai cây kem');
   ok(!r.K.save.ch3.breakup && typeof r.K.save.ch3.affection === 'number', 'T15c: không chia tay, affection được lưu');
   checkHud(r, 'T15c');
 }

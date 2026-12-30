@@ -65,6 +65,13 @@ async def run(g):
         await g.js("""(()=>{window.__winShot=null;const raw=window.__step;const w=(dt)=>{const r=raw(dt);
 if(!window.__winShot){const s=GH.story.debug.state();if(s&&s.phase==='raise'){window.__snapRender();window.__winShot=GH.renderer.domElement.toDataURL('image/jpeg',0.86);window.__renderOff();}}
 return r;};w.__fm=raw.__fm;window.__step=w;})()""")
+    if FM and os.environ.get('GAP'):
+        # GAP=1: photograph every marked spot on arrival (is somebody there? is the load on the bike?)
+        await g.js("""(()=>{window.__gap=[];const seen=new Set(),raw=window.__step,w=(dt)=>{const r=raw(dt);
+if(window.__gap.length>=10||!GH.story.debug.state())return r;const p=PILOT.pos();for(const b of PILOT.beacons()){const d=Math.hypot(b.x-p.x,b.z-p.z),k=Math.round(b.x/10)+'_'+Math.round(b.z/10);
+if(d>13||seen.has(k))continue;seen.add(k);const y=GH.player.state.y||0,L=Math.max(d,1),ux=(b.x-p.x)/L,uz=(b.z-p.z)/L;GH.freeCam={p:[p.x-ux*6+uz*2.5,y+3.6,p.z-uz*6-ux*2.5],l:[p.x+ux*L*.6,y+.9,p.z+uz*L*.6]};
+window.__snapRender();window.__gap.push(GH.renderer.domElement.toDataURL('image/jpeg',.8));GH.freeCam=null;window.__renderOff()}return r};w.__fm=raw.__fm;window.__step=w})()""")
+    await g.js("window.NHANH=%d;1" % int(os.environ.get('NHANH','0')))
     await g.js("GH.player.state.money=%d;1" % int(os.environ.get("MONEY","5000000" if MID in ("ch9m42","ch9m43") else "500000")))   # jobs that cost money refuse an empty wallet
     await g.js("window.O={id:'%s',T:900,wallMs:9000,max:%s,foot:%s,bad:%s,chunk:%s}"%(MID,mx,'true' if MID in('ch4m20',) else 'false','true' if os.environ.get('BAD') else 'false',os.environ.get('CHUNK','0')))
     # code133: the reworked missions teach the autopilot new tricks (ch2m8's 90 s
@@ -104,6 +111,10 @@ return r;};w.__fm=raw.__fm;window.__step=w;})()""")
                 await snap(g,nm)
                 if FM: await g.js('window.__renderOff()')
         if dr!='MORE': break
+    if FM and os.environ.get('GAP'):
+        n=int(await g.js('window.__gap.length')); print('GAP',MID,n)
+        for i in range(n):
+            d=await g.js('window.__gap[%d]'%i); open(os.environ.get('OUT','.')+'/%s_gap%d.jpg'%(MID,i),'wb').write(base64.b64decode(d.split(',',1)[1]))
     # LOI #62: verdict token. CAT_WALL = the wall budget cut the attempt before
     # the mission ended — sim rate is proportional to CPU, so a loaded machine
     # cannot cover a long mission's sim budget (params.time, the game clock) in

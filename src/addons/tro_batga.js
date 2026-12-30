@@ -21,7 +21,7 @@ function mesh(T, geo, color, x, y, z, parent) {
 }
 
 // chicken: round body, neck, red comb + yellow beak + wattle, tail, 2 wings, 2 yellow legs
-function chickenProp(K, col, tailCol) {
+export function chickenProp(K, col, tailCol) {
   const T = K.THREE, g = new T.Group();
   const body = mesh(T, new T.SphereGeometry(0.2, 10, 8), col, 0, 0.3, 0, g);
   body.scale.set(1, 0.95, 1.25);

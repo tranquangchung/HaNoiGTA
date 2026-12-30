@@ -1,8 +1,9 @@
+import { chickenProp } from './tro_batga.js';
 // story_ch3.js — Chương 3: Tắc đường & người thương (nhiệm vụ 11–15).
 // Nguồn kịch bản: KICH_BAN_50.md — tiêu đề/caption/bình luận/câu hài NGUYÊN VĂN;
 // lời thoại còn thiếu tự viết ngắn, cùng giọng, không đưa người thật vào.
 //
-// File tự chứa: KHÔNG import gì cả — THREE/KIT/LAYOUT/clamp và mọi hàm khác nhận
+// File gần như tự chứa: chỉ mượn con gà của tro_batga.js — THREE/KIT/LAYOUT/clamp và mọi hàm khác nhận
 // qua bộ đồ nghề K do khung đưa vào (xem CHUNG.md). Nhờ vậy file chạy được cả trong
 // game lẫn smoke test (tools/story_ch3_smoke.mjs) với K giả.
 //
@@ -330,7 +331,7 @@ const LEG_TALKS = [
     { sp: 'Minh', vi: '"Sương dày mấy anh cũng tới. Giọng em hay thế này, bảo chạy ra sông Hồng anh cũng chạy."' },
   ],
 ];
-// SUA V3 (code139): ngã rẽ giọng lạ ở chặng cuối. Giọng quen bảo rẽ phải; một
+// SUA V3 (code139): ngã rẽ giọng lạ, ở ngã rẽ thật duy nhất của đường ven hồ (chặng đầu). Giọng quen bảo rẽ phải; một
 // giọng khác bảo rẽ trái "đường tắt". Theo giọng lạ => beacon dẫn sang điểm vòng
 // (lệch ~80m, vẫn trong tầm kiểm lạc đã nới), tới nơi thì thoại "vũng nước mắm"
 // rồi quay lại tuyến chính — không fail. Giọng lạ chỉ là người thử vui, KHÔNG
@@ -341,7 +342,7 @@ const FORK_TALK = [
   { sp: 'Một giọng khác', vi: '"Đừng nghe nó! Rẽ trái đi anh, đường tắt đấy, hai phút là tới!"' },
 ];
 const DECOY_TALK = [
-  { sp: '', vi: 'Đường tắt càng đi càng hẹp... Cuối đường là một cái chuồng gà.' },
+  { sp: '', vi: 'Đi mãi chẳng thấy tắt đâu... Bên đường chỉ có một cái chuồng gà.' },
   { sp: 'Một giọng khác', vi: '"Hi hi, em đùa đấy. Anh tin người thế!"' },
   { sp: 'Giọng trong sương', vi: '"Thấy chưa? Nghe người lạ là vào chuồng gà. Anh quay lại bờ hồ đi, em chỉ tiếp cho."' },
 ];
@@ -482,20 +483,43 @@ function buyIce(h, st, def, K) {
 // vòng lệch ~80m ra phía NGOÀI hồ (ra ngoài nhiều đường nhánh hơn, snapPoint
 // kéo về nút đường gần nhất); tới nơi thì thoại DECOY_TALK rồi beacon quay về
 // mốc cuối. Chọn phải (mặc định/headless) => giữ nguyên tuyến.
+// The one real fork of the lake road: a junction close to the first leg whose side street leads away from the lake.
+function findFork(st, K) {
+  const R = K.ctx.city && K.ctx.city.roads, tl = K.LAYOUT.tayLake, a = st.line[0], m = st.line[1], b = st.line[2];
+  if (!R || !R.nodes || !R.edges) return null;
+  const lake = (n) => Math.hypot(n.x - tl.x, n.z - tl.z);
+  let best = null, bd = 60;
+  R.nodes.forEach((n, i) => {
+    const d = Math.min(distSeg(n.x, n.z, a.x, a.z, m.x, m.z), distSeg(n.x, n.z, m.x, m.z, b.x, b.z));
+    if (d >= bd || Math.hypot(n.x - a.x, n.z - a.z) < 120 || Math.hypot(n.x - b.x, n.z - b.z) < 120) return;
+    const next = R.edges.filter((e) => e.a === i || e.b === i).map((e) => R.nodes[e.a === i ? e.b : e.a]);
+    if (next.length < 3) return;
+    const side = next.reduce((p, q) => (lake(q) > lake(p) ? q : p)), L = Math.hypot(side.x - n.x, side.z - n.z);
+    if (L < 60) return;
+    const k = Math.min(110, L - 15) / L;
+    bd = d; best = { x: n.x, z: n.z, dx: n.x + (side.x - n.x) * k, dz: n.z + (side.z - n.z) * k, ux: (side.x - n.x) / L, uz: (side.z - n.z) / L };
+  });
+  return best;
+}
+// the hen house the wrong voice leads to, on the verge at the end of the side street
+function decoyCoop(st, K) {
+  const T = K.THREE, f = st.fork, g = new T.Group(), M = (c) => new T.MeshLambertMaterial({ color: c });
+  const box = (w, h, d, c, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), M(c)); m.position.set(x, y, z); g.add(m); return m; };
+  box(2.2, 0.12, 1.5, 0x8a5a33, 0, 0.45, 0); box(2.2, 0.9, 0.08, 0xa8713f, 0, 0.95, -0.7);
+  for (let i = -5; i <= 5; i++) box(0.05, 0.9, 0.05, 0xc89558, i * 0.21, 0.95, 0.7);
+  for (const x of [-1.05, 1.05]) { box(0.08, 0.9, 1.4, 0xa8713f, x, 0.95, 0); for (const z of [-0.65, 0.65]) box(0.09, 0.45, 0.09, 0x6b4526, x, 0.22, z); }
+  const roof = box(2.7, 0.09, 2, 0xb8452f, 0, 1.5, 0); roof.rotation.x = 0.16;
+  [[-0.5, 0.5, 0.1], [0.4, 0.5, 0], [-1.5, 0, 1.2], [0.2, 0, 1.6], [1.6, 0, 1]].forEach((q, i) => { const h = chickenProp(K, [0xf3efe4, 0xc98a4b, 0x9aa0ab][i % 3], 0x5a4030).g; h.position.set(q[0], q[1], q[2]); h.rotation.y = i * 1.3; g.add(h); });
+  const x = f.dx + f.ux * 9 + f.uz * 5.5, z = f.dz + f.uz * 9 - f.ux * 5.5;
+  K.addProp(g, x, z); g.rotation.y = Math.atan2(f.dx - x, f.dz - z);
+}
 function fogFork(st, def, K) {
   const pick = (c, i) => {
     if (st.forkPicked) return;
     st.forkPicked = true;
     if (Math.min(Math.max(i | 0, 0), 1) !== 1) return;
-    const w = st.wps[2];
-    const fx = w.x - K.px(), fz = w.z - K.pz();
-    const fl = Math.hypot(fx, fz) || 1;
-    let sx = -fz / fl, sz = fx / fl;                    // vuông góc hướng đi
-    const tl = K.LAYOUT.tayLake;
-    if (sx * (K.px() - tl.x) + sz * (K.pz() - tl.z) < 0) { sx = -sx; sz = -sz; }
-    const dx = K.px() + fx * 0.45 + sx * 80;
-    const dz = K.pz() + fz * 0.45 + sz * 80;
-    st.decoy = K.snapPoint(dx, dz) || { x: dx, z: dz };
+    st.decoy = { x: st.fork.dx, z: st.fork.dz };
+    decoyCoop(st, K);
     K.setBeacon([{ x: st.decoy.x, z: st.decoy.z, color: K.KIT.uiGold, h: 14 }]);
     K.toast('Giọng lạ: "Đi theo em, gần lắm!"',
       'The strange voice: "Follow me, it is close!" — the fog hides every sign.', '#ffd166');
@@ -1227,7 +1251,7 @@ export const TYPES = {
         ringPt(a0 + (3 * Math.PI) / 4), st.wps[2]];
       st.wp = 1; st.lostT = 0; st.warned = false;
       st.done = false; st.picked = false; st.cleaned = false;
-      st.forkDone = false; st.forkPicked = false;
+      st.fork = findFork(st, K); st.forkDone = !st.fork; st.forkPicked = false;
       st.carDone = false; st.car = null; st.decoy = null;
       // va chạm: nhớ mức impact lúc vào để chỉ báo khi nó NHẢY (crash mới)
       st.impT = (K.ctx.state && K.ctx.state.impact && K.ctx.state.impact.t) || 0;
@@ -1269,7 +1293,7 @@ export const TYPES = {
       if (st.decoy && K.dist(st.decoy.x, st.decoy.z) < P.legR) {
         st.decoy = null;
         K.talk(DECOY_TALK, {
-          after: () => K.setBeacon([{ x: st.wps[2].x, z: st.wps[2].z, color: K.KIT.uiGold, h: 14 }]),
+          after: () => K.setBeacon([{ x: st.wps[st.wp].x, z: st.wps[st.wp].z, color: K.KIT.uiGold, h: 14 }]),
         });
         return;
       }
@@ -1281,8 +1305,8 @@ export const TYPES = {
         });
         return;
       }
-      // ngã rẽ giọng lạ (chặng cuối, trước đích): chọn hướng nào cũng tới, không thua
-      if (st.wp === 2 && !st.forkDone && d < P.forkAt) {
+      // ngã rẽ giọng lạ: đúng chỗ đường chia hai ngả thật; chọn hướng nào cũng tới, không thua
+      if (!st.forkDone && K.dist(st.fork.x, st.fork.z) < P.forkAt) {
         st.forkDone = true;
         fogFork(st, def, K);
         return;
@@ -1656,7 +1680,7 @@ export const CHAPTER = {
         vi: 'Chạy quanh hồ theo giọng chỉ đường để gặp cô ấy. Sương dày lắm, đi nhanh là đâm, cứ chậm thôi. Lạc khỏi bờ hồ quá 15 giây là mất sóng, lỡ hẹn.',
         en: 'Ride around the lake following the voice: reach the last mark and meet her. The fog is thick — speed means crashes, so ride slow. Off the lake route for 15 seconds and the call drops — date over.',
       },
-      params: { legR: 30, lostR: 160, lostHold: 15, fogDensity: 0.02, forkAt: 240, carAt: 120, carSpd: 6 },
+      params: { legR: 30, lostR: 160, lostHold: 15, fogDensity: 0.02, forkAt: 48, carAt: 120, carSpd: 6 },
       success: [
         { sp: '', vi: 'Xin được số điện thoại rồi! Béo nhắn: "Cưới nhớ mời tao."' },
       ],

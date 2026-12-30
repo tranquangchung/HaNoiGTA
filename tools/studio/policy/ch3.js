@@ -206,7 +206,7 @@ pol.ch3_wave = (c, o) => {
   // keeps the old flat-out behaviour (it must still be able to fail).
   pol.ch3_fog = (c, o) => {
     if (!mounted()) return;
-    o.pick = o.pick || (() => 0);          // fork 2 choices: always the familiar voice
+    o.pick = o.pick || (() => window.NHANH | 0);   // (NHANH=1: test the wrong voice) fork 2 choices: always the familiar voice
     const b = P.beacons();
     if (!b.length) { P.relAll(); return; }
     const p = P.pos();
