@@ -1453,7 +1453,7 @@ export const TYPES = {
         // LOI #56: đủ một vòng — cô ấy xuống xe, bước vào lề rồi mới hiện kết.
         const fin = () => K.succeed([{
           sp: '',
-          vi: 'Đủ một vòng hồ, hết hai cây kem. ' + loveName(K) + ' bước xuống xe rồi mà cứ đứng đấy, chưa chịu về.',
+          vi: 'Đủ một vòng hồ, hết hai cây kem. Cô ấy xuống xe rồi mà cứ đứng đấy, chưa chịu về.',
         }]);
         const hh = st.h;
         if (hh && !hh.gone && hh.st === 'seat') hh.alight({ after: fin });
@@ -1699,10 +1699,11 @@ export const CHAPTER = {
       // thì bỏ qua, không bao giờ để ví âm
       params: { wps: 16, wpR: 34, iceR: 10, kemPrice: 10000, kemAff: 6, aff0: 60, affDecay: 0.3, moveSpeed: 3, topicEvery: 30 },
       success: [
-        { sp: '', vi: '"Hay là... mình đi thêm vòng nữa? Lần này khỏi mua kem, em no rồi."' },
+        { sp: 'Cô ấy', vi: 'Hay là... mình đi thêm vòng nữa? Lần này khỏi mua kem, em no rồi.' },
       ],
       fail: [
-        { sp: '', vi: '"Cho em xuống đây thôi anh ạ." Xe nhẹ hẳn đi, mà sao Minh thấy nặng. Về nghĩ lại cách nói chuyện rồi hẹn cô ấy lần nữa.' },
+        { sp: 'Cô ấy', vi: 'Cho em xuống đây thôi anh ạ.' },
+        { sp: '', vi: 'Xe nhẹ hẳn đi, mà sao Minh thấy nặng. Về nghĩ lại cách nói chuyện rồi hẹn cô ấy lần nữa.' },
       ],
       joke: 'Hai cây kem, cô ấy ăn cả hai. "Anh không ăn à?" — "Anh... không thích kem." (Minh rất thích kem.)',
       captions: [
