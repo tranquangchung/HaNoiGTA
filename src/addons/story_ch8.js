@@ -372,26 +372,26 @@ export const CHAPTER = {
         objEn: 'Find Phu Dao at the Old Quarter corner (Q to talk)',
       },
       intro: [
-        { sp: 'Phú Đào', vi: 'Minh! Anh mới mua flycam, quay hộ anh một thước phim giang hồ!' },
-        { sp: 'Minh', vi: 'Bay ở đây á? Dây điện như mạng nhện thế kia?' },
-        { sp: 'Phú Đào', vi: 'Thế mới giang hồ!' },
+        { sp: 'Phú Đào', vi: 'Minh! Con chim tha mất bộ tóc giả của anh rồi!' },
+        { sp: 'Minh', vi: 'Ơ, em tưởng tóc anh mọc thật?' },
+        { sp: 'Phú Đào', vi: 'Nói bé thôi! Năm phút nữa anh lên sóng. Lấy flycam đuổi theo nó đi!' },
       ],
       objective: {
-        vi: 'Bấm Space để flycam bay lên, thả ra thì nó rơi xuống. Lách qua 20 chỗ hở là quay xong.',
-        en: 'Tap Space to lift the flycam; let go and it drops. Weave through 20 gaps to finish the shot.',
+        vi: 'Bấm Space để flycam bay lên, thả ra thì nó rơi xuống. Lách qua 20 chỗ hở giữa đám dây điện để đuổi kịp con chim.',
+        en: 'Tap Space to lift the flycam; let go and it drops. Weave through 20 gaps in the wires to catch up with the bird.',
       },
       success: [
-        { sp: 'Phú Đào', vi: 'Đâu, cho anh xem mặt anh ngầu cỡ nào?' },
-        { sp: '', vi: 'Cả thước phim chỉ quay một cái quần đùi hoa đang phơi.' },
-        { sp: 'Phú Đào', vi: '...Quần của anh đấy. Xoá đi em.' },
+        { sp: 'Phú Đào', vi: 'Lấy được rồi à? Đội lên cho anh nhanh, lên sóng rồi!' },
+        { sp: '', vi: 'Phú Đào đội tóc lên. Con chim vẫn ngồi trong đó, nhất định không ra.' },
+        { sp: 'Phú Đào', vi: '...Cả nhà thả tim cho con chim giúp anh.' },
       ],
       fail: [],
       joke: '',
       captions: [
         {
-          text: 'Phim giang hồ đầu tay. Diễn viên chính: một cái quần.', comments: [
-            { user: '@phudao_official', text: 'Xoá ngay!!!' },
-            { user: '@beo_doi_trua', text: 'Quần đẹp, mua đâu đấy anh' },
+          text: 'Đuổi theo một bộ tóc giữa đám dây điện. Tóc về rồi, kèm một con chim.', comments: [
+            { user: '@phudao_official', text: 'Tóc thật nhé cả nhà!' },
+            { user: '@beo_doi_trua', text: 'Bao giờ nó đẻ hả anh?' },
           ],
         },
       ],
