@@ -506,7 +506,10 @@ export function createPlayer(THREE, city, opts) {
               y0: _scanBox.min.y, y1: _scanBox.max.y });
           }
         }
-        if (state.ride) nb.length = 0;   // carried past people: nobody stands still long enough to hide us
+        // Riding at speed: people, bikes and posts sweep past behind us all the time.
+        // Pulling in for each of them made the view pump and jump (motion sickness).
+        const cruise = !state.onFoot && !this.snap && Math.abs(state.speed) > 3;
+        if (state.ride || cruise) nb.length = 0;   // carried past people: nobody stands still long enough to hide us
         else for (let i = 0; i < propBlocks.length; i++) nb.push(propBlocks[i]);
         // Q5-13: is (x,y,z) inside geometry? City colliders (y-aware) plus
         // anything below the walkable surface — city.groundY follows the Long
@@ -656,7 +659,10 @@ export function createPlayer(THREE, city, opts) {
         {
           const dOcc = occFirst(sx, headY, sz,
             sx - dx, headY + dy, sz - dz);
-          if (dOcc >= 0) safe = Math.min(safe, clamp((dOcc - 0.25) / this.dist, 0.12, 1));
+          const occ = dOcc >= 0 ? clamp((dOcc - 0.25) / this.dist, 0.12, 1) : 1;
+          // at speed only something that stays in the way counts, not a passing post
+          this.occT = occ < 1 ? (this.occT || 0) + dt : 0;
+          if (!cruise || this.occT > 0.6) safe = Math.min(safe, occ);
         }
         {
           // free boom length (m) with the camera swung by `off` radians
@@ -667,7 +673,8 @@ export function createPlayer(THREE, city, opts) {
             const o = occFirst(sx, headY, sz, sx - ax, headY + dy, sz - az);
             return Math.min(k * this.dist, o >= 0 ? Math.max(0, o - 0.25) : this.dist);
           };
-          if (this.sideT || safe * this.dist < 1.8) {
+          if (cruise) this.sideT = 0;
+          else if (this.sideT || safe * this.dist < 1.8) {
             const mid = room(0);
             if (mid > 2.4) this.sideT = 0;
             else if (!this.sideT || room(this.sideT) < 1.8) {
@@ -680,6 +687,11 @@ export function createPlayer(THREE, city, opts) {
             }
           }
         }
+        // one gentle move in, a slower one out: never a pump
+        if (cruise) {
+          const c0 = this.safeCur === undefined ? safe : this.safeCur;
+          safe = this.safeCur = damp(c0, safe, safe < c0 ? 5 : 1.2, dt);
+        } else this.safeCur = safe;
         const px = sx - dx * safe, py = headY + dy * safe, pz = sz - dz * safe;
         // LOI #29 catch-up: after a teleport/respawn — or any stretch where the
         // camera simply was not updated (sim burst without a frame()) — the boom
@@ -705,7 +717,7 @@ export function createPlayer(THREE, city, opts) {
             // a hit strictly between the endpoints means the straight lerp
             // would cross a blocker; hits right at either end are ignored so
             // an ordinary arrival next to a wall never triggers a snap.
-            jump = dTr > 0.05 && dTr < tl - 0.05;
+            jump = !cruise && dTr > 0.05 && dTr < tl - 0.05;
           }
           if (jump) {
             cam.position.set(px, py, pz);

@@ -25,7 +25,7 @@ const btn = (t, f, c) => { const x = document.createElement('button'); x.textCon
 const sec = (t, list) => { const h = document.createElement('h3'), g = document.createElement('div'); h.textContent = t; g.className = 'g'; g.append(...list); p.append(h, g); };
 // green ticks: missions the owner has played and approved; kept in this browser only
 // OK0 = approved by message; {on, off} = clicks in this browser, so a longer OK0 still shows up later
-const OK0 = [1, 2, 5, 12, 13, 15, 16, 17, 26, 31, 32, 33, 41], rows = [];
+const OK0 = [1, 2, 5, 12, 13, 15, 16, 17, 26, 31, 32, 33, 34, 36, 41], rows = [];
 let sv = null; try { sv = JSON.parse(localStorage.getItem('thuDuyet')); } catch (e) { /* private window */ }
 if (Array.isArray(sv)) sv = { on: sv, off: [] };
 sv = sv && sv.on && sv.off ? sv : { on: [], off: [] };
@@ -44,8 +44,8 @@ const by = (l) => M.filter((m) => l.includes(m[0])).map(mb);
 const say = (t) => G().hud.toast(t, '', '#ffd166');
 // a story mission that waits for its giver: that person is the next step
 const giver = () => { const i = info(), o = i.giverPos; return o && i.phase === 'idle' ? { x: o.x, z: o.z, who: i.giverName, obj: 'Gặp ' + i.giverName + ': bấm Q để nói chuyện' } : null; };
-const jump = () => {
-  const g = G(), P = g.player, s = P.state, t = (g.bian && g.bian.step) || giver(), v = !s.onFoot && s.vehicle;
+const jump = (nv) => {   // nv: a mission was picked, so an unfinished stranger errand must not win
+  const g = G(), P = g.player, s = P.state, t = nv ? giver() : (g.bian && g.bian.step) || giver(), v = !s.onFoot && s.vehicle;
   if (!t) { say('Đang làm nhiệm vụ rồi, đi theo lá cờ trên bản đồ (M). Muốn đổi thì bấm F2.'); return; }
   if (g.freeCam || (g.thuyen && g.thuyen.riding) || (v && (v.onWater || /canoe|swan|cruise|heli/.test(v.type)))) { say('Đang trên tàu, thuyền hoặc trực thăng: ' + t.obj); return; }
   let q = null;
@@ -77,7 +77,7 @@ sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ
   btn('Đóng (F2)', () => open(false))]);
 { const c = document.createElement('div'); c.id = 'thuDem'; c.style.cssText = 'margin-top:12px;color:#7dffab;font-weight:700'; p.append(c); }
 // the 37 missions of this branch. A rewrite moves from REDO to TRY when it ships.
-const TRY = [11, 40, 37, 44, 28, 19, 21, 34, 38, 42, 20, 36, 25, 24, 22, 23, 3, 4, 6, 7, 9, 14, 39], REDO = [], KEEP = [...OK0, ...TRY, ...REDO];
+const TRY = [11, 40, 37, 44, 28, 19, 21, 38, 42, 20, 25, 24, 22, 23, 3, 4, 6, 7, 9, 14, 39], REDO = [], KEEP = [...OK0, ...TRY, ...REDO];
 sec('🎮 Chơi thử rồi chấm giúp (' + TRY.length + ')', by(TRY));
 sec('✅ Đã duyệt (' + OK0.length + ')', by(OK0));
 if (REDO.length) sec('🔨 Đang làm lại, tạm thời vẫn là bản cũ (' + REDO.length + ')', by(REDO));
@@ -88,7 +88,7 @@ sec('Nhiệm vụ bí ẩn của "Số lạ" (bấm là tới nơi, F3 nhảy t�
   const st = info(), P = G().player; if (st.cur) G().story.giveUp();
   if (P.state.vehicle && !P.state.onFoot && P.detachVehicle) P.detachVehicle();
   P.state.money = Math.max(P.state.money || 0, 1e6); hour(9);
-  G().bian.mature(); G().bian.force(q[0]); G().bian.accept(); setTimeout(jump, 700); })));
+  G().bian.mature(); G().bian.force(q[0]); G().bian.accept(); setTimeout(() => jump(), 700); })));
 sec('Chỗ chơi: bấm là tới nơi', PLACES.map((q) => btn(q[0], () => { open(false); const P = G().player;
   if (P.state.vehicle && !P.state.onFoot && P.detachVehicle) P.detachVehicle(); hour(q[3]); P.teleport(q[1], q[2], 0); })));
 paint();
@@ -114,7 +114,7 @@ if (n) {
     let k = 0; const w = setInterval(() => {                   // straight to the person who gives it, flag on the map
       const i = info(); if (++k > 60 || i.cur) { clearInterval(w); return; }
       if (!giver() || i.placePending) return;
-      clearInterval(w); setTimeout(jump, 500);
+      clearInterval(w); setTimeout(() => jump(true), 500);
     }, 250);
   }, 200);
 }
