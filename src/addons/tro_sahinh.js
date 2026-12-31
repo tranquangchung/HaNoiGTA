@@ -1,7 +1,9 @@
 // tro_sahinh.js — mission 34 "Thi sa hình": the motorbike licence test on a yard
 // next to Thợ Cường's shop. One continuous painted lane: figure 8, narrow straight,
 // cone slalom, bumps. Touch a line or a cone: -5. Under 80 points: start again.
-// Imports nothing; everything comes from K. Lengths in metres, local x east, z south.
+// Everything comes from K; the visuals added by VIEC step 2 live in hinh_m34.js.
+// Lengths in metres, local x east, z south.
+import { HINH34 } from './hinh_m34.js';
 
 const YARD = { x: -70, z: -556 };       // open ground 60 m east of the shop, no road, no water
 const STEP = 0.25;                       // distance between two points of the centre line
@@ -85,6 +87,7 @@ function ribbon(THREE, pts, wide, y, mat) {   // pts: [{x,z,nx,nz}|null], null =
   m.frustumCulled = false;
   return m;
 }
+const btx = [];                                                            // sign textures we own (disposed in end())
 function board(THREE, text, w, h, bg) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = Math.round(512 * h / w);
@@ -97,7 +100,10 @@ function board(THREE, text, w, h, bg) {
   g.fillText(text, c.width / 2, c.height / 2 + 4);
   const t = new THREE.CanvasTexture(c);
   if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t }));
+  const mat = new THREE.MeshBasicMaterial({ map: t });
+  const geo = new THREE.PlaneGeometry(w, h);
+  btx.push(t, mat, geo);
+  return new THREE.Mesh(geo, mat);
 }
 function draw(st, K) {
   const THREE = K.THREE, P = st.path, root = new THREE.Group();
@@ -107,7 +113,9 @@ function draw(st, K) {
   const at = (m, x, y, z, ry) => { m.position.set(x, y, z); if (ry) m.rotation.y = ry; root.add(m); return m; };
   const box = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
 
-  at(box(46, 0.06, 56, lam(0x565b61)), 0, 0, 0);                         // tarmac
+  const h34tex = [];                                                     // canvas textures we own (disposed in end())
+  const atex = HINH34.asphalt(THREE); h34tex.push(atex);
+  at(box(46, 0.06, 56, new THREE.MeshLambertMaterial({ map: atex })), 0, 0, 0);   // worn tarmac, not a flat grey slab
   const kerb = lam(0xd8d4c8);
   at(box(46.5, 0.16, 0.25, kerb), 0, 0.02, -28); at(box(46.5, 0.16, 0.25, kerb), 0, 0.02, 28);
   at(box(0.25, 0.16, 56, kerb), 23, 0.02, 0);
@@ -121,7 +129,7 @@ function draw(st, K) {
   const white = flat(0xf4f4ee, 1);
   for (const side of [-1, 1]) {
     root.add(ribbon(THREE, P.map((p, i) => {
-      if (p.part === 4) return null;          // no paint on the plank bridge
+      if (p.part === 4 || p.part === 3) return null;   // no paint on the bridge or the bump pad (hinh_m34 paints its own)
       const x = p.x + nrm[i].nx * p.half * side, z = p.z + nrm[i].nz * p.half * side;
       // no paint inside another stretch of the lane (the middle of the 8)
       for (let k = 0; k < P.length; k += 2) if (Math.abs(k - i) > 16 && Math.hypot(P[k].x - x, P[k].z - z) < P[k].half - 0.05) return null;
@@ -142,54 +150,41 @@ function draw(st, K) {
     at(g, c.x, 0, c.z);
     return { x: c.x, z: c.z, g, down: false };
   });
-  for (let x = -10.5; x <= 4.6; x += 1.5) {                               // bumps
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.3, 8), lam(((x + 10.5) / 1.5) % 2 ? 0xffd21f : 0x2b2e33));
-    m.rotation.x = Math.PI / 2; m.scale.x = 1; at(m, x, -0.06, 24);
-  }
-  // part 5: mud puddle with the narrow plank bridge over it
-  const mud = new THREE.Mesh(new THREE.CircleGeometry(1, 20), flat(0x2b2015, 1));
-  mud.rotation.x = -Math.PI / 2; mud.scale.set(4.6, 0.95, 1); at(mud, 16, 0.042, 24);
-  const mud2 = flat(0x1f170e, 1);
-  for (const [dx, dz, s] of [[-2.6, 0.25, 0.9], [0.6, -0.3, 1.1], [2.6, 0.2, 0.8]]) {
-    const b = new THREE.Mesh(new THREE.CircleGeometry(1, 12), mud2);
-    b.rotation.x = -Math.PI / 2; b.scale.set(s, s * 0.45, 1); at(b, 16 + dx, 0.044, 24 + dz);
-  }
-  st.plank = new THREE.Group();                                    // deck sags a little under the bike
-  const wood = lam(0x9a6b3f), woodD = lam(0x7c5530);
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.07, 0.8), wood); deck.position.y = 0.1; st.plank.add(deck);
-  for (const gx of [-4.4, 0, 4.4]) for (const gz of [-0.3, 0.3]) {  // legs into the mud
-    const lg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.09), woodD);
-    lg.position.set(gx, 0.03, gz); st.plank.add(lg);
-  }
-  for (let i = -4; i <= 4; i += 1) {                                // plank seams
-    const s = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.075, 0.8), woodD);
-    s.position.set(i, 0.101, 0); st.plank.add(s);
-  }
-  st.plank.position.set(16, 0, 24); root.add(st.plank);
+  // the bump stretch and the mud + plank bridge are built by HINH34.decorate below
   const signPost = lam(0x8d9299);
   for (const dz of [-1.7, 1.7]) at(box(0.09, 2.2, 0.09, signPost), 10.6, 1.1, 20.4 + dz);
   const b5 = board(THREE, 'BÀI 5 · CẦU VÁN', 3.6, 1.0, '#1d5fa8');
   b5.position.set(10.6, 2.3, 20.4); b5.rotation.y = -Math.PI / 2; root.add(b5);   // faces the rider (coming from -x)
 
-  const tyre = lam(0x1d1f22);
-  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) {                  // rows of old tyres
-    if (s > 0 && i === 8) continue;                     // gap: the plank bridge run-out ends here
-    const m = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.11, 6, 12), tyre);
-    m.rotation.x = Math.PI / 2; at(m, s * 21.5, 0.13, -24 + i * 6 + (s < 0 && i === 2 ? 1.6 : 0));
+  { // rows of old tyres — one instanced mesh instead of 17 separate draws
+    const tm = new THREE.InstancedMesh(new THREE.TorusGeometry(0.28, 0.11, 6, 12), lam(0x1d1f22), 34);
+    const dummy = new THREE.Object3D();
+    let k = 0;
+    for (let i = 0; i < 9; i++) for (const s of [-1, 1]) {
+      if (s > 0 && i === 8) continue;                // gap: the plank bridge run-out ends here
+      for (let t = 0; t < 2; t++) {                  // two-tyre stack: sidewall band + offset seam read as tyres
+        dummy.position.set(s * 21.5 + t * 0.05, 0.10 + t * 0.19, -24 + i * 6 + (s < 0 && i === 2 ? 1.6 : 0) - t * 0.04);
+        dummy.rotation.set(Math.PI / 2, 0, 0);
+        dummy.updateMatrix(); tm.setMatrixAt(k++, dummy.matrix);
+      }
+    }
+    tm.count = k; tm.instanceMatrix.needsUpdate = true; tm.frustumCulled = false;
+    root.add(tm);
   }
   const post = lam(0x8d9299);
-  const sign = (text, x, z, ry) => { at(box(0.08, 1.9, 0.08, post), x, 0.95, z); for (const b of [0, Math.PI]) at(board(THREE, text, 2.6, 0.7, '#1d5fa8'), x + Math.sin(ry + b) * 0.05, 2.1, z + Math.cos(ry + b) * 0.05, ry + b); };
+  const sign = (text, x, z, ry) => { at(box(0.08, 1.9, 0.08, post), x, 0.95, z); at(box(0.42, 0.08, 0.42, lam(0x777c82)), x, 0.04, z); for (const b of [0, Math.PI]) at(board(THREE, text, 2.6, 0.7, '#1d5fa8'), x + Math.sin(ry + b) * 0.05, 2.1, z + Math.cos(ry + b) * 0.05, ry + b); };
   sign('1. VÒNG SỐ 8', -13, -20, -Math.PI / 2 + 0.3);
   sign('2. ĐƯỜNG HẸP', 20, -7, Math.PI);
   sign('3. LUỒN CỌC', 13, 17.4, Math.PI / 2);
   sign('4. GỒ GHỀ', -13.5, 21.2, -Math.PI / 2);
-  for (const z of [-15, -9]) at(box(0.16, 3.6, 0.16, post), -23, 1.8, z);
-  for (const b of [-1, 1]) at(board(THREE, 'SÂN SA HÌNH HỒ TÂY', 6.2, 0.95, '#b3261e'), -23 + b * 0.05, 3.5, -12, b * Math.PI / 2);
+  for (const z of [-15, -9]) at(box(0.16, 3.0, 0.16, post), -23, 1.5, z);
+  for (const b of [-1, 1]) at(board(THREE, 'SÂN SA HÌNH HỒ TÂY', 5.6, 0.7, '#b3261e'), -23 + b * 0.05, 2.42, -12, b * Math.PI / 2);
   // examiner's table and loudspeaker
   at(box(1.5, 0.06, 0.7, lam(0xc7a06a)), -15, 0.74, -8.4); for (const dx of [-0.65, 0.65]) at(box(0.06, 0.72, 0.6, post), -15 + dx, 0.37, -8.4);
   const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.08, 0.45, 12), lam(0xdadde2)); horn.rotation.z = Math.PI / 2;
   at(box(0.07, 2.5, 0.07, post), -13.8, 1.25, -8); at(horn, -13.6, 2.5, -8);
 
+  HINH34.decorate(st, K, root, THREE, P, YARD, snd, h34tex);   // bump pad, bridge, yard scenery, crowd
   K.addProp(root, YARD.x, YARD.z);
   // people: the lady on the loudspeaker, and three waiting their turn
   const who = [['Chị giám thị', 0x2f6fb3, -15, -7.6, Math.PI], ['Anh thí sinh', 0xd9534f, -20.5, -20, 1.2], ['Cô thí sinh', 0x8aa6d6, -19.3, -20.8, 1.0], ['Chú thí sinh', 0x6b8f5a, -18.2, -21.4, 0.8]];
@@ -283,6 +278,7 @@ function init(st, def, spot, K) {
 }
 function tick(h, st, def, K) {
   st.time += h; dropStep(st, K, h);
+  HINH34.ambient(st, K, h);                       // dust, blink, grandstand (display only)
   if (st.phase === 'failed' || st.phase === 'won') return;
   const s = K.ctx.player.state, x = K.px() - YARD.x, z = K.pz() - YARD.z;
   if (s.onFoot || !s.vehicle) {
@@ -301,6 +297,7 @@ function tick(h, st, def, K) {
   if (n.d < P.half + 2) st.i = n.i;      // far off the lane: progress waits
   st.part = P.part;
   guide(st);
+  HINH34.bumpTick(st, K, h, P.part === 3, x, z);  // display-only bike bounce over the cows
   const out = n.d > P.half + (st.out ? -0.1 : 0.05);
   st.outT = out ? st.outT + h : 0;
   if (out && !st.out) {
@@ -348,6 +345,9 @@ function end(st, def, K) {
   if (K && K.ctx && st.splash) for (const d of st.splash) K.ctx.scene.remove(d);
   if (st.spb) { st.spb.g.dispose(); st.spb.m.dispose(); st.spb = null; }
   st.splash = [];
+  for (const x of btx) x.dispose();               // sign textures, materials and planes
+  btx.length = 0;
+  HINH34.dispose(st, K);                          // our dust + canvas textures
 }
 
 export const SAHINH = { init, tick, hud, key: () => false, end, YARD, buildPath };
