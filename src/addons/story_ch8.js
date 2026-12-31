@@ -24,6 +24,7 @@ import { troFlycam } from './tro_flycam.js';
 import { troDongNat } from './tro_dongnat.js';
 import { troKhobau } from './tro_khobau.js';
 import { troRongRan } from './tro_rongran.js';
+import { buildVillage } from './hinh_m39.js';
 
 // ------------------------------------------------------------------ helper chung
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
@@ -59,7 +60,6 @@ const NDP = import('./tro_nemdep.js').catch(() => null);
 NDP.then((m) => { NDP_MOD = m; });
 // cảnh làng m39 (cổng gạch, giậu tre, cây đa, ao sen, chồng rơm, nhà ngói…): module tĩnh,
 // không có gì nặng lúc nạp (THREE truyền vào qua buildVillage(T, group))
-import { buildVillage } from './hinh_m39.js';
 const TRAI_SHIRTS = [0xb5453c, 0x33507a, 0x2f9e6f, 0xc49a6c];
 const TRAI_AT = [[-1, 1.6], [1, 3.2], [-1, 4.8], [1, 6.4]];   // [ngang, dọc] — đúng chỗ đứng trong trận ném
 
