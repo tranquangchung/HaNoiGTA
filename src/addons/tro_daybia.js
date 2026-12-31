@@ -6,6 +6,9 @@
 // slides back and Minh must stand on that counter to catch it. 40 glasses = win;
 // 3 broken glasses, or a customer reaching the taps = lose. Rules are pure
 // (node-testable); the scene contract follows tro_dzo.js / tro_dapchuot.js.
+// Visuals (stall, glasses, FX) live in hinh_daybia.js — visuals only; the rules
+// below and the dialogue in onEv are untouched.
+import { buildStall, makeGlassSet, makeFx } from './hinh_daybia.js';
 export const WIN = 40, MAXVRO = 3, LANES = 4, CLEN = 11.5;
 export const GLV = 7.6, GLB = 6.2, DRINK = 0.7, RETV = 3.2, GRABW = 0.5;
 export const TAPU = CLEN - 0.55, S0 = CLEN - 0.3, SEND = CLEN - 0.25;
@@ -105,16 +108,6 @@ function sm(K, color) {
   return S.mats[color];
 }
 const bones = (g) => ({ ua: g && g.getObjectByName('UpperArmR'), la: g && g.getObjectByName('LowerArmR'), h: g && g.getObjectByName('HandR'), hd: g && g.getObjectByName('Head') });
-// one beer glass: open glass cylinder + beer + foam; set(v) drains it
-function glass(K, sc) {
-  const T = K.THREE, g = new T.Group();
-  const m = (geo, c, o) => new T.Mesh(geo, new T.MeshLambertMaterial(Object.assign({ color: c }, o)));
-  g.add(m(new T.CylinderGeometry(0.052, 0.042, 0.17, 12, 1, true), 0xbfe3d0, { transparent: true, opacity: 0.45, side: T.DoubleSide }));
-  const beer = m(new T.CylinderGeometry(0.046, 0.038, 0.15, 12), 0xf0a91c); g.add(beer);
-  const foam = m(new T.CylinderGeometry(0.048, 0.046, 0.025, 12), 0xfffaf0); g.add(foam);
-  g.scale.setScalar(sc || 1.15);
-  return { g, set(v) { beer.scale.y = Math.max(0.02, v); beer.position.y = -0.075 * (1 - v); foam.visible = v > 0.03; foam.position.y = -0.075 + 0.15 * v; } };
-}
 
 // ---------------------------------------------------------------- scene
 const LANE_C = [-2.9, -0.97, 0.97, 2.9];   // lane 0 = far/top of the screen, lane 3 = near/bottom
@@ -135,68 +128,90 @@ export function init(st, def, spot, K) {
   const at = (u, c) => ({ x: p0.x + st.f.ux * u + cx * c, z: p0.z + st.f.uz * u + cz * c });
   st.at = at;
   const add = (g, u, c, ry, h) => { const p = at(u, c); g.position.set(p.x, y + (h || 0), p.z); g.rotation.order = 'YXZ'; g.rotation.y = ry || 0; K.ctx.scene.add(g); st.mine.push(g); return g; };
-  const faceC = (u, c) => { const p = at(u, c); return Math.atan2(p0.x - p.x, p0.z - p.z); };
   const face = Math.atan2(cx, cz);
-  const box = (w, h, d, col, u, c, yy) => add(new T.Mesh(new T.BoxGeometry(w, h, d), sm(K, col)), u, c, face, yy);
-  // brick floor with paving lines
-  box(17.4, 0.08, 10.4, 0xa85f45, 4.8, -0.6, 0);
-  for (const c of [-3.4, -1.7, 0, 1.7, 3.4]) box(17.4, 0.012, 0.05, 0x8a4d38, 4.8, c, 0.045);
-  for (const u of [0.6, 4.8, 9.0, 12.0]) box(0.05, 0.012, 9.6, 0x8a4d38, u, -0.2, 0.045);
-  // low walls: green shop wall behind, ochre sides, a low curb in front
-  box(17.4, 1.5, 0.22, 0x2f6b4f, 4.8, -5.6, 0.75); box(17.7, 0.14, 0.42, 0x9c3b2a, 4.8, -5.6, 1.55);
-  box(0.22, 1.0, 9.6, 0xd2a544, -3.85, -0.2, 0.5); box(0.22, 1.0, 9.6, 0xd2a544, 13.45, -0.2, 0.5);
-  box(17.4, 0.3, 0.22, 0x9c8f7a, 4.8, 4.5, 0.15);
-  // the door the customers come through and leave by
-  box(0.28, 2.5, 0.28, 0x9c3b2a, -1.0, -4.0, 1.25); box(0.28, 2.5, 0.28, 0x9c3b2a, -1.0, 3.7, 1.25);
-  box(0.32, 0.32, 8.0, 0x9c3b2a, -1.0, -0.15, 2.6);
-  // four long wooden counters + a beer tap at the right end of each
-  for (let l = 0; l < LANES; l++) {
-    box(CLEN + 1.1, 0.09, 0.6, 0x8a5a33, 5.7, LANE_C[l], 0.975);
-    for (const u of [1.5, 5.7, 9.9]) box(0.14, 0.93, 0.5, 0x6e4526, u, LANE_C[l], 0.465);
-    const post = new T.Mesh(sg(K).cyl, sm(K, 0x9aa2ad)); post.scale.set(0.07, 0.55, 0.07); add(post, 11.35, LANE_C[l], 0, 1.3);
-    box(0.18, 0.06, 0.06, 0x6f767f, 11.26, LANE_C[l], 1.44);
-    const grip = new T.Mesh(sg(K).sph, sm(K, 0xd8483c)); grip.scale.setScalar(0.09); add(grip, 11.35, LANE_C[l], 0, 1.62);
-  }
-  // Béo in his corner: a blue plastic table, him behind it, empty glasses piling up on it
-  const table = new T.Group();
-  const top = new T.Mesh(sg(K).cyl, sm(K, 0x2f7fd0)); top.scale.set(1.0, 0.06, 1.0); top.position.y = 0.72; table.add(top);
-  const leg = new T.Mesh(sg(K).cyl, sm(K, 0x2566a8)); leg.scale.set(0.14, 0.7, 0.14); leg.position.y = 0.35; table.add(leg);
-  add(table, 5.6, -4.1, 0);
+  // night sidewalk beer stall: all visuals come from hinh_daybia, built once in
+  // stall-local coords under one rotated group (cached — replays never grow it)
+  st.env = buildStall(T, st.f);
+  K.ctx.scene.add(st.env.group); st.mine.push(st.env.group);
+  // the beer glasses (1.5x the old size, instanced): 14 on the counters,
+  // index 14 is Béo's own tasting glass
+  st.gs = makeGlassSet(T, 16);
+  K.ctx.scene.add(st.gs.group); st.mine.push(st.gs.group);
+  // break / splash FX
+  st.fx = makeFx(T);
+  K.ctx.scene.add(st.fx.group); st.mine.push(st.fx.group);
+  // Béo on the red plastic chair in his corner; the empty-glass pile grows on
+  // the blue table in front of him with every serve
   st.beo = add((K.realPerson && K.realPerson(0xffb84d, 'Béo')) || new T.Group(), 5.6, -4.95, face);
+  st.beoB = bones(st.beo);
+  // take Béo out of the ambient cast so its auto-pose cannot fight the sit
+  // pose, and drive his mixer from tick() instead
+  const cl = K.ctx.storyCast && K.ctx.storyCast.list;
+  if (cl) {
+    const ei = cl.findIndex((q) => q && q.g === st.beo);
+    if (ei >= 0) {
+      const ent = cl.splice(ei, 1)[0];
+      st.beoChar = ent.char;
+      try { ent.char.setPose('sit', 0); } catch (e) { /* headless */ }
+    }
+  }
+  // red blush glow that fades in over Béo's face as the night goes on
+  // (small, on the face — the old 0.34 sphere swallowed his whole head)
+  st.blush = new T.Mesh(sg(K).sph, new T.MeshBasicMaterial({ color: 0xd23b2f, transparent: true, opacity: 0, depthWrite: false }));
+  st.blush.scale.setScalar(0.16);
+  K.ctx.scene.add(st.blush); st.mine.push(st.blush);
+  // per-customer blush: faces redden as the night goes on (one instanced mesh,
+  // scaled per kid by how much they have drunk)
+  st.kblush = new T.InstancedMesh(sg(K).sph, new T.MeshBasicMaterial({ color: 0xd23b2f, transparent: true, opacity: 0.4, depthWrite: false }), 12);
+  st.kblush.frustumCulled = false;
+  K.ctx.scene.add(st.kblush); st.mine.push(st.kblush);
   st.pile = [];
+  const pileG = new T.Group(); add(pileG, 5.6, -4.15, 0);
+  // clear wall + warm emissive: the flat lambert cyl read as grey rods at night
+  const pileM = new T.MeshPhongMaterial({ color: 0xf4fbf2, transparent: true, opacity: 0.5, shininess: 95, specular: 0xffffff, emissive: 0x33291a });
+  const PXY = [[-0.24, -0.1], [-0.08, 0.12], [0.08, -0.1], [0.24, 0.12]];
   for (let i = 0; i < 16; i++) {
-    const m = new T.Mesh(sg(K).cyl, sm(K, 0xcfe8da)); m.scale.set(0.09, 0.13, 0.09);
-    m.position.set(i % 2 ? 0.16 : -0.2, 0.79 + ((i / 2) | 0) * 0.125, i % 2 ? -0.14 : 0.1);
-    m.visible = false; table.add(m); st.pile.push(m);
+    const m = new T.Mesh(sg(K).cyl, pileM); m.scale.set(0.14, 0.16, 0.14);
+    m.position.set(PXY[i % 4][0], 0.725 + ((i / 4) | 0) * 0.11, PXY[i % 4][1]);
+    m.visible = false; pileG.add(m); st.pile.push(m);
   }
-  // two beer kegs by the taps
-  for (const c of [-4.0, -3.25]) { const kg = new T.Mesh(sg(K).cyl, sm(K, 0x8d929c)); kg.scale.set(0.42, 0.62, 0.42); add(kg, 12.6, c, 0, 0.31); }
-  // yellow string lights over the counters
-  const bulbMat = new T.MeshBasicMaterial({ color: 0xffd98a });
-  for (const c of [-1.94, 1.94]) {
-    box(16.6, 0.03, 0.03, 0x3a3d42, 4.8, c, 3.0);
-    for (let i = 0; i < 8; i++) { const b = new T.Mesh(sg(K).sph, bulbMat); b.scale.setScalar(0.085); add(b, -2.6 + i * 2.1, c, 0, 2.88); }
-  }
-  const lamp = new T.PointLight(0xffe2b0, 40, 26, 1.2); add(lamp, 4.8, -0.2, 0, 4.3);
-  // the customer pool: twelve real people, reused as the rules spawn and retire them
+  // the customer pool: twelve real people, one shirt style each, reused as the
+  // rules spawn and retire them. 1.5x scale so they read from the waist up in
+  // the walkway gap between the narrow counter tops.
   st.pool = SHIRTS.map((col) => {
     const g = (K.realPerson && K.realPerson(col, '')) || new T.Group();
-    g.visible = false; K.ctx.scene.add(g); st.mine.push(g);
+    g.name = 'poolG'; g.visible = false; g.scale.setScalar(1.5); K.ctx.scene.add(g); st.mine.push(g);
     return { g, b: bones(g) };
   });
-  // glass pool: as many on the counters as Minh cares to push
-  st.gls = [];
-  for (let l = 0; l < 14; l++) { const gl = glass(K, 3.5); gl.g.visible = false; K.ctx.scene.add(gl.g); st.mine.push(gl.g); st.gls.push(gl); }
+  // take the customers out of the ambient cast: its speed-driven clip picks
+  // 'jog' above 2.2 m/s and the retreating customers (RETV 3.2) moonwalked in a
+  // forward-leaning jog = "falling over". tick() drives their mixers ourselves
+  // with an upright walk clip at a capped rate.
+  const cl2 = K.ctx.storyCast && K.ctx.storyCast.list;
+  if (cl2) for (const pg of st.pool) {
+    const ei = cl2.findIndex((q) => q && q.g === pg.g);
+    if (ei >= 0) pg.char = cl2.splice(ei, 1)[0].char;
+  }
+  // stray-pedestrian sweep state; the orphan red-shirt mesh under the Scene is
+  // hidden for the whole mission and given back in end()
+  st.sw = { rt: 0, hid: new Set(), list: [], red: K.ctx.scene.children.find((o) => o.isMesh && o.material && o.material.color && o.material.color.getHexString() === 'd23b2f') || null };
+  if (st.sw.red) st.sw.red.visible = false;
   // Minh stands behind the taps, facing the customers (-u)
   st.ry = Math.atan2(-st.f.ux, -st.f.uz);
   st.standFor = (l) => at(12.1, LANE_C[l] + 0.35);
   st.stand = st.standFor(st.G.lane);
-  // side view across the counters: the stall fills the middle band of the
-  // screen between the HUD columns (see BAO_CAO for the Minh-occlusion note)
-  const cam = at(6.0, 7.6), look = at(6.0, -0.75);
-  st.camY = y + 8.6;
-  st.cam = { p: [cam.x, st.camY, cam.z], l: [look.x, y + 0.8, look.z], daybia: true };
+  // lower, pulled-back side view: the four counters, the taps and the whole
+  // sidewalk fit the free band between the HUD panels at 1280x760 and 1440x900.
+  // A touch lower and closer than round 1 so the 1.5x customers fill more frame
+  const cam = at(5.5, 6.5), look = at(5.5, -0.8);
+  st.camY = y + 7.9;
+  st.cam = { p: [cam.x, st.camY, cam.z], l: [look.x, y + 1.0, look.z], daybia: true };
   K.ctx.freeCam = st.cam;
+  // post-mixer bone hook: the ambient cast advances its mixer in the FRAME
+  // pass (after the mission tick), so custom arm/head writes must land there
+  // too or the clips would overwrite them every frame
+  st.hook = { frame: () => framePose(st, K) };
+  if (K.ctx.addons) K.ctx.addons.push(st.hook);
   K.setBeacon([]);
   st.api = { SEND, TAPU, GLB }; st.off = keys(st, K);
   place(st, K);
@@ -227,41 +242,26 @@ function word(st, K, text, p, h) {
   m.userData.v = [0, 3.2, 0]; m.userData.t = 0.6;
   K.ctx.scene.add(m); st.drops.push(m);
 }
-function shards(st, K, p) {   // glass + foam burst where a glass breaks
-  const T = K.THREE;
-  for (let i = 0; i < 9; i++) {
-    const m = new T.Mesh(sg(K).sph, sm(K, i < 6 ? 0xbfe3d0 : 0xfffaf0)); m.scale.setScalar(0.045 + Math.random() * 0.04);
-    m.position.set(p.x, st.f.y + 1.15, p.z);
-    const a = Math.random() * 6.28, v = 0.8 + Math.random() * 1.8;
-    m.userData.v = [Math.cos(a) * v, 1.2 + Math.random() * 1.6, Math.sin(a) * v]; m.userData.t = 0.8;
-    K.ctx.scene.add(m); st.drops.push(m);
-  }
-}
-function foam(st, K, p) {     // a little foam puff
-  const T = K.THREE;
-  for (let i = 0; i < 3; i++) {
-    const m = new T.Mesh(sg(K).sph, sm(K, 0xfffaf0)); m.scale.setScalar(0.05 + Math.random() * 0.03);
-    m.position.set(p.x, st.f.y + 1.3, p.z);
-    m.userData.v = [(Math.random() - 0.5) * 1.2, 1 + Math.random(), (Math.random() - 0.5) * 1.2]; m.userData.t = 0.5;
-    K.ctx.scene.add(m); st.drops.push(m);
-  }
-}
 function onEv(e, st, K) {
   const G = st.G;
   if (Array.isArray(e)) {
-    if (e[0] === 'day') { st.pushT = 0.22; snd(K, 300, 170, 0.12, 0.08); snd(K, 760, 260, 0.16, 0.05, 'triangle'); }
+    if (e[0] === 'day') {
+      st.pushT = 0.35; snd(K, 300, 170, 0.12, 0.08); snd(K, 760, 260, 0.16, 0.05, 'triangle');
+      // foam overflows at the spout the moment the pour starts
+      const p2 = st.at(11.35, LANE_C[G.lane]); st.fx.burst(p2.x, st.f.y + 2.1, p2.z, 8);
+    }
     else if (e[0] === 'nhy') snd(K, 430, 660, 0.06, 0.05, 'square');
     else if (e[0] === 'den') snd(K, 950, 1250, 0.06, 0.03);
     else if (e[0] === 'dzo') {
       const kd = G.kids.find((k) => k.id === e[2]); const p = kd ? st.at(kd.s, LANE_C[kd.lane] + KID_OFF) : st.at(CLEN * 0.5, 0);
-      word(st, K, 'DZÔ', p, 2.15); foam(st, K, p);
+      word(st, K, 'DZÔ', p, 2.95); st.fx.burst(p.x, st.f.y + 2.35, p.z, 18);
       snd(K, 900, 1400, 0.07, 0.09, 'triangle'); snd(K, 190, 95, 0.13, 0.12);
     } else if (e[0] === 'tra') snd(K, 380, 240, 0.09, 0.05);
     else if (e[0] === 'vat') {
       const p = st.at(e[2] ? SEND : 0.25, LANE_C[e[1]]);
-      word(st, K, 'VỠ', p, 1.7); shards(st, K, p); st.shake = 0.32;
+      word(st, K, 'VỠ', p, 1.7); st.fx.smash(p.x, st.f.y + 1.2, p.z); st.shake = 0.32;
       snd(K, 1500, 320, 0.16, 0.16, 'square'); snd(K, 2400, 900, 0.1, 0.09, 'triangle'); snd(K, 180, 70, 0.22, 0.13);
-    } else if (e[0] === 'bat') { foam(st, K, st.stand); snd(K, 1150, 1650, 0.08, 0.08, 'triangle'); }
+    } else if (e[0] === 'bat') { st.fx.burst(st.stand.x, st.f.y + 1.7, st.stand.z, 14, [0xffe9a8, 0xf2c24e, 0xfffaf0]); snd(K, 1150, 1650, 0.08, 0.08, 'triangle'); }
     else if (e[0] === 'thua') {
       st.shake = 0.5; snd(K, 180, 70, 0.5, 0.2, 'sawtooth');
       K.cue(e[1] === 'vo' ? 'VỠ 3 CỐC!' : 'KHÁCH CHẠM VÒI BIA!', e[1] === 'vo' ? '3 BROKEN GLASSES!' : 'A CUSTOMER GOT TO THE TAPS!', '#ff7a5c', 1.4, 0.75);
@@ -274,71 +274,76 @@ function onEv(e, st, K) {
 
 // ---------------------------------------------------------------- animation
 const V = {};
-function drink(st, K, B, gl, tilt, level, ry) {
-  const T = K.THREE; if (!V.a) { V.a = new T.Vector3(); V.b = new T.Vector3(); }
-  const k = 0.18 + 0.82 * tilt, mix = (a, b) => a + (b - a) * k;       // angles measured so that the hand ends at the mouth
-  if (B.ua) { B.ua.rotation.set(mix(-0.35, -2.9), mix(0, 0.8), mix(-0.1, 1.2)); if (B.la) B.la.rotation.set(mix(-1.1, -1.65), 0, 0); }
-  if (B.hd) B.hd.rotation.x = -0.45 * tilt;
-  if (B.h) { B.h.updateWorldMatrix(true, false); B.h.getWorldPosition(V.a); gl.g.position.copy(V.a); }
-  if (B.hd) { B.hd.getWorldPosition(V.b); V.b.x += Math.sin(ry) * 0.2; V.b.z += Math.cos(ry) * 0.2; V.b.y += 0.02; gl.g.position.lerp(V.b, tilt * 0.8); }
-  gl.g.position.y += 0.06;
-  gl.g.rotation.order = 'YXZ'; gl.g.rotation.set(-1.75 * tilt, ry, 0); gl.set(level);
+function v3(T) { if (!V.a) { V.a = new T.Vector3(); V.b = new T.Vector3(); V.m = new T.Matrix4(); V.s = new T.Vector3(); } return V; }
+// place a drinking customer's glass at the hand, lerped toward the mouth as
+// the tilt ramps in, tipped ~50 deg toward the face (stays clearly upright-ish;
+// the old -1.75 rad tipped past horizontal and the foam cap read sideways)
+function drink(st, K, B, gi, tilt, level, ry) {
+  const { a, b } = v3(K.THREE);
+  if (B.h) { B.h.updateWorldMatrix(true, false); B.h.getWorldPosition(a); } else a.set(0, -999, 0);
+  if (B.hd) { B.hd.getWorldPosition(b); b.x += Math.sin(ry) * 0.2; b.z += Math.cos(ry) * 0.2; b.y += 0.02; a.lerp(b, tilt * 0.5); }
+  a.y += 0.06;
+  // 0.78x glass in the hand: the full 1.5x column stood over the customer's head
+  st.gs.place(gi, a.x, a.y, a.z, -0.85 * tilt, ry, 0, level, level > 0.05 ? 1.1 : 0.4, false, 0, 0.78);
 }
 function pose(st, K, h) {
   const G = st.G, f = st.f;
   const ryW = Math.atan2(f.ux, f.uz), ryC = Math.atan2(-f.cx, -f.cz);
-  // customers: pool members follow the rule list in order
+  // customers: pool members follow the rule list in order. Their walk cycle is
+  // the ambient cast's own speed-driven clip (upright, feet on the ground);
+  // framePose() layers the wave/drink arms on top, after the mixer.
+  const { m: MK, s: SK } = v3(K.THREE);
   for (let i = 0; i < st.pool.length; i++) {
     const pg = st.pool[i], kid = G.kids[i];
-    if (!kid) { pg.g.visible = false; continue; }
+    if (!kid) { pg.g.visible = false; MK.makeScale(0.0001, 0.0001, 0.0001); st.kblush.setMatrixAt(i, MK); continue; }
     pg.g.visible = true;
     const c = LANE_C[kid.lane] + KID_OFF, p = st.at(kid.s, c);
-    if (kid.st === 'walk') {
-      pg.g.position.set(p.x, f.y + Math.abs(Math.sin(st.time * 9 + kid.id)) * 0.035, p.z);
-      pg.g.rotation.set(0, ryW, 0);
-      if (pg.b.ua) {   // table-slap swing while walking
-        const sl = kid.slapT < 0.2 ? 1 - kid.slapT / 0.2 : -1;
-        pg.b.ua.rotation.x = sl >= 0 ? -0.2 - 1.25 * Math.sin(Math.PI * sl) : 0;
-        if (pg.b.la) pg.b.la.rotation.x = 0;
-      }
-    } else if (kid.st === 'drink') {
+    if (kid.st === 'drink') {
       pg.g.position.set(p.x, f.y, p.z);
       pg.g.rotation.set(0, ryC, 0);
       const gi = G.gl.findIndex((q) => q.kid === kid && q.st === 'held');
-      if (gi >= 0 && st.gls[gi]) drink(st, K, pg.b, st.gls[gi], clamp01(kid.t / 0.3), clamp01(1 - kid.t / DRINK), ryC);
-    } else {   // ret: moonwalk back to the door, still facing the taps
-      const hop = kid.s < 0.6 ? Math.abs(Math.sin(st.time * 12)) * 0.1 : 0;
+      if (gi >= 0) drink(st, K, pg.b, gi, clamp01(kid.t / 0.3), clamp01(1 - kid.t / DRINK), ryC);
+    } else {
+      // walk in / retreat out: a tiny hop; retreating customers wipe their mouth
+      // right after the drink and then let a proud burp ("Ợ") float up
+      const hop = kid.st === 'ret' && kid.s < 0.6 ? Math.abs(Math.sin(st.time * 12)) * 0.1 : 0;
       pg.g.position.set(p.x, f.y + hop, p.z);
       pg.g.rotation.set(0, ryW, 0);
-      if (pg.b.ua) { pg.b.ua.rotation.x = 0; if (pg.b.la) pg.b.la.rotation.x = 0; }
+      if (kid.st === 'ret') {
+        if (kid.wipe === undefined) { kid.wipe = 0.9; kid.drunk = Math.min(1, (kid.drunk || 0) + 0.34); }
+        kid.wipe -= h;
+        if (kid.wipe <= 0 && !kid.burped) {
+          kid.burped = true;
+          word(st, K, 'Ợ', p, 2.6); snd(K, 150, 95, 0.22, 0.07, 'triangle');
+        }
+      }
     }
+    // face reddens with every glass downed (blush scales up, never shrinks)
+    if (kid.st === 'ret' || kid.st === 'drink') {
+      const bs = 0.1 + 0.12 * Math.min(1, kid.drunk || 0);
+      MK.makeTranslation(p.x + f.cx * 0.1, f.y + 2.42, p.z + f.cz * 0.1); MK.scale(SK.set(bs, bs, bs));
+    } else MK.makeScale(0.0001, 0.0001, 0.0001);
+    st.kblush.setMatrixAt(i, MK);
   }
-  // glasses riding their counters; a held one follows the drinker's hand
-  for (let l = 0; l < st.gls.length; l++) {
-    const gl = G.gl[l], gs = st.gls[l];
-    if (!gl) { gs.g.visible = false; continue; }
-    gs.g.visible = true;
-    if (gl.st === 'held') continue;                       // drink() placed it
+  st.kblush.instanceMatrix.needsUpdate = true;
+  // glasses riding their counters; a held one was placed by drink()
+  for (let i = 0; i < 14; i++) {
+    const gl = G.gl[i];
+    if (!gl) { st.gs.hide(i); st.gs.trailAt(i, 0, 0, 0, 0, false); continue; }
+    if (gl.st === 'held') continue;
     const p = st.at(gl.s, LANE_C[gl.lane]);
-    gs.g.position.set(p.x, f.y + 1.118, p.z);
-    gs.g.rotation.set(0, 0, Math.sin(st.time * 22 + gl.s * 3) * 0.05);
-    gs.set(gl.st === 'out' ? 1 : 0.03);
+    const out = gl.st === 'out';
+    const wob = Math.sin(st.time * 22 + gl.s * 3) * 0.05;
+    const slosh = out ? Math.sin(st.time * 18 + gl.s * 2) * 0.06 : 0;
+    st.gs.place(i, p.x, f.y + 1.02, p.z, 0, 0, wob, out ? 1 : 0.03, out ? 1.15 : 0.35, !out, slosh);
+    // wet trail left behind a sliding glass
+    st.gs.trailAt(i, p.x + f.ux, f.y + 1.026, p.z + f.uz, Math.atan2(-f.uz, f.ux), out);
   }
-  // Béo sways over his corner; the empty-glass pile grows with every serve
+  st.gs.hide(15);
+  // Béo sways gently over his corner; the empty-glass pile grows with every serve
   if (st.beo) st.beo.rotation.z = Math.sin(st.time * 1.4) * 0.04;
   const np = Math.min(G.served, st.pile.length);
   for (let i = 0; i < st.pile.length; i++) st.pile[i].visible = i < np;
-  // Minh's push swing
-  const pgm = K.ctx.player && K.ctx.player.group;
-  if (pgm) {
-    const B = st.pb || (st.pb = bones(pgm));
-    if (st.pushT > 0) {
-      st.pushT -= h;
-      const k = 1 - clamp01(st.pushT / 0.22);
-      if (B.ua) B.ua.rotation.x = -0.3 - 1.3 * Math.sin(Math.PI * k);
-      if (B.la) B.la.rotation.x = -0.2;
-    } else if (B.ua) { B.ua.rotation.x += (0 - B.ua.rotation.x) * Math.min(1, 8 * h); if (B.la) B.la.rotation.x += (0 - B.la.rotation.x) * Math.min(1, 8 * h); }
-  }
   // camera shake on breaks
   st.shake = Math.max(0, st.shake - h);
   st.cam.p[1] = st.camY + (st.shake > 0 ? (Math.random() - 0.5) * 0.16 * (st.shake / 0.32) : 0);
@@ -346,6 +351,121 @@ function pose(st, K, h) {
     const m = st.drops[i], v = m.userData.v; v[1] -= 7 * h; m.userData.t -= h;
     m.position.x += v[0] * h; m.position.y += v[1] * h; m.position.z += v[2] * h;
     if (m.userData.t <= 0 || m.position.y < f.y) { K.ctx.scene.remove(m); st.drops.splice(i, 1); }
+  }
+}
+// post-mixer custom poses, run from the frame hook so the ambient cast's
+// mixer cannot overwrite them: wave near the taps, glass-to-mouth, Minh's push
+function framePose(st, K) {
+  const G = st.G; if (!G) return;
+  for (let i = 0; i < st.pool.length; i++) {
+    const pg = st.pool[i], kid = G.kids[i];
+    if (!kid || !pg.b.ua) continue;
+    if (kid.st === 'walk') {
+      if (kid.s > TAPU - 2.4) {   // wave impatiently once close to the taps
+        pg.b.ua.rotation.set(-0.25, 0, -(2.05 + 0.4 * Math.sin(st.time * 6.5 + i)));
+        if (pg.b.la) pg.b.la.rotation.set(-0.5, 0, 0);
+      } else if (kid.slapT < 0.2) {   // table-slap swing while walking
+        const sl = 1 - kid.slapT / 0.2;
+        pg.b.ua.rotation.x = -0.2 - 1.25 * Math.sin(Math.PI * sl);
+        if (pg.b.la) pg.b.la.rotation.x = 0;
+      }
+    } else if (kid.st === 'drink') {
+      // raise the glass to the mouth (angles measured so the hand ends there)
+      const gi = G.gl.findIndex((q) => q.kid === kid && q.st === 'held');
+      const tilt = gi >= 0 ? clamp01(kid.t / 0.3) : 0;
+      const k = 0.18 + 0.82 * tilt, mix = (a, b) => a + (b - a) * k;
+      pg.b.ua.rotation.set(mix(-0.35, -2.9), mix(0, 0.8), mix(-0.1, 1.2));
+      if (pg.b.la) pg.b.la.rotation.set(mix(-1.1, -1.65), 0, 0);
+      if (pg.b.hd) pg.b.hd.rotation.x = -0.45 * tilt;
+    } else if (kid.st === 'ret' && kid.wipe > 0) {
+      // hand to the mouth: wiping after the drink (same reach as the sip)
+      pg.b.ua.rotation.set(-2.5, 0.2, 0.55);
+      if (pg.b.la) pg.b.la.rotation.set(-1.5, 0, 0);
+    }
+  }
+  // Béo's tasting arm (he is driven manually, out of the ambient cast)
+  if (st.beoChar && st.beoB && st.beoB.ua) {
+    const tilt = st.beoTilt || 0;
+    const k = 0.18 + 0.82 * tilt, mix = (a, b) => a + (b - a) * k;
+    st.beoB.ua.rotation.set(mix(-0.35, -2.9), mix(0, 0.8), mix(-0.1, 1.2));
+    if (st.beoB.la) st.beoB.la.rotation.set(mix(-1.1, -1.65), 0, 0);
+    if (st.beoB.hd) st.beoB.hd.rotation.x = -0.45 * tilt;
+  }
+  // Minh's push swing
+  const pgm = K.ctx.player && K.ctx.player.group;
+  if (pgm) {
+    const B = st.pb || (st.pb = bones(pgm));
+    if (B.ua) {
+      if (st.pushT > 0) {
+        const k = 1 - clamp01(st.pushT / 0.35);
+        B.ua.rotation.x = -0.3 - 1.3 * Math.sin(Math.PI * k);
+        if (B.la) B.la.rotation.x = -0.2;
+      } else {
+        B.ua.rotation.x += (0 - B.ua.rotation.x) * 0.2;
+        if (B.la) B.la.rotation.x += (0 - B.la.rotation.x) * 0.2;
+      }
+    }
+  }
+}
+// stray city pedestrians walk (or freeze) through our stall: cast entries that
+// never got parented hold their bind pose = face-down T-pose, fast walkers lean
+// 45deg. sweep any outside *_Body_1 humanoid out of the play box while the
+// mission runs; end() gives every one of them back.
+function sweepKeep(st, K) {
+  const pgm = K.ctx.player && K.ctx.player.group;
+  return (o) => { let a = o; while (a) { if (a === pgm || a === st.beo || a.name === 'poolG' || st.mine.indexOf(a) >= 0) return true; a = a.parent; } return false; };
+}
+// rebuild the stranger candidate list (cheap enough once per second: crowd
+// walkers spawn and despawn, a frozen list would miss whoever joins late)
+function sweepCollect(st, K) {
+  const T = K.THREE, V = st.sv2 || (st.sv2 = new T.Vector3());
+  const keep = sweepKeep(st, K);
+  // stray pedestrians ride inside player.group (crowd hands them to the player
+  // transform), so the player root cannot be kept wholesale; only Minh's own
+  // lib.spawn body (player.pchar.group) may survive inside it
+  const pgm = K.ctx.player && K.ctx.player.group;
+  const pG = K.ctx.player && K.ctx.player.pchar && K.ctx.player.pchar.group;
+  const inP = (o) => { for (let a = o; a; a = a.parent) if (a === pG) return true; return false; };
+  const list = [];
+  for (const ch of K.ctx.scene.children) {
+    const isP = ch === pgm;
+    if (!isP && keep(ch)) continue;
+    ch.traverse((q) => {
+      if (!(q.isMesh || q.isSkinnedMesh)) return;
+      if (isP) { if (inP(q) || !q.isSkinnedMesh) return; }
+      else if (keep(q)) return;
+      // human-shaped: skinned body (pose lives in the bones), flat-rotated mesh,
+      // or a static mesh with body proportions (the passed-out strangers are
+      // baked geometry). visibility is NOT a filter: crowd culling pops
+      // visible=true between ticks and a skipped stranger stays in frame
+      const gb = q.geometry && (q.geometry.boundingBox || (q.geometry.computeBoundingBox(), q.geometry.boundingBox));
+      let hum = false;
+      if (gb) {
+        gb.getSize(V);
+        const mx = Math.max(V.x, V.z);
+        hum = !q.isSkinnedMesh && V.y < 1.2 && mx > 0.4 && mx < 2.6;
+      }
+      if (q.isSkinnedMesh || (q.isMesh && (hum || Math.abs(Math.abs(q.rotation.x) - 1.5708) < 0.2))) list.push(q);
+    });
+  }
+  st.sw.list = list;
+}
+// per-frame hide test against the cached list: once a stranger is in the
+// frame it never comes back during the mission (sticky), so a crowd pop-in
+// between two collects cannot flash it; end() gives every one of them back
+function sweepNow(st, K) {
+  const cam = K.ctx.camera;
+  if (!cam) return;
+  cam.updateMatrixWorld(true);
+  const V = st.sv3 || (st.sv3 = new K.THREE.Vector3());
+  // margin 1.35: figures clipped at the frame edge (the prone one at the
+  // bottom left) project just outside +-1 and must still be swept
+  const onScr = (o) => { o.getWorldPosition(V); V.project(cam); return V.x > -1.35 && V.x < 1.35 && V.y > -1.35 && V.y < 1.35 && V.z < 1; };
+  // scale, not visible: crowd/cast culling re-shows what it culls every
+  // frame, a visible=false hide flickers back; a 0-scale body cannot
+  for (const q of st.sw.list) {
+    if (st.sw.hid.has(q)) continue;
+    if (onScr(q)) { st.sw.hid.add(q); q.scale.setScalar(1e-4); }
   }
 }
 export function tick(h, st, def, K) {
@@ -358,6 +478,81 @@ export function tick(h, st, def, K) {
   // glug-glug while a customer drinks
   if (G.gl.some((q) => q.st === 'held') && (st.gulp -= h) <= 0) { st.gulp = 0.26; snd(K, 200, 90, 0.1, 0.07); }
   place(st, K); pose(st, K, h);
+  if ((st.sw.rt -= h) <= 0) { st.sw.rt = 1; sweepCollect(st, K); }
+  sweepNow(st, K);
+  // customers are out of the ambient cast: drive their mixers here with an
+  // upright walk clip at a capped rate, so the fast retreat (RETV 3.2) never
+  // leans forward like the cast's jog clip did
+  for (let i = 0; i < st.pool.length; i++) {
+    const pg = st.pool[i], kid = G.kids[i];
+    if (!pg.char || !kid) continue;
+    const spd = kid.st === 'ret' ? 1.4 : kid.st === 'drink' ? 0.35 : 1.0;
+    try { pg.char.setPose(kid.st === 'drink' ? 'stand' : 'walk', 0.25); pg.char.setSpeed(spd); pg.char.update(h); } catch (e) { /* headless */ }
+  }
+  // Minh's own body: the mission controller never advances the pchar mixer, so
+  // it froze in the face-down bind pose and lay horizontal across the taps.
+  // Drive the idle clip exactly like the pool kids so he stands upright.
+  const pc = K.ctx.player && K.ctx.player.pchar;
+  if (pc && pc.setPose) {
+    try { pc.setPose('stand', 0.25); pc.setSpeed(0); pc.update(h); } catch (e) { /* headless */ }
+  }
+  // ambient stall life: fan, string-light glow, beer texture scroll
+  if (st.pushT > 0) st.pushT -= h;
+  st.env.update(st.time, h);
+  st.fx.step(h, st.f.y);
+  // foam splashes off the rim of every glass sliding toward the customers
+  if ((st.splT = (st.splT || 0) - h) <= 0) {
+    st.splT = 0.3;
+    for (const gl of G.gl) if (gl.st === 'out') {
+      const p = st.at(gl.s, LANE_C[gl.lane]);
+      st.fx.burst(p.x, st.f.y + 1.95, p.z, 3);
+    }
+  }
+  // pour streams: the active lane's stream stretches while Minh pushes; the
+  // foam cap at the spout swells and overflows during the pour
+  const { m: M, s: sv } = v3(K.THREE);
+  for (let l = 0; l < 4; l++) {
+    const pouring = st.pushT > 0 && G.lane === l;
+    M.makeTranslation(11.35, 2.13, LANE_C[l]);
+    sv.set(1, pouring ? 0.42 : 0.001, 1);
+    M.scale(sv);
+    st.env.streams.setMatrixAt(l, M);
+    const cs = pouring ? 0.9 + 0.25 * Math.sin(st.time * 30) : 0.001;
+    M.makeTranslation(11.35, 2.17, LANE_C[l]);
+    M.scale(sv.set(cs, cs, cs));
+    st.env.caps.setMatrixAt(l, M);
+  }
+  st.env.streams.instanceMatrix.needsUpdate = true;
+  st.env.caps.instanceMatrix.needsUpdate = true;
+  // Béo: he is out of the ambient cast, so his mixer runs here; a 6-second
+  // taste cycle raises his own glass (index 14) and the blush deepens per serve
+  if (st.beoChar) {
+    st.beoChar.update(h);
+    const p = (st.time % 6) / 6;
+    const tilt = 0.95 * clamp01((p - 0.04) / 0.18) * (1 - clamp01((p - 0.52) / 0.16));
+    const level = 1 - 0.7 * clamp01((p - 0.2) / 0.3);
+    st.beoTilt = tilt;
+    if (tilt > 0.02 && st.beoB.h && st.beoB.hd) {
+      const { a, b } = v3(K.THREE);
+      st.beoB.h.updateWorldMatrix(true, false); st.beoB.h.getWorldPosition(a);
+      // stop the sip at chest height: lerping all the way to the mouth put the
+      // 1.5x glass over his whole head and out of the close-up frame
+      st.beoB.hd.getWorldPosition(b); b.y -= 0.34; a.lerp(b, tilt * 0.45); a.y += 0.02;
+      // ~35 deg sip tilt, sign flipped: Béo faces the other way; 0.5x so the
+      // seated sip stays at chest height instead of covering his head
+      st.gs.place(14, a.x, a.y, a.z, 0.6 * tilt, st.beo ? st.beo.rotation.y : 0, 0, level, level > 0.05 ? 0.7 : 0.3, false, 0, 0.5);
+    } else {
+      const tp = st.at(5.78, -4.3);
+      st.gs.place(14, tp.x, st.f.y + 0.65, tp.z, 0, 0, 0, Math.max(0.15, level), 0.5, false, 0, 0.5);
+    }
+    st.gs.trailAt(14, 0, 0, 0, 0, false);
+    if (st.blush && st.beoB.hd) {
+      st.beoB.hd.getWorldPosition(V.a);
+      st.blush.position.set(V.a.x, V.a.y + 0.06, V.a.z);
+      st.blush.material.opacity = Math.min(0.7, (G.served / 24) * 0.7);
+    }
+  }
+  st.gs.flush();
 }
 export function hud(st, def, en) {
   const G = st.G || { served: 0, broken: 0 };
@@ -368,13 +563,22 @@ export function hud(st, def, en) {
 }
 export function end(st, def, K) {
   st.over = true; if (st.off) st.off(); st.off = () => {};
+  if (st.hook && K.ctx.addons) { const hi = K.ctx.addons.indexOf(st.hook); if (hi >= 0) K.ctx.addons.splice(hi, 1); }
+  st.hook = null;
+  if (st.beoChar) { try { st.beoChar.dispose(); } catch (e) { /* headless */ } st.beoChar = null; }
+  // the customer pool was spliced out of the ambient cast: dispose their mixers here
+  for (const pg of st.pool || []) { if (pg.char) { try { pg.char.dispose(); } catch (e) { /* headless */ } pg.char = null; } }
+  // hand back every stray pedestrian the sweep hid, and the orphan red shirt
+  for (const o of (st.sw && st.sw.hid) || []) o.scale.setScalar(1);
+  if (st.sw && st.sw.red) st.sw.red.visible = true;
+  st.sw = null;
   if (K.ctx.freeCam && K.ctx.freeCam.daybia) K.ctx.freeCam = null;
   const pg = K.ctx.player && K.ctx.player.group;
   if (pg) { pg.rotation.x = 0; pg.rotation.z = 0; if (st.pb && st.pb.ua) st.pb.ua.rotation.x = 0; if (st.pb && st.pb.la) st.pb.la.rotation.x = 0; if (st.pb && st.pb.hd) st.pb.hd.rotation.x = 0; }
   for (const m of [...(st.mine || []), ...(st.drops || [])]) if (m.parent) m.parent.remove(m);
   const ps = K.ctx.player && K.ctx.player.state;      // home to the old spot, unless he has fainted or gone already
   if (st.back && ps && !ps.dead && st.stand && Math.hypot(ps.x - st.stand.x, ps.z - st.stand.z) < 3) { try { K.ctx.player.teleport(st.back.x, st.back.z, st.back.h); } catch (e) { /* headless */ } }
-  st.mine = []; st.drops = []; st.pool = []; st.gls = []; st.pile = [];
+  st.mine = []; st.drops = []; st.pool = []; st.gls = null; st.gs = null; st.env = null; st.fx = null; st.pile = []; st.blush = null;
   try { K.ctx.player.camera.snap = true; } catch (e) { /* headless */ }
 }
 export const troDaybia = { init, tick, hud, key: () => false, end };

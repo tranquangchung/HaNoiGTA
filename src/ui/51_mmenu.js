@@ -550,7 +550,7 @@ export function createMissionMenu(ctx) {
     const cd = condOf(def);   // code46 VIEC #7/#8: đủ mọi loại điều kiện, không chỉ tiền
     return '<div class="mm-hd">'
       + '<div class="mm-hdt">' + (active ? 'ĐANG LÀM' : 'NHIỆM VỤ KẾ TIẾP')
-      + ' — ' + esc(plainTitle(def.title)) + '</div>'
+      + ' — ' + esc((def.no ? 'Nhiệm vụ ' + def.no + ': ' : '') + plainTitle(def.title)) + '</div>'
       + '<div class="mm-obj">' + esc(objVi(def)) + '</div>'
       + '<div class="mm-hdm">'
       + '<span>Gặp: <b>' + esc(gShort(giver)) + '</b></span>'
@@ -573,25 +573,8 @@ export function createMissionMenu(ctx) {
     open: ['○', '#cfd8dc'], locked: ['✕', '#78909c'],
   };
 
-  function chStateLabel(c, sm) {
-    let allDone = c.ms.length > 0, hasSpot = false;
-    for (const m of c.ms) {
-      const s = sm.statusOf(m);
-      if (s !== 'done') allDone = false;
-      if (s === 'spot') hasSpot = true;
-    }
-    if (allDone) return 'XONG';
-    if (hasSpot) return 'ĐANG LÀM';
-    return '';   // VIEC 37 bài: không còn "CHƯA MỞ" — nhóm nào cũng mở sẵn
-  }
-
   function storyChapterHtml(sm, c) {
-    const ch = c.ch || {};
-    const lab = chStateLabel(c, sm);
-    let h = '<div class="mm-ch"><div class="mm-chh"><span class="mm-cht">'
-      + esc(ch.title || 'Nhiệm vụ')
-      + '</span>' + (lab ? '<span class="mm-chl">' + lab + '</span>' : '') + '</div>';
-    if (ch.quote) h += '<div class="mm-chb">“' + esc(ch.quote) + '”</div>';
+    let h = '<div class="mm-ch">';
     for (const m of c.ms) {
       const st = sm.statusOf(m);
       const ni = navIdxOf(m);
@@ -610,7 +593,7 @@ export function createMissionMenu(ctx) {
       + ' data-mid="' + esc(String(m.id)) + '"'   // code46: test chọn dòng theo id nhiệm vụ
       + '>'
       + '<span class="mm-ic" style="color:' + ic[1] + '">' + ic[0] + '</span>'
-      + '<span class="mm-tt">' + esc(plainTitle(m.title) || m.id) + ' ' + rewardHtml(m, st) + '</span></div>'
+      + '<span class="mm-tt">' + esc('Nhiệm vụ ' + m.no + ': ' + (plainTitle(m.title) || m.id)) + ' ' + rewardHtml(m, st) + '</span></div>'
       + '<div class="mm-sub">' + esc(sub) + '</div>';
   }
   // helper: index của mission story trong nav list (render() đã nạp _navCache)

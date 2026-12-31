@@ -30,11 +30,13 @@ let sv = null; try { sv = JSON.parse(localStorage.getItem('thuDuyet')); } catch 
 if (Array.isArray(sv)) sv = { on: sv, off: [] };
 sv = sv && sv.on && sv.off ? sv : { on: [], off: [] };
 const OK = new Set([...OK0, ...sv.on].filter((n) => !sv.off.includes(n)));
-const paint = () => { for (const [n, d] of rows) { d.classList.toggle('x', OK.has(n)); d.lastChild.title = OK.has(n) ? 'Đã duyệt, bấm để bỏ tích' : 'Bấm để tích là được rồi'; } const c = document.getElementById('thuDem'); if (c) c.textContent = 'Đã duyệt ' + OK.size + '/50. Chơi xong thấy được thì bấm ô ✓ cạnh tên nhiệm vụ, bấm lại là bỏ tích.'; };
+const paint = () => { for (const [n, d] of rows) { d.classList.toggle('x', OK.has(n)); d.lastChild.title = OK.has(n) ? 'Đã duyệt, bấm để bỏ tích' : 'Bấm để tích là được rồi'; } const c = document.getElementById('thuDem'); if (c) c.textContent = 'Đã duyệt ' + OK.size + '/' + M.length + '. Chơi xong thấy được thì bấm ô ✓ cạnh tên nhiệm vụ, bấm lại là bỏ tích.'; };
 const tick = (n) => { const on = !OK.has(n); if (on) OK.add(n); else OK.delete(n); sv.on = sv.on.filter((x) => x !== n); sv.off = sv.off.filter((x) => x !== n); sv[on ? 'on' : 'off'].push(n); try { localStorage.setItem('thuDuyet', JSON.stringify(sv)); } catch (e) { /* private window */ } paint(); };
+const ALL = M.map((m) => m[0]).sort((x, y) => x - y);
 const mb = (m) => {
   const d = document.createElement('div'); d.className = 'm'; rows.push([m[0], d]);
-  d.append(btn(m[0] + '. ' + m[2], () => go(m[0]), NEW.includes(m[0]) ? 'n' : FIX.includes(m[0]) ? 'f' : ''), btn('✓', () => tick(m[0]), 'ok'));
+  d.dataset.n = m[0];   // the number shown is the place in the list (1, 2, 3...), the old id number stays inside
+  d.append(btn('Nhiệm vụ ' + (ALL.indexOf(m[0]) + 1) + ': ' + m[2], () => go(m[0]), NEW.includes(m[0]) ? 'n' : FIX.includes(m[0]) ? 'f' : ''), btn('✓', () => tick(m[0]), 'ok'));
   return d;
 };
 const by = (l) => M.filter((m) => l.includes(m[0])).map(mb);

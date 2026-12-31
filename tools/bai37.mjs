@@ -22,7 +22,7 @@ const EXPECT = [
   ['Đường đua', ['ch3m13', 'ch7m31', 'ch7m32', 'ch7m33', 'ch7m34']],
   ['Chuyện trời ơi', ['ch9m42', 'ch9m44', 'ch8m36', 'ch8m37', 'ch9m41', 'ch8m39', 'ch8m38', 'ch5m23']],
 ];
-const EXPECT_IDS = EXPECT.flatMap(([, ids]) => ids);
+const EXPECT_IDS = EXPECT.flatMap(([, ids]) => ids).sort((a, b) => a.split('m')[1] - b.split('m')[1]);
 const REMOVED = ['ch2m8', 'ch2m10', 'ch4m18', 'ch6m27', 'ch6m29', 'ch6m30', 'ch7m35',
   'ch9m43', 'ch9m45', 'ch10m46', 'ch10m47', 'ch10m48', 'ch10m49', 'ch10m50'];
 const REMOVED_FILES = ['story_ch10.js', 'story_ending.js'];
@@ -52,18 +52,11 @@ try {
   writeFileSync(path.join(tm, 'package.json'), '{"type":"module","main":"three.module.js"}');
   const D = await import(path.join(tmp, 'src', 'addons', 'story_data.js'));
 
-  // đúng 37 bài, đúng thứ tự nhóm + id trong từng nhóm, không trùng
-  if (D.CHAPTERS.length !== 6) bad('số nhóm = ' + D.CHAPTERS.length + ' (mong đợi 6)');
-  const flat = [];
-  D.CHAPTERS.forEach((g, i) => {
-    const ids = g.missions.map((m) => m && m.id);
-    flat.push(...ids);
-    const [expName, expIds] = EXPECT[i] || ['?', []];
-    if (g.title !== expName) bad(`nhóm ${i + 1}: tên "${g.title}" ≠ "${expName}"`);
-    if (JSON.stringify(ids) !== JSON.stringify(expIds))
-      bad(`nhóm "${expName}": thứ tự/sai id\n  có: ${ids.join(',')}\n  mong: ${expIds.join(',')}`);
-    if (g.quote !== undefined) bad(`nhóm "${g.title}" còn quote — VIEC yêu cầu nhóm chỉ có tên`);
-  });
+  // one flat list: every mission once, numbered 1, 2, 3...
+  if (D.CHAPTERS.length !== 1) bad('số nhóm = ' + D.CHAPTERS.length + ' (mong đợi 1)');
+  const flat = D.CHAPTERS[0].missions.map((m) => m.id);
+  if (JSON.stringify(flat) !== JSON.stringify(EXPECT_IDS)) bad('sai thứ tự: ' + flat.join(','));
+  D.CHAPTERS[0].missions.forEach((m, i) => { if (m.no !== i + 1) bad(m.id + ': số ' + m.no + ' ≠ ' + (i + 1)); });
   if (flat.length !== 36) bad('tổng số bài = ' + flat.length + ' (mong đợi 36)');
   if (new Set(flat).size !== flat.length) bad('trùng id trong CHAPTERS');
   if (EXPECT_IDS.some((id) => !flat.includes(id))) bad('thiếu id: ' + EXPECT_IDS.filter((id) => !flat.includes(id)).join(','));

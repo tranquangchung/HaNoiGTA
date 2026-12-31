@@ -44,8 +44,8 @@ const CAST = {
   'Em trai Lan': { tpl: 0, shirt: 0x6a4fb3, pants: 0x2b2f38, hair: BLACK, sy: 0.84, wide: 0.9 },
   'Thợ Cường': { tpl: 0, shirt: 0x3b4e63, pants: 0x2a2d33, add: ['cap'], cap: 0xc0392b },
   'Phế Lu': { tpl: 1, shirt: 0x3ad5a0, pants: 0x17171b, bald: true, skin: 0xd99a5b, add: ['shades', 'chain'], wide: 1.1 },
-  'Trai làng': { skin: 0xcf9a6b, pants: 0x2f3440, hair: BLACK, tpl: 0, add: ['sandal'] },
-  'Thắm': { tpl: 6, skin: 0xf0c49c, shirt: 0xf08fb0, pants: 0x2c2c34, hair: 0x241612 },
+  'Trai làng': { skin: 0xcf9a6b, pants: 0x2f3440, hair: BLACK, tpl: 0, add: ['sandal', 'towel'] },
+  'Thắm': { tpl: 6, skin: 0xf0c49c, shirt: 0x6b4a2f, pants: 0x2c2c34, hair: 0x241612, add: ['scarf'] },
   'Cu Tí': { tpl: 0, skin: 0xd9a878, shirt: 0xf2b632, pants: 0x3b5b8a, hair: BLACK, sy: 0.72, wide: 0.8 },
   'Ông Ba': { tpl: 2, skin: 0xd2a073, shirt: 0x3f6b8f, pants: 0x2c2f36, hair: GREY },
   'Con ông Ba': { tpl: 1, skin: 0xd9a878, shirt: 0x2c3e50, pants: 0x23262c, hair: BLACK },
@@ -122,6 +122,16 @@ function piece(THREE, kind, L) {
       }
     }
   }
+  if (kind === 'scarf') {                                       // khăn mỏ quạ đen của Thắm
+    const t = put(new THREE.TorusGeometry(0.088, 0.023, 8, 18), 0x141210, 0, 0.12, 0.05);
+    t.rotation.x = 1.3;
+    const e = put(new THREE.BoxGeometry(0.055, 0.15, 0.02), 0x141210, 0.035, -0.03, 0.095);
+    e.rotation.x = 0.16;
+  }
+  if (kind === 'towel') {                                       // khăn tắm trắng vắt vai trai làng
+    const a = put(new THREE.BoxGeometry(0.075, 0.3, 0.018), 0xece8dc, -0.085, 0.0, 0.075);
+    a.rotation.z = 0.1; a.rotation.x = 0.08;
+  }
   if (kind === 'tie') {
     const c = L.tie || 0xd8283f;
     put(new THREE.BoxGeometry(0.05, 0.045, 0.022), c, 0, 0.145, 0.088);
@@ -163,7 +173,7 @@ export function createCast(ctx, THREE, getLib, KIT) {
     const head = char.group.getObjectByName('Head'), chest = char.group.getObjectByName('Chest');
     for (const k of add) {
       if (k === 'cone' || k === 'helmet') continue;
-      const on = k === 'chain' || k === 'bag' || k === 'tie' ? chest : k === 'sandal' ? char.group.getObjectByName('HandR') : head;
+      const on = k === 'chain' || k === 'bag' || k === 'tie' || k === 'scarf' || k === 'towel' ? chest : k === 'sandal' ? char.group.getObjectByName('HandR') : head;
       if (on) on.add(piece(THREE, k, look));
     }
     char.mixer.setTime(Math.random() * 3);                    // no two people breathe in step

@@ -39,12 +39,13 @@ export const GEO = {
   trayS: -1.6, trayTop: 2.15,
   villS: [1.6, 3.2, 4.8, 6.4],
   gap: 13.4,
-  DUCK_S: -6.4,               // mặt phẳng dép tới chỗ Minh (né = bấm ↓ trước lúc này)
+  RUN_MIN: -9.2, RUN_MAX: -5.2,    // range chạy né của Minh (chồng rơm ở -4.5)
+  HIT_R: 0.45,                     // dép dính Minh khi |Δs| < số này lúc chạm thân
 };
 export const ANGLE_MIN = 5 * Math.PI / 180;
 export const ANGLE_MAX = 78 * Math.PI / 180;
 export const AIM_TIME = 6;          // mỗi lượt ném ≤ 6 s
-export const DUCK_WIN = 0.7;        // cửa sổ bấm ↓ né dép
+export const RUN_SPD = 4.5;         // tốc độ chạy né (m/s) — owner: chạy, không cúi
 export const WINDUP = 1.0;          // dân làng lấy thế ném
 export const CHARGE_RATE = 1 / 1.1; // lực 0→1 trong ~1.1 s
 export const VILL_G = 9.8;
@@ -61,7 +62,9 @@ export function newGame(seed) {
     down: 0, hits: 0,
     angle: 40 * Math.PI / 180, power: 0, charging: false, upH: false, dnH: false,
     throwsLeft: 1, twist: false, trayUp: false, stallDown: false,
-    wind: 0, duckT: 0, duckWin: false, ducked: false,
+    wind: 0,
+    minhS: GEO.minhS,              // vị trí thật của Minh trên trục s (chạy né đổi số này)
+    runDir: 0, lH: false, rH: false, hintN: 0, hitDone: false,
     proj: null, evq: [], over: false, won: false,
     thrower: 0, feint: 0,
   };
@@ -160,23 +163,26 @@ function startVillTurn(G) {
   G.phase = 'villWind'; G.timer = WINDUP;
   const v = villThrower(G);
   if (!v) { winGame(G); return; }
-  G.thrower = v.i; G.ducked = false; G.duckWin = false;
-  // độ chính xác tăng theo round: ném nhanh hơn, err tối thiểu 0.25 m
-  // (arena nén ~13 m → bay chậm lại để còn cửa sổ né ~1.4 s)
-  G.spd = Math.min(11, 6.0 + 0.6 * G.round);
+  G.thrower = v.i;
+  // độ chính xác tăng theo round (err tối thiểu 0.25 m); thời gian bay giảm dần
+  // nhưng không bao giờ dưới 0.75 s (owner: vòng sau nhanh hơn mà còn kịp né)
   G.err = Math.max(0.25, 2.2 - 0.45 * G.round);
+  if (G.round < 2 && G.hintN < 2) { G.hintN++; emit(G, { t: 'hint' }); }
   emit(G, { t: 'windup', i: v.i });
 }
-// dân làng ném QUA sạp về phía Minh (s≈-7): err = sai số bắn ở điểm rơi
+// dân làng ném QUA sạp về chỗ Minh ĐỨNG lúc ném: err = sai số ở điểm rơi,
+// parabol chạm đất (y=0) đúng T giây — T ≥ 0.9 s vòng đầu, ≥ 0.75 s các vòng sau
 function launchVill(G) {
   const v = G.vill[G.thrower];
-  const err = (G.rnd() * 2 - 1) * G.err;
-  const landS = GEO.DUCK_S - 0.3 + err;
-  const T = Math.max(0.8, (v.s - landS) / G.spd);
+  const err = (G.rnd() * 2 - 1) * Math.min(0.3, G.err);
+  const landS = G.minhS + err;
+  const T = Math.max(0.75, 0.9 - 0.03 * G.round);
   G.proj = {
     from: 'vill', s: v.s, y: 1.35, vs: -(v.s - landS) / T,
-    vy: (1.0 - 1.35 + 0.5 * VILL_G * T * T) / T, g: VILL_G, type: sandalOf(G).id,
+    vy: (0 - 1.35 + 0.5 * VILL_G * T * T) / T, g: VILL_G, type: sandalOf(G).id,
+    landS, T, t: 0,
   };
+  G.hitDone = false;
   G.phase = 'villFly';
   emit(G, { t: 'villThrow', i: v.i });
 }
@@ -235,7 +241,19 @@ function hitVill(G, i, yc) {
 export function stepGame(G, dt) {
   if (G.over) return;
   G.t += dt;
-  if (G.duckT > 0) G.duckT -= dt;
+  // chạy né: giữ ← → chạy theo trục s (bóp máy quay ngang); các pha khác
+  // Minh tự chạy về chỗ ném cũ (-7) trước lượt của mình
+  {
+    const canRun = G.phase === 'villWind' || G.phase === 'villFly';
+    const dir = canRun ? ((G.lH ? 1 : 0) + (G.rH ? -1 : 0)) : 0;
+    G.runDir = dir;
+    if (dir) {
+      G.minhS = Math.max(GEO.RUN_MIN, Math.min(GEO.RUN_MAX, G.minhS + dir * RUN_SPD * dt));
+    } else if (!canRun) {
+      const d = GEO.minhS - G.minhS;
+      if (Math.abs(d) > 0.02) G.minhS += Math.sign(d) * Math.min(Math.abs(d), 3.2 * dt);
+    }
+  }
   if (G.phase === 'intro') {
     G.timer -= dt;
     if (G.timer <= 0) startVillTurn(G);
@@ -260,22 +278,30 @@ export function stepGame(G, dt) {
   }
   if (G.phase === 'villFly') {
     const p = G.proj;
-    const ps = p.s, py = p.y;
     stepProj(p, p.g, 0, dt);
-    // cửa sổ né: còn ≤ DUCK_WIN s là tới chỗ Minh (mặt phẳng GEO.DUCK_S)
-    const tRem = (p.s - GEO.DUCK_S) / Math.max(0.001, -p.vs);
-    if (!G.duckWin && tRem <= DUCK_WIN) { G.duckWin = true; emit(G, { t: 'duck', on: true }); }
-    if (p.s <= GEO.DUCK_S) {
-      if (G.duckT > 0) {
-        G.duckWin = false;
-        emit(G, { t: 'miss' });
-      } else {
-        G.hits++; G.duckWin = false;
+    p.t += dt;
+    // trúng = dép chạm THẬT người Minh (cách < HIT_R) khi đang rơi xuống gần
+    // vùng rơi của nó; bay vọt qua giữa trời không tính → chạy kịp luôn thoát
+    if (!G.hitDone && p.vy < 0 && p.y < 1.6 && p.y > 0.05 &&
+        Math.abs(p.s - G.minhS) < GEO.HIT_R && Math.abs(p.s - p.landS) < 0.8) {
+      G.hits++; G.hitDone = true;
+      emit(G, { t: 'hitMinh', n: G.hits, type: p.type });
+      if (G.hits >= MAX_HIT) { G.proj = null; loseGame(G); return; }
+    }
+    if (p.y <= 0.02 && p.vy < 0) {              // chạm đất tại landS
+      p.y = 0.02; p.vs = 0; p.vy = 0;
+      // dính theo VỊ TRÍ THẬT lúc chạm đất: |landS − minhS| < HIT_R → dép đập
+      // vào chân/người Minh (đứng im = err ≤ 0.3 < 0.45 → chắc chắn dính;
+      // chạy né kịp = rời ≥ 2 m → chắc chắn trượt). Kiểm tra trên không ở trên.
+      if (!G.hitDone && Math.abs(p.landS - G.minhS) < GEO.HIT_R) {
+        G.hits++; G.hitDone = true;
         emit(G, { t: 'hitMinh', n: G.hits, type: p.type });
         if (G.hits >= MAX_HIT) { G.proj = null; loseGame(G); return; }
+      } else if (!G.hitDone) {
+        emit(G, { t: 'miss' });                 // né gọn: dép rơi trúng chỗ đứng cũ
       }
-      // dép bay tiếp ra sau xe, rơi đất rồi sang lượt Minh
-      G.phase = 'villDone'; G.timer = 0.55;
+      emit(G, { t: 'villLand', s: p.landS });
+      G.phase = 'villDone'; G.timer = 0.6;
     }
     return;
   }
@@ -284,7 +310,7 @@ export function stepGame(G, dt) {
     if (p) { stepProj(p, p.g, 0, dt); if (p.y < 0.05) { p.y = 0.05; p.vs = 0; } }
     G.timer -= dt;
     if (G.timer <= 0) {
-      G.proj = null; G.duckWin = false;
+      G.proj = null;
       // lượt Minh mới: round++, gió mới; sau twist thỉnh thoảng nhặt được cả đôi → 2 lượt ném
       G.round++;
       newWind(G);
@@ -301,6 +327,7 @@ export function stepGame(G, dt) {
   }
   if (G.phase === 'minhFly') {
     const p = G.proj;
+    if (p.stuck) { endMinhThrow(G); return; }   // dép cắm vào mặt dân làng: dừng ở đó
     const ps = p.s, py = p.y;
     stepProj(p, p.g, G.wind, dt);
     // mâm đồng (trưởng làng giơ khi còn 2 dân làng)
@@ -342,19 +369,18 @@ export function stepGame(G, dt) {
 // phím: mount gọi khi bắt keydown/keyup thật (capture, trước main.js)
 export function press(G, code) {
   if (code === 'ArrowUp') G.upH = true;
-  else if (code === 'ArrowDown') {
-    G.dnH = true;
-    if (G.phase === 'villFly' && G.duckWin && G.duckT <= 0) {
-      G.duckT = 0.85; G.ducked = true;
-      emit(G, { t: 'duckGo' });
-    }
-  } else if (code === 'Space') {
+  else if (code === 'ArrowDown') G.dnH = true;
+  else if (code === 'ArrowLeft') G.lH = true;
+  else if (code === 'ArrowRight') G.rH = true;
+  else if (code === 'Space') {
     if (G.phase === 'minhAim' && !G.charging && G.throwsLeft > 0) { G.charging = true; G.power = 0; }
   }
 }
 export function release(G, code) {
   if (code === 'ArrowUp') G.upH = false;
   else if (code === 'ArrowDown') G.dnH = false;
+  else if (code === 'ArrowLeft') G.lH = false;
+  else if (code === 'ArrowRight') G.rH = false;
   else if (code === 'Space') {
     if (G.phase === 'minhAim' && G.charging) launchMinh(G);
     G.charging = false;
@@ -372,7 +398,7 @@ export const INSTR = {
   en: 'Hold Space to charge, release to throw',
 };
 const VILL_LAT = [-1.0, 1.0, -1.0, 1.0];
-const FALL_X = 1.35;                 // rotation.x khi dân làng ngã ngồi cười
+const FALL_X = -1.5;                 // rotation.x khi trúng dép: ngã ngửa chổng vó (không sấp mặt)
 
 export function mount(K, opts) {
   const T = K.THREE, ctx = K.ctx;
@@ -418,13 +444,8 @@ export function mount(K, opts) {
     (parent || root).add(m); return m;
   };
 
-  // chồng rơm sau lưng Minh (s=-17.5)
-  const straw = lam(0xd9b96b);
-  // đống rơm tròn, lùi về phía xa để không che ai
-  const hayGeo = (r, h) => new T.LatheGeometry([[r * 0.9, 0], [r, h * 0.2], [r * 0.93, h * 0.45], [r * 0.7, h * 0.7], [r * 0.36, h * 0.9], [0.03, h]]
-    .map((q) => new T.Vector2(q[0], q[1])), 14);
-  mesh(hayGeo(1.25, 2), straw, -2.6, 0, GEO.hayS);
-  mesh(hayGeo(0.8, 1.2), straw, -2.9, 0, GEO.hayS - 1.9);
+  // chồng rơm sau lưng Minh: chuyển sang hinh_m39.buildVillage (groupe làng của
+  // story_ch8, tồn tại cả lúc chạy tới cổng chứ chỉ lúc minigame)
 
   // sạp hàng chặn cổng (s=0) — gộp trong stallG để anim sập/mở
   const stallG = new T.Group(); root.add(stallG);
@@ -512,7 +533,7 @@ export function mount(K, opts) {
   root.add(leaves);
   // VÒNG 2: chấm quỹ đạo = InstancedMesh quả cầu (Points không hiện trong cảnh này),
   // lõi trắng + vỏ đen lớn hơn cùng vị trí thành chữ "trắng viền đen"; 2 draw call
-  const ND = 14;
+  const ND = 10;   // vòng 1: 14 chấm viền đen to như vòng khăn trôi — gọn lại
   const dotGeo = track(new T.SphereGeometry(0.09, 8, 6));
   // vỏ đen vẽ mặt trong (BackSide) để lộ lõi trắng ở giữa, chỉ thành viền quanh chữ
   const dotsO = new T.InstancedMesh(dotGeo,
@@ -528,50 +549,51 @@ export function mount(K, opts) {
   const stars = new T.Points(starGeo, track(new T.PointsMaterial({ color: 0xffe066, size: 0.24, transparent: true, opacity: 0.95, depthWrite: false })));
   stars.visible = false; root.add(stars);
   let starT = 0;
+  // bụi đất tung khi dép đáp xuống + bóng tròn báo điểm rơi (thu nhỏ lúc bay)
+  const ND2 = 16;
+  const dustPos = new Float32Array(ND2 * 3), dustVel = new Float32Array(ND2 * 3);
+  const dustGeo = track(new T.BufferGeometry());
+  dustGeo.setAttribute('position', new T.BufferAttribute(dustPos, 3));
+  const dustMat = track(new T.PointsMaterial({ color: 0xcbb591, size: 0.3, transparent: true, opacity: 0.9, depthWrite: false }));
+  const dust = new T.Points(dustGeo, dustMat);
+  dust.visible = false; root.add(dust);
+  let dustT = 0;
+  const landSh = mesh(new T.CircleGeometry(0.5, 20),
+    track(new T.MeshBasicMaterial({ color: 0x1a1208, transparent: true, opacity: 0.3, depthWrite: false })), 0, 0.03, 0);
+  landSh.rotation.x = -Math.PI / 2; landSh.visible = false;
+  const burstDust = (lat, s) => {
+    for (let i = 0; i < ND2; i++) {
+      dustPos[i * 3] = lat; dustPos[i * 3 + 1] = 0.05; dustPos[i * 3 + 2] = s;
+      const a = Math.random() * Math.PI * 2, sp = 0.7 + Math.random() * 1.1;
+      dustVel[i * 3] = Math.cos(a) * sp;
+      dustVel[i * 3 + 1] = 0.9 + Math.random() * 1.4;
+      dustVel[i * 3 + 2] = Math.sin(a) * sp;
+    }
+    dustGeo.attributes.position.needsUpdate = true;
+    dustT = 0.55; dust.visible = true;
+  };
+  // chữ "BỐP!" to khi dép trúng Minh (DOM, hiện ~0.5 s)
+  const elBop = document.createElement('div');
+  elBop.style.cssText = domSt + 'top:24%;font-size:46px;color:#ff4d6d;font-weight:800;text-shadow:0 2px 10px #000b;transform:rotate(-6deg) scale(1.2);';
+  elBop.textContent = 'BỐP!';
+  elBop.style.display = 'none';
+  document.body.appendChild(elBop);
+  let elBopT = 0;
+  // "HỤT RỒI!" khi né gọn — DOM riêng (vòng 1: K.toast giữa trên đè lên header
+  // chuyện "Trai làng còn N"); cùng vùng 24% với BỐP nhưng không bao giờ cùng lúc
+  const elMiss = document.createElement('div');
+  elMiss.style.cssText = domSt + 'top:24%;font-size:38px;color:#5ad06a;font-weight:800;text-shadow:0 2px 10px #000b;transform:rotate(3deg);';
+  elMiss.textContent = 'HỤT RỒI!';
+  elMiss.style.display = 'none';
+  document.body.appendChild(elMiss);
+  let elMissT = 0;
   const SIM = 64, simBuf = new Float32Array(SIM * 2);   // scratch quỹ đạo, không cấp phát mỗi frame
 
   // mũi tên gió (float giữa sân, nhìn thấy rõ)
   const arrow = mesh(new T.ConeGeometry(0.2, 0.66, 8), lam(0xeef2f6), -2.9, 2.5, -3.2);
 
-  // phông nền làng (VÒNG 2): biển cổng "LÀNG VEN ĐÔ" trước cổng có sẵn ở s=+8,
-  // khóm tre + hàng rào bằng InstancedMesh (mỗi thứ 1 draw call)
-  const signTex = cvTex((c) => {
-    c.fillStyle = '#5a2e14'; c.fillRect(0, 0, 512, 128);
-    c.strokeStyle = '#e8c56a'; c.lineWidth = 8; c.strokeRect(6, 6, 500, 116);
-    c.fillStyle = '#ffe9a8'; c.font = '700 62px system-ui,sans-serif';
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('LÀNG VEN ĐÔ', 256, 68);
-  }, 512, 128);   // VÒNG 2: canvas 64 px cũ cắt chữ ngay giữa "LÀ"
-  // VÒNG 2: biển đặt s=1.6 cao 3.2 — s=6.2/7.7/3.0 đều ra rìa trái hoặc sau toast nhiệm vụ
-  const sign = mesh(new T.PlaneGeometry(4.2, 1.05),
-    track(new T.MeshBasicMaterial({ map: signTex })), 0, 3.1, 1.6);
-  sign.rotation.y = Math.PI / 2;                   // VÒNG 2: mặt biển quay về +lat (phía camera), trước đây π = nhìn cạnh bên
-  const bamboo = new T.InstancedMesh(
-    track(new T.CylinderGeometry(0.05, 0.08, 3.6, 5)),
-    track(new T.MeshLambertMaterial({ color: 0x7fae4a })), 22);
-  const fence = new T.InstancedMesh(
-    track(new T.BoxGeometry(0.1, 1.0, 0.1)),
-    track(new T.MeshLambertMaterial({ color: 0x8a6236 })), 16);
-  {
-    const m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(1, 1, 1), pv = new T.Vector3();
-    let bi = 0;
-    // VÒNG 2: mọi khóm tre đẩy ra phía xa (lat âm) — khóm ở phía camera từng
-    // chắn Minh + thanh lực + tim trên đầu khi máy chụp cạnh phải
-    const clumps = [[-4.4, -8.5], [-3.6, 6.9], [-4.8, 3.0], [-4.0, -2.5], [-4.6, -6.5]];
-    for (const [lat0, s0] of clumps) {
-      for (let k = 0; k < 4 && bi < 22; k++, bi++) {
-        pv.set(lat0 + (Math.random() * 2 - 1) * 0.7, 1.8, s0 + (Math.random() * 2 - 1) * 0.9);
-        sc.set(1, 0.8 + Math.random() * 0.5, 1);
-        m4.compose(pv, q, sc); bamboo.setMatrixAt(bi, m4);
-      }
-    }
-    bamboo.instanceMatrix.needsUpdate = true; root.add(bamboo);
-    for (let k = 0; k < 16; k++) {                 // hàng rào phía xa (lat âm)
-      pv.set(-3.6, 0.5, -9 + k * 1.15);
-      m4.compose(pv, q, sc.set(1, 1, 1)); fence.setMatrixAt(k, m4);
-    }
-    fence.instanceMatrix.needsUpdate = true; root.add(fence);
-  }
+  // biển "LÀNG VEN ĐÔ" lơ lửng + khóm tre + hàng rào: XOÁ — thay bằng cổng làng
+  // gạch+rêu, giậu tre, nhà ngói, cây đa, ao sen trong hinh_m39.buildVillage
 
   // thanh lực lớn cạnh Minh (nền tối + lõi đổi màu theo lực), hiện khi minhAim
   // VÒNG 2: thanh lực to hơn + đẩy ra phía camera (lat 2.2) cho khỏi bị chồng rơm/xe chắn
@@ -643,24 +665,30 @@ export function mount(K, opts) {
     p: [cp0.x, rootY + 1.5, cp0.z], l: [cl0.x, rootY + 1.25, cl0.z], nemdep: true,
   };
 
-  // ghim Minh + xe sau chồng rơm
-  const anchor = wlat(0, GEO.minhS);
+  // ghim Minh + xe sau chồng rơm; chạy né thì neo theo trục s, thân quay về hướng chạy
   const heading = Math.atan2(ux, uz);
+  const angDiff = (a) => { let d = (a + Math.PI) % (Math.PI * 2); if (d < 0) d += Math.PI * 2; return d - Math.PI; };
   const freeze = () => {
     const ps = ctx.player && ctx.player.state;
     if (!ps || ps.health <= 0) return;
-    const dx = ps.x - anchor.x, dz = ps.z - anchor.z;
-    if (dx * dx + dz * dz > 4e-4 || Math.abs(ps.vx || 0) + Math.abs(ps.vz || 0) > 0.05 || ps.heading !== heading) {
-      try { ctx.player.teleport(anchor.x, anchor.z, heading); } catch (e) { /* ignore */ }
+    const G = H.G;
+    const canRun = G.phase === 'villWind' || G.phase === 'villFly';
+    const mv = G.runDir || (!canRun ? Math.sign(GEO.minhS - G.minhS) : 0);
+    const hd = mv ? heading + (mv > 0 ? 0 : Math.PI) : heading;
+    const a = wlat(0, G.minhS);
+    const dx = ps.x - a.x, dz = ps.z - a.z;
+    if (dx * dx + dz * dz > 4e-4 || Math.abs(ps.vx || 0) + Math.abs(ps.vz || 0) > 0.05 ||
+        Math.abs(angDiff(ps.heading - hd)) > 0.02) {
+      try { ctx.player.teleport(a.x, a.z, hd); } catch (e) { /* ignore */ }
     }
   };
-  try { ctx.player.teleport(anchor.x, anchor.z, heading); } catch (e) { /* ignore */ }
+  try { const a0 = wlat(0, H.G.minhS); ctx.player.teleport(a0.x, a0.z, heading); } catch (e) { /* ignore */ }
 
   // phím: capture trước main.js, chỉ Arrow/Space, không bao giờ Eat Escape
-  const held = { ArrowUp: false, ArrowDown: false, Space: false };
+  const held = { ArrowUp: false, ArrowDown: false, Space: false, ArrowLeft: false, ArrowRight: false };
   const onKeyDown = (e) => {
     const c = e.code;
-    if (c !== 'ArrowUp' && c !== 'ArrowDown' && c !== 'Space') {
+    if (c !== 'ArrowUp' && c !== 'ArrowDown' && c !== 'ArrowLeft' && c !== 'ArrowRight' && c !== 'Space') {
       // trong lúc đang chơi: nuốt E để không xuống xe giữa lượt (Escape vẫn trả về main.js)
       if (c === 'KeyE' && !H.G.over) { e.preventDefault(); e.stopPropagation(); }
       return;
@@ -677,8 +705,8 @@ export function mount(K, opts) {
     release(H.G, c);
   };
   const onBlur = () => {
-    held.ArrowUp = held.ArrowDown = held.Space = false;
-    const G = H.G; G.upH = G.dnH = false; G.charging = false;   // blur: huỷ lấy lực, không ném
+    held.ArrowUp = held.ArrowDown = held.Space = held.ArrowLeft = held.ArrowRight = false;
+    const G = H.G; G.upH = G.dnH = G.lH = G.rH = false; G.charging = false;   // blur: huỷ lấy lực, không ném
   };
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
@@ -724,13 +752,45 @@ export function mount(K, opts) {
       if (h) { h.drop = true; h.vy = 3.4; }        // nón bay vọt lên rồi rơi
       burstStars(VILL_LAT[ev.i % 4], (ev.yc || 1.2) + 0.4, GEO.villS[ev.i % 4]);
       thup();
-    } else if (ev.t === 'duck' && ev.on) {
-      try { if (K.cue) K.cue('Bấm ↓ cúi!', 'Press ↓ to duck!', '#ff4d6d', 1.0, 1.15); } catch (e) { /* ignore */ }
+      // dép của Minh cắm dính vào mặt: đóng băng mesh tại chỗ tới khi reset
+      const gg = H.G, m = gg.proj && sandalMesh[gg.proj.type];
+      if (gg.proj && m && !gg.proj.stuck) {
+        gg.proj.stuck = true; stuckM = m; stuckI = ev.i % 4;
+        m.position.set(VILL_LAT[stuckI], (ev.yc || 1.2) + 0.12, GEO.villS[stuckI] - 0.24);
+        m.rotation.set(1.35, 0, 0.25);
+      }
+    } else if (ev.t === 'hint') {
+      try { if (K.cue) K.cue('Bấm ← → chạy né!', 'Press ← → to dodge!', '#ff4d6d', 1.2, 1.35); } catch (e) { /* ignore */ }
+    } else if (ev.t === 'miss') {                  // né gọn: HỤT RỒI + người ném dừng chân hậm hực
+      elMissT = 0.9; elMiss.style.display = 'block';
+      stompI = H.G.thrower % 4; stompT = 0.5;
+    } else if (ev.t === 'villLand') {
+      burstDust(0, ev.s);                          // đống bụi "BỐP" tại điểm dép rơi
+    } else if (ev.t === 'hitMinh') {
+      elBopT = 0.5; elBop.style.display = 'block';
     }
   };
-  let duckK = 0, swingT = 0;                      // người vừa ném chúi người theo dép
+  let swingT = 0, stuckM = null, stuckI = -1;      // người vừa ném chúi người theo dép; dép dính mặt
+  let stompI = -1, stompT = 0;
+  // cache xương Minh: engine ép pose 'stand' mỗi bước (teleport làm speed=0) nên
+  // khi chạy né / chạy về chỗ phải tự ghi xương trong visuals (chạy sau mixer)
+  const PB_NAMES = ['UpperLegL', 'UpperLegR', 'LowerLegL', 'LowerLegR', 'UpperArmL', 'UpperArmR', 'Torso'];
+  const pb = {};
+  try {
+    const pg0 = ctx.player && ctx.player.group;
+    if (pg0) for (const n of PB_NAMES) pb[n] = pg0.getObjectByName(n) || null;
+  } catch (e) { /* headless */ }
+  let runPh = 0, runK = 0;
+  // cache xương chân dân làng cho tư thế ngã chổng vó
+  const vLegs = (opts.villagers || []).filter(Boolean)
+    .map((g) => [g.getObjectByName('UpperLegL'), g.getObjectByName('UpperLegR')]);
   const resetVisuals = () => {
     prevPhase = ''; starT = 0; stars.visible = false; trail.visible = false;
+    dustT = 0; dust.visible = false; landSh.visible = false;
+    stuckM = null; stuckI = -1; stompT = 0; stompI = -1;
+    elBopT = 0; elBop.style.display = 'none';
+    elMissT = 0; elMiss.style.display = 'none';
+    runPh = 0; runK = 0;
     camS = CAM_S; setCam(camS);
     for (const h of hats) { h.drop = false; h.vy = 0; h.m.position.y = 1.62; h.m.rotation.set(0, 0, 0); }
     for (const m of allSandals) m.visible = false;
@@ -809,8 +869,9 @@ export function mount(K, opts) {
       for (let j = 0; j < ND; j++) {
         const k = Math.min(n - 1, Math.round(j * (third - 1) / (ND - 1)));
         dP.set(1.6, simBuf[k * 2 + 1], simBuf[k * 2]);
-        dS.set(1.8, 1.8, 1.8); dM4.compose(dP, dQ, dS); dotsO.setMatrixAt(j, dM4);
-        dS.set(1, 1, 1); dM4.compose(dP, dQ, dS); dots.setMatrixAt(j, dM4);
+        // VÒNG 3: viền đen mỏng lại (vòng 2 còn béo như bánh donut)
+        dS.set(0.92, 0.92, 0.92); dM4.compose(dP, dQ, dS); dotsO.setMatrixAt(j, dM4);
+        dS.set(0.7, 0.7, 0.7); dM4.compose(dP, dQ, dS); dots.setMatrixAt(j, dM4);
       }
       dotsO.instanceMatrix.needsUpdate = true; dots.instanceMatrix.needsUpdate = true;
     }
@@ -822,12 +883,26 @@ export function mount(K, opts) {
       const mine = G.thrower === i && !down;
       const tx = down ? FALL_X : mine && ph === 'villWind' ? -0.22 : mine && swingT > 0 ? 0.3 : 0;
       g.rotation.x += (tx - g.rotation.x) * Math.min(1, 6 * d);
+      // ngã chổng vó: chỉ gập chân khi đang ngửa; lúc đứng để yên cho mixer
+      // (rest pose của rig này = đùi ~1.54 rad là ĐỨNG, ép về 0 là ngồi xếp bằng)
+      const legs = vLegs[i % Math.max(1, vLegs.length)];
+      const kD = Math.min(1, Math.max(0, -g.rotation.x / 1.5));
+      if (legs && legs[0] && kD > 0.02) {
+        const lt = -1.35 * kD;
+        for (const lg of legs) if (lg) lg.rotation.x += (lt - lg.rotation.x) * Math.min(1, 5 * d);
+      }
+      // né gọn: người ném vừa bị "HỤT RỒI" dừng chân tại chỗ, nhảy cẫng 1 cái
+      if (stompT > 0 && i === stompI && !openT) {
+        const w2 = wlat(VILL_LAT[i % 4], GEO.villS[i % 4]);
+        g.position.y = gy(w2.x, w2.z) + Math.sin(Math.PI * (1 - stompT / 0.5)) * 0.22;
+      }
       if (openT) {
         const w = wlat(VILL_LAT[i % 4] + (i % 2 ? 2.8 : -2.8), GEO.villS[i % 4] + 1.5);
         g.position.x += (w.x - g.position.x) * Math.min(1, 2.5 * d);
         g.position.z += (w.z - g.position.z) * Math.min(1, 2.5 * d);
       }
     });
+    if (stompT > 0) stompT -= d;
     // nón: trúng thì bay vọt lên (vy) rồi rơi xuống đất, quay nghiêng
     for (const h of hats) {
       if (h.drop) {
@@ -853,7 +928,7 @@ export function mount(K, opts) {
     // thanh lực cạnh Minh: hiện khi aim, lõi scale + đổi màu theo lực
     // VÒNG 2: dép treo lơ lửng giữa trời khi lượt bay kết thúc → ẩn; chỉ giữ dép đã rơi xuống đất
     if (ph !== 'minhFly' && ph !== 'villFly') {
-      for (const m of allSandals) if (m.visible && m.position.y > 0.7) m.visible = false;
+      for (const m of allSandals) if (m !== stuckM && m.visible && m.position.y > 0.7) m.visible = false;
     }
     barG.visible = ph === 'minhAim' && !G.over;
     if (barG.visible) {
@@ -864,9 +939,11 @@ export function mount(K, opts) {
     // tim Minh + số dân làng còn lại trên đầu
     drawHearts(Math.max(0, MAX_HIT - G.hits), 4 - G.down);
     // sạp sập / mở
-    const stallTarget = (G.stallDown || openT) ? 1.15 : 0;
+    // vòng 1: nghiêng 1.15 rad chưa đủ → mái đỏ còn chỏm lên trời. Nghiêng 1.42
+    // + chìm sâu 0.78 → cả sạp đổ ngang, mái áp sát mặt đất như thật
+    const stallTarget = (G.stallDown || openT) ? 1.42 : 0;
     stallAnim += (stallTarget - stallAnim) * Math.min(1, 3.5 * d);
-    stallG.rotation.z = stallAnim; stallG.position.y = -0.55 * stallAnim;
+    stallG.rotation.z = stallAnim; stallG.position.y = -0.78 * stallAnim;
     // mâm đồng giơ lên sau twist
     const trayOn = G.trayUp && !openT;
     tray.visible = trayOn || tray.position.y > 1.1;
@@ -877,10 +954,61 @@ export function mount(K, opts) {
       chief.position.x += (cw.x - chief.position.x) * Math.min(1, 2.5 * d);
       chief.position.z += (cw.z - chief.position.z) * Math.min(1, 2.5 * d);
     }
-    // Minh cúi né dép
-    const pg = ctx.player && ctx.player.group;
-    duckK += ((G.duckT > 0 ? 1 : 0) - duckK) * Math.min(1, 14 * d);
-    if (pg && duckK > 0.02) pg.scale.y *= 1 - 0.42 * duckK;
+    // Minh chạy né thật (không cúi/thu nhỏ): ghi xương chân-tay theo chu kỳ chạy
+    {
+      const canRun = ph === 'villWind' || ph === 'villFly';
+      const auto = !canRun && Math.abs(GEO.minhS - G.minhS) > 0.02;
+      const spd = canRun && G.runDir ? RUN_SPD : auto ? 3.2 : 0;
+      runK += ((spd > 0 ? 1 : 0) - runK) * Math.min(1, 10 * d);
+      if (pb.UpperLegL) {
+        if (runK > 0.01) {
+          runPh += spd * 2.35 * d;
+          const sw = Math.sin(runPh) * 0.8 * runK;
+          pb.UpperLegL.rotation.x = sw; pb.UpperLegR.rotation.x = -sw;
+          pb.LowerLegL.rotation.x = Math.max(0, Math.sin(runPh + 0.7)) * 0.9 * runK;
+          pb.LowerLegR.rotation.x = Math.max(0, Math.sin(runPh - 0.7)) * 0.9 * runK;
+          pb.UpperArmL.rotation.x = -sw * 0.75; pb.UpperArmR.rotation.x = sw * 0.75;
+          if (pb.Torso) pb.Torso.rotation.x = 0.18 * runK;
+        } else if (runK > -1) {
+          // một lần trả 0 để clip 'stand' tự điều khiển lại (runK âm = đã trả)
+          for (const n of PB_NAMES) if (pb[n]) pb[n].rotation.x = 0;
+          runK = -2;
+        }
+      }
+    }
+    // bóng tròn dưới điểm rơi: thu nhỏ + nhạt dần khi dép tới gần đất
+    if (ph === 'villFly' && G.proj && G.proj.landS != null) {
+      landSh.visible = true;
+      landSh.position.set(0, 0.03, G.proj.landS);
+      const kk = Math.min(1, Math.max(0, 1 - (G.proj.t || 0) / (G.proj.T || 0.9)));
+      landSh.scale.set(0.45 + 0.8 * kk, 0.45 + 0.8 * kk, 1);
+      landSh.material.opacity = 0.14 + 0.24 * kk;
+    } else landSh.visible = false;
+    // bụi "BỐP" tung khi dép đáp
+    if (dustT > 0) {
+      dustT -= d;
+      const dp = dustGeo.attributes.position.array;
+      for (let i = 0; i < ND2; i++) {
+        dustVel[i * 3 + 1] -= 3.4 * d;
+        dp[i * 3] += dustVel[i * 3] * d;
+        dp[i * 3 + 1] = Math.max(0.02, dp[i * 3 + 1] + dustVel[i * 3 + 1] * d);
+        dp[i * 3 + 2] += dustVel[i * 3 + 2] * d;
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+      dustMat.opacity = Math.max(0, dustT / 0.55) * 0.9;
+      if (dustT <= 0) dust.visible = false;
+    }
+    // chữ "BỐP!" to khi trúng Minh
+    if (elMissT > 0) {
+      elMissT -= d;
+      elMiss.style.opacity = String(Math.min(1, elMissT / 0.3));
+      if (elMissT <= 0) elMiss.style.display = 'none';
+    }
+    if (elBopT > 0) {
+      elBopT -= d;
+      elBop.style.transform = 'rotate(-6deg) scale(' + (1 + (0.5 - elBopT) * 0.7).toFixed(2) + ')';
+      if (elBopT <= 0) elBop.style.display = 'none';
+    }
     // dấu "!" trên đầu người sắp ném
     if (bang) {
       bang.visible = ph === 'villWind';
@@ -939,7 +1067,7 @@ export function mount(K, opts) {
       if (i >= 0) ctx.addons.splice(i, 1);
       if (ctx.freeCam && ctx.freeCam.nemdep) ctx.freeCam = null;
       if (root.parent) root.parent.remove(root);
-      try { elInstr.remove(); elWind.remove(); elHeart.remove(); } catch (e) { /* ignore */ }
+      try { elInstr.remove(); elWind.remove(); elHeart.remove(); elBop.remove(); elMiss.remove(); } catch (e) { /* ignore */ }
       try { if (actx) actx.close(); } catch (e) { /* ignore */ }
       for (const o of disposables) {
         if (o.geometry) o.geometry.dispose();

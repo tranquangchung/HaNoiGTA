@@ -1956,7 +1956,7 @@ export function create(ctx) {
     else if (def.type === 'taxi_map') initTaxiMap(st, def, spot);
     else if (def.type === 'taxi_chain5') initChain(st, def, spot);
     else { toast('Loại nhiệm vụ chưa hỗ trợ', 'Unsupported mission type', '#ff4d6d'); failToIdle(); return; }
-    if (cur) toast('Nhiệm vụ: ' + plainTitle(def.title), 'Mission: ' + plainTitle(def.title), '#ffd166');
+    if (cur) toast('Nhiệm vụ ' + def.no + ': ' + plainTitle(def.title), 'Mission ' + def.no + ': ' + plainTitle(def.title), '#ffd166');
     // LOI #48: nhiệm vụ 1–2 cho người mới — nhiệt tối đa 1 sao, không có xe
     // cảnh sát đuổi trừ khi người chơi thực sự tông người (cleanupMission đóng cổng).
     if (cur && def.num <= 2 && ctx.police) {
@@ -2700,7 +2700,7 @@ export function create(ctx) {
     }
     if (give) {
       // dòng mục tiêu: tìm người phát nhiệm vụ kế tiếp (cùng panel góc dưới-trái)
-      el.pTitle.textContent = plainTitle(giverDef.title);
+      el.pTitle.textContent = ((ctx.state && ctx.state.lang === 'en') ? 'Mission ' : 'Nhiệm vụ ') + giverDef.no + ': ' + plainTitle(giverDef.title);
       el.pObj.textContent = giverObjLine();
       // sua2 bug4 (choiC-1 mục 3): LUÔN hiện khoảng cách tới người phát nhiệm vụ
       // itself — trước đây goD() bị đơn Grap đè số khi Grap thắng guide
@@ -2710,7 +2710,7 @@ export function create(ctx) {
       return;
     }
     const def = cur.def, st = cur.st, P = def.params;
-    el.pTitle.textContent = plainTitle(def.title);
+    el.pTitle.textContent = (en ? 'Mission ' : 'Nhiệm vụ ') + def.no + ': ' + plainTitle(def.title);
     // LOI #40 item 2: bread — objective nói rõ đang giao CHO AI, Ở ĐÂU (tên khách +
     // tên phố thật từ params.customers), bảng nhiệm vụ tự trả lời đủ, không cần mở map.
     let pObj = en ? def.objective.en : def.objective.vi;

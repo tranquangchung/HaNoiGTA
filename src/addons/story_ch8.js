@@ -57,28 +57,16 @@ const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] })
 let NDP_MOD = null;
 const NDP = import('./tro_nemdep.js').catch(() => null);
 NDP.then((m) => { NDP_MOD = m; });
+// cảnh làng m39 (cổng gạch, giậu tre, cây đa, ao sen, chồng rơm, nhà ngói…): module tĩnh,
+// không có gì nặng lúc nạp (THREE truyền vào qua buildVillage(T, group))
+import { buildVillage } from './hinh_m39.js';
 const TRAI_SHIRTS = [0xb5453c, 0x33507a, 0x2f9e6f, 0xc49a6c];
 const TRAI_AT = [[-1, 1.6], [1, 3.2], [-1, 4.8], [1, 6.4]];   // [ngang, dọc] — đúng chỗ đứng trong trận ném
 
-function boxIn(g, T, mat, sx, sy, sz, x, y, z) {
-  const m = new T.Mesh(new T.BoxGeometry(sx, sy, sz), mat);
-  m.position.set(x, y, z); g.add(m);
-  return m;
-}
 function langPerson(K, shirt, who) {
   return (K.realPerson && K.realPerson(shirt, who)) || new K.THREE.Group();
 }
-function gateProp(K) {
-  const T = K.THREE;
-  const wood = new T.MeshLambertMaterial({ color: 0x7a5230 });
-  const gold = new T.MeshLambertMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.4 });
-  const g = new T.Group();
-  boxIn(g, T, wood, 0.5, 3, 0.5, -2.2, 1.5, 0);            // cột trái
-  boxIn(g, T, wood, 0.5, 3, 0.5, 2.2, 1.5, 0);             // cột phải
-  boxIn(g, T, wood, 4.9, 0.4, 0.6, 0, 3.1, 0);             // xà ngang
-  boxIn(g, T, gold, 2, 0.8, 0.1, 0, 2.35, 0.36);           // biển cổng làng
-  return g;
-}
+// gateProp cũ (cột gỗ + bảng vàng) đã xoá: cổng làng đẹp hơn nằm trong hinh_m39.buildVillage
 function hoaProp(K) {                                      // bó hoa: giấy gói + bông đỏ
   const T = K.THREE, g = new T.Group();
   const paper = new T.MeshLambertMaterial({ color: 0xf6e7ee });
@@ -109,7 +97,18 @@ function initLang(st, def, spot, K) {
   st.ux = -dx / d; st.uz = -dz / d;                                           // hướng đi vào làng
   st.ox = st.gx - st.ux * 8; st.oz = st.gz - st.uz * 8;                       // giữa sân trước cổng
   const ry = Math.atan2(-st.ux, -st.uz);
-  const gate = K.addProp(gateProp(K), st.gx, st.gz); if (gate && gate.rotation) gate.rotation.y = ry;
+  // cổng gỗ cũ → cả cụm làng (cổng gạch "LÀNG VẠN PHÚC LỘC", giậu, nhà, đa, sen, rơm)
+  // đặt theo gốc O của sân ném; cleanupMission tự gỡ + dispose
+  st.vtime = 0; st.vtick = null;
+  try {
+    const vg = new K.THREE.Group();
+    const vil = buildVillage(K.THREE, vg);
+    if (vil) {
+      vg.rotation.y = Math.atan2(st.ux, st.uz);
+      K.addProp(vg, st.ox, st.oz);
+      st.vtick = vil;
+    }
+  } catch (e) { /* headless: không dựng được làng thì thôi */ }
   st.trai = TRAI_AT.map((a, i) => {
     const p = langAt(st, a[0], a[1]);
     const g = K.addProp(langPerson(K, TRAI_SHIRTS[i], 'Trai làng'), p.x, p.z);
@@ -191,7 +190,7 @@ function ndEvent(st, def, K, ev, G) {
 function thamRa(st, def, K) {
   st.phase = 'tham'; st.thamS = 8; st.thamT = 0;
   const a = langAt(st, 0, st.thamS);
-  st.tham = K.addProp(langPerson(K, 0xf08fb0, 'Thắm'), a.x, a.z);
+  st.tham = K.addProp(langPerson(K, 0x6b4a2f, 'Thắm'), a.x, a.z);   // áo cánh nâu + khăn mỏ quạ (CAST)
   if (st.nd && st.nd.handle) st.nd.handle.openStall();
 }
 function thamTalk(st, def, K) {
@@ -214,6 +213,10 @@ function dropNem(st) {
   st.nd = null;
 }
 function tickLang(h, st, def, K) {
+  if (st.vtick) {                                // gà chạy, trâu nhai, lá cờ bay…
+    st.vtime += h;
+    try { st.vtick.tick(h, st.vtime); } catch (e) { /* ignore */ }
+  }
   if (st.over) return;
   carryHoa(st, K);
   if (st.talking) return;
@@ -232,12 +235,25 @@ function tickLang(h, st, def, K) {
     for (const ev of nd.mod.drainEvents(G)) ndEvent(st, def, K, ev, G);
     return;
   }
-  if (st.phase === 'tham') {                  // Thắm chạy từ cổng ra chỗ Minh
+  if (st.phase === 'tham') {                  // Thắm: rón ra sau sạp nhìn lén, rồi chạy ra
     st.thamT += h;
+    const g = st.tham;
     if (st.thamT < 0.7) return;               // chờ sạp mở
+    if (st.thamS > 1.1) {                     // lat -1.35, s 8 → 1.1 (sau sạp, sát trai làng)
+      const k = Math.min(1, (st.thamT - 0.7) / 0.9);
+      st.thamS = Math.max(1.1, 8 - 6.9 * k);
+      const a = langAt(st, -1.35 * k, st.thamS);
+      if (g) {
+        g.position.set(a.x, g.position.y, a.z);
+        g.rotation.order = 'YXZ';
+        // ngả người nhìn lén qua sạp (0.55 rad lúc giữa đường, thẳng lại khi tới)
+        g.rotation.set(0.55 * Math.sin(Math.PI * k), Math.atan2(-st.ux, -st.uz), 0);
+      }
+      return;
+    }
     st.thamS = Math.max(-5.7, st.thamS - 4.6 * h);
-    const a = langAt(st, 0, st.thamS), g = st.tham;
-    if (g) { g.position.set(a.x, g.position.y, a.z); g.rotation.y = Math.atan2(-st.ux, -st.uz); }
+    const a = langAt(st, 0, st.thamS);
+    if (g) { g.position.set(a.x, g.position.y, a.z); g.rotation.set(0, Math.atan2(-st.ux, -st.uz), 0); }
     if (st.thamS <= -5.7) thamTalk(st, def, K);
   }
 }
@@ -255,7 +271,7 @@ function hudLang(st, def, en) {
     : 'Ném dép: hạ ' + G.down + '/4 · dính ' + G.hits + '/3 · ' + sand.vi;
   return { prog, bar: G.charging ? Math.max(0, Math.min(1, G.power)) : G.down / 4 };
 }
-function endLang(st) { st.talking = false; st.over = true; dropNem(st); }
+function endLang(st) { st.talking = false; st.over = true; dropNem(st); st.vtick = null; }
 
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
@@ -442,8 +458,8 @@ export const CHAPTER = {
         { sp: 'Đại ca Khá Giả', vi: 'Mang bó hoa này về làng cho em Thắm hộ anh. Anh ngại, trai làng ở đấy dữ lắm.' },
       ],
       objective: {
-        vi: 'Mang bó hoa về cổng làng cho Thắm. Trai làng chặn thì ném dép lại, hạ đủ bốn người là được vào.',
-        en: 'Take the flowers to Tham at the village gate. If the lads block it, throw sandals back: knock down all four.',
+        vi: 'Mang bó hoa về cổng làng cho Thắm. Trai làng chặn thì ném dép lại, hạ đủ bốn người là được vào. Bị ném thì bấm ← → chạy né.',
+        en: 'Take the flowers to Tham at the village gate. If the lads block it, throw sandals back: knock down all four. When they throw, press ← → to dodge!',
       },
       params: { goR: 14, gateD: 170 },
       success: [],

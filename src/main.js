@@ -1183,6 +1183,8 @@ function frame(now) {
   if (ctx.weather) ctx.weather.update(0, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);
   applyEnvIntensity();
   envStandInTick(dt);
+  // paused: nobody feeds the engine sound any more, it would howl on at its last revs
+  if (!ran && ctx.audio && ctx.audio.stopEngine) ctx.audio.stopEngine();
   // B7: mission mini-games stand still while the game is paused. Everything else keeps
   // its frame: phone, radio, engine hum and sirens hide or mute themselves in there.
   for (const a of addons) if (a.frame && (ran || !a.minigame)) a.frame(dt);

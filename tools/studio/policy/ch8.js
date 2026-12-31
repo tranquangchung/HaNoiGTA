@@ -102,20 +102,28 @@
   };
 
   // NÉM DÉP (code164): real-key minigame bot. G lives at st.nd.G; the mount
-  // swallows ArrowUp/ArrowDown/Space in capture phase, so PILOT.hold drives it
-  // directly. Aim: hold an arrow until G.angle matches the cached solveThrow
-  // solution, then hold Space until G.power reaches the solution and release
-  // (release = launch). Duck: tap ArrowDown inside the 0.7 s duck window.
-  // o.bad = clumsy: never ducks, throws min-power at min angle → loses the
+  // swallows ArrowUp/ArrowDown/Left/Right/Space in capture phase, so PILOT.hold
+  // drives it directly. Aim: hold an arrow until G.angle matches the cached
+  // solveThrow solution, then hold Space until G.power reaches the solution and
+  // release (release = launch). Dodge: 0.25 s after a sandal starts flying,
+  // hold ArrowRight (screen right = −s) and run; release once it lands.
+  // o.bad = clumsy: never dodges, throws min-power at min angle → loses the
   // segment (story replays it; the mission itself already failed earlier in
   // flee mode at speed 6, so bad runs never reach here in practice).
-  let ndActive = false;
+  let ndActive = false, ndFly = 0;
   const nemdepBot = (c, o, s) => {
     const nd = s.nd, G = nd && nd.G, mod = nd && nd.mod;
     if (!ndActive) { ndActive = true; P.relAll(); }
-    if (!mod || !G || G.over) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 0); P.hold('Space', 0); return; }
+    if (!mod || !G || G.over) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 0); P.hold('ArrowRight', 0); P.hold('Space', 0); return; }
     const ph = G.phase;
-    if (ph === 'villFly' && G.duckWin && G.duckT <= 0 && !o.bad) P.tap('ArrowDown');
+    // chạy né: phản ứng 0.25 s (15 tick), giữ ArrowRight tới khi dép đáp
+    if (ph === 'villFly') {
+      ndFly += 1 / 60;
+      if (!o.bad && ndFly >= 0.25) P.hold('ArrowRight', 1);
+    } else {
+      ndFly = 0;
+      P.hold('ArrowRight', 0);
+    }
     if (ph !== 'minhAim') { P.hold('ArrowUp', 0); P.hold('ArrowDown', 0); P.hold('Space', 0); return; }
     // cache the solution per aim (solveThrow is a brute-force search)
     const key = G.round + ':' + G.thrower + ':' + G.throwsLeft + ':' + G.down + ':' + (G.trayUp ? 1 : 0);

@@ -67,7 +67,7 @@ const hd=p.textContent.replace(/\\s+/g,' ');
 return JSON.stringify({rows,gs,x37:hd.indexOf('Đã xong:')>=0,noCh:hd.indexOf('CHƯA MỞ')<0})})()""")
         ck('bảng L mở được', 'err' not in st, st)
         ck('đủ 36 dòng nhiệm vụ (data-mid)', st.get('rows') == 36, st.get('rows'))
-        ck('đủ 6 nhóm đúng tên', all(any(t in x for x in st.get('gs', [])) for t in GROUPS), st.get('gs'))
+        ck('không còn tên nhóm/chương', not st.get('gs'), st.get('gs'))
         ck('không còn nhãn khoá "CHƯA MỞ"', st.get('noCh'), st)
         ck('có dòng đếm "Đã xong:"', st.get('x37'), None)
         await asyncio.sleep(.2)

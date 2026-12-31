@@ -3,6 +3,7 @@
 // and Beo slides towards the edge on every corner, jolt and puddle — too far and he
 // rolls off with a THUD. Space (5 presses) hauls him back up. The "house" is the ward
 // police post: light on, knock knock, and Anh Phong opens the door.
+import * as H25 from './hinh_m25.js';
 export const NEED_PULLS = 5;
 const WIDE = 1.75, HIT = 0.8;          // metres the cart may leave the middle; how near counts as a hit
 const FEET = 0.92;                     // where Beo's feet lie on the bed; his head points back at Minh
@@ -191,6 +192,7 @@ export function init(st, def, spot, K) {
   st.mine = []; st.time = 0; st.won = false; st.winT = 0; st.over = false;
   st.yank = 0; st.beoFall = 0; st.rBv = 0; st.knocks = 0; st.lampI = 0; st.sayT = 0;
   st.beoDoor = null; st.phongShown = false; st.litSnd = false; st.beoBase = null;
+  st.dogs = []; st.bub = null; st.keeper = null; st.kb = null; st.gong = null;
   const T = K.THREE; st.T = T;
   const pl = K.ctx.player, s8 = pl && pl.state;
   if (s8 && !s8.onFoot && s8.vehicle && pl.detachVehicle) { try { pl.detachVehicle(); } catch (e) { /* on foot */ } }
@@ -270,6 +272,12 @@ export function init(st, def, spot, K) {
   crateAt(-0.24, 0.72, 1.16, 0.1, 0x2e7d4f);
   crateAt(0.24, 0.72, 1.16, -0.08, 0x3b6fd8);
   crateAt(-0.24, 1.0, 1.14, 0.25, 0x2e7d4f);
+  // bom bia: bottles standing on the top crate, and a warm pool under the cart so it
+  // reads as "carrying its own light" on the wet street (replaces the old PointLight)
+  const bottles = H25.beerBottles(T);
+  bottles.position.set(0, 1.15, 1.15); cart.add(bottles);
+  const cpool = new T.Mesh(new T.CircleGeometry(1.7, 16), new T.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.13, depthWrite: false }));
+  cpool.rotation.x = -Math.PI / 2; cpool.position.set(0, 0.03, -0.2); cart.add(cpool);
   // Beo: on his back on the bed, head towards Minh, snoring
   const beo = (K.realPerson && K.realPerson(0xffb84d, 'Béo')) || null;
   st.beo = beo;
@@ -282,6 +290,16 @@ export function init(st, def, spot, K) {
     st.bb.ul = beo.getObjectByName('UpperArmL');
     st.bb.ll = beo.getObjectByName('LowerArmL');
     st.bb.ch = undefined;
+    st.bb.ulg = beo.getObjectByName('UpperLegL');   // legs hang over the bed edge
+    st.bb.ulr = beo.getObjectByName('UpperLegR');
+    st.bb.llg = beo.getObjectByName('LowerLegL');
+    st.bb.llr = beo.getObjectByName('LowerLegR');
+    const hdB = beo.getObjectByName('Head');
+    if (hdB) {
+      const bub = H25.snoreBubble(T);               // snore bubble on the nose
+      bub.position.set(0, 0.16, 0.12);
+      hdB.add(bub); st.bub = bub;
+    }
   }
   // obstacles along the route
   for (const o of st.G.obs) {
@@ -312,14 +330,10 @@ export function init(st, def, spot, K) {
       umb.position.set(0, 1.5, 0.3); g.add(umb);
       g.position.set(wx, y, wz); g.rotation.y = p.hd;
     } else if (o.kind === 'cho') {
-      g = new T.Group();
-      const body = new T.Mesh(gSph, lam(0x9a6a3b));
-      body.scale.set(0.85, 0.5, 0.62); body.position.y = 0.22; g.add(body);
-      const head = new T.Mesh(gSph, lam(0x8a5a2b));
-      head.scale.setScalar(0.32); head.position.set(0, 0.3, 0.42); g.add(head);
-      const tail = new T.Mesh(new T.CylinderGeometry(0.03, 0.05, 0.4, 5), lam(0x8a5a2b));
-      tail.rotation.x = 1.2; tail.position.set(0, 0.25, -0.45); g.add(tail);
+      const d = H25.dog(T, 0x9a6a3b);               // stray that barks at the cart
+      g = d.g;
       g.position.set(wx, y, wz); g.rotation.y = p.hd + 0.6;
+      st.dogs.push({ head: d.head, ph: o.s * 0.7 });
     } else if (o.kind === 'chaucay') {
       g = new T.Group();
       const pot = new T.Mesh(new T.CylinderGeometry(0.2, 0.26, 0.32, 10), lam(0xb5651d));
@@ -330,32 +344,44 @@ export function init(st, def, spot, K) {
     }
     if (g) add(g);
   }
-  // street lamps every ~52 m, alternating sides, with a fake light pool
-  const gPole = new T.CylinderGeometry(0.055, 0.075, 3.4, 6);
-  const gHead = new T.BoxGeometry(0.34, 0.12, 0.5);
+  // wet street: a sheen ribbon laid along the whole route (no real lights — see hinh_m25)
+  add(H25.wetRibbon(T, rt, y));
+  // street lamps every ~52 m, alternating sides: emissive head + glow + light pool
   for (let i = 0; i < 5; i++) {
     const s2 = 14 + i * 52;
     if (s2 > L - 8) break;
-    const p = rt.at(s2), r = rightOf(p.hd), side = i % 2 ? 2.3 : -2.3;
-    const g = new T.Group();
-    const pole = new T.Mesh(gPole, lam(0x5a6068));
-    pole.position.y = 1.7; g.add(pole);
-    const head = new T.Mesh(gHead, lam(0xffe1a8, 0xffd28a, 1.15));
-    head.position.y = 3.4; g.add(head);
-    const pool = new T.Mesh(new T.CircleGeometry(1.25, 12), new T.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.12 }));
-    pool.rotation.x = -Math.PI / 2;
-    pool.position.set(-r.x * side * 0.5, 0.02, -r.z * side * 0.5);
-    g.add(pool);
+    const p = rt.at(s2), r = rightOf(p.hd), side = i % 2 ? 2.3 : -2.3, sn = side > 0 ? 1 : -1;
+    const g = H25.lampPost(T, -r.x * sn, -r.z * sn);
     g.position.set(p.x + r.x * side, y, p.z + r.z * side);
     add(g);
   }
+  // late-night street life near the start: a parked garbage truck, a man beating the
+  // street gong, and a second dog sitting by the kerb barking at the passing cart
+  const p6 = rt.at(7), r6 = rightOf(p6.hd);
+  const truck = H25.garbageTruck(T);
+  truck.position.set(p6.x - r6.x * 4.5, y, p6.z - r6.z * 4.5);
+  truck.rotation.y = p6.hd + 0.16;
+  add(truck);
+  const pk = rt.at(14), rk6 = rightOf(pk.hd);
+  const keeper = (K.realPerson && K.realPerson(0x7a5230, 'Ông kẻng')) || null;
+  if (keeper) {
+    keeper.position.set(pk.x + rk6.x * 2.7, y, pk.z + rk6.z * 2.7);
+    keeper.rotation.y = Math.atan2(-rk6.x, -rk6.z);   // face the road
+    add(keeper); st.keeper = keeper; st.kb = bones(keeper);
+    const gs = H25.gong(T);
+    gs.g.position.set(pk.x + rk6.x * 1.8, y, pk.z + rk6.z * 1.8);
+    gs.g.rotation.y = Math.atan2(-rk6.x, -rk6.z);
+    add(gs.g); st.gong = gs;
+  }
+  const pd = rt.at(17), rd = rightOf(pd.hd);
+  const d2 = H25.dog(T, 0x6b4a2f);
+  d2.g.position.set(pd.x - rd.x * 2.3, y, pd.z - rd.z * 2.3);
+  d2.g.rotation.y = pd.hd + 2.4;                    // turned towards the cart
+  add(d2.g); st.dogs.push({ head: d2.head, ph: 2.1 });
   // the door: porch light (off until we arrive) + "NHÀ BÉO" sign + Anh Phong
   const doorP = { x: booth.x, z: booth.z + 1.6 };
   st.doorP = doorP;
   st.beoFrom = new T.Vector3();
-  const lamp = new T.PointLight(0xffe6bd, 0, 16, 1.4);
-  lamp.position.set(booth.x, y + 2.5, booth.z + 1.3);
-  add(lamp); st.lamp = lamp;
   const sign = new T.Group();
   const post = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 2.0, 6), lam(0x6b6b6b));
   post.position.y = 1.0; sign.add(post);
@@ -373,7 +399,7 @@ export function init(st, def, spot, K) {
       board.material = new T.MeshLambertMaterial({ map: new T.CanvasTexture(cv) });
     } catch (e) { /* plain board */ }
   }
-  sign.position.set(booth.x + 1.6, y, booth.z + 1.5);
+  sign.position.set(doorP.x, y, doorP.z);   // final spot chosen once the door frame is known
   add(sign);
   // a real door on the kerb behind the porch light, facing the arriving camera, so the
   // reveal reads as "cửa sáng đèn, gõ cửa (lit door, knock on it)" and not as booth glass
@@ -391,6 +417,19 @@ export function init(st, def, spot, K) {
   const rk = rightOf(hdEnd);
   dKnob.position.set(doorP.x + fxe * 0.68 + rk.x * 0.34, y + 1.0, doorP.z + fze * 0.68 + rk.z * 0.34);
   add(dKnob);
+  // neighbouring tube-house walls flank the door so it reads as a house front, the porch
+  // lamp hangs over it (dark until the win), and the sign moves clear of the city pole
+  const lamp = H25.porchLamp(T);
+  lamp.g.position.set(doorP.x + fxe * 0.75, y + 2.45, doorP.z + fze * 0.75);
+  add(lamp.g); st.lamp = lamp;
+  for (const sgn of [-1, 1]) {
+    const w = H25.houseWall(T);
+    w.position.set(doorP.x + rk.x * sgn * 2.5 + fxe * 0.75, y, doorP.z + rk.z * sgn * 2.5 + fze * 0.75);
+    w.rotation.y = hdEnd + sgn * 0.24;   // angled inward so the two walls read as one facade
+    add(w);
+  }
+  sign.position.set(doorP.x - fxe * 0.55 - rk.x * 1.7, y, doorP.z - fze * 0.55 - rk.z * 1.7);
+  sign.rotation.y = hdEnd;               // board faces the arriving camera, not edge-on
   const phong = (K.realPerson && K.realPerson((K.KIT && K.KIT.copCloth) || 0xcfa23a, 'Anh Phong')) || null;
   st.phong = phong;
   if (phong) {
@@ -510,7 +549,7 @@ function hideCue() {
 function onEv(e, st, K) {
   if (e === 'win') {
     st.won = true; st.winT = 0;
-    if (st.lamp) { st.lamp.position.set(st.booth.x, st.y + 2.5, st.booth.z + 1.3); st.lamp.intensity = 0; }
+    if (st.lamp) st.lamp.setI(0);
     hideCue();
     if (st.off) st.off();
     st.off = () => {};
@@ -556,7 +595,6 @@ function pose(st, K, h) {
   const inSlope = G.s >= G.slopeA * G.L && G.s <= G.slopeB * G.L;
   st.cart.position.set(cx, y, cz);
   st.cart.rotation.set(inSlope ? -0.07 : 0, st.hdShow, clamp(-G.steer * 0.06 - Math.sin(G.t * 1.9) * 0.03 * (0.3 + vN), -0.14, 0.14), 'YXZ');
-  if (st.lamp && !st.won) { st.lamp.position.set(cx, y + 3.6, cz); st.lamp.intensity = 22; }
   // Beo slides with rB; on a fall he drops to the road and gets yanked back up
   st.rBv += (G.rB - st.rBv) * Math.min(1, 7 * h);
   const fallT = G.phase === 'fall' ? 1 - G.pulls / G.needPulls : 0;
@@ -572,7 +610,7 @@ function pose(st, K, h) {
       FEET + st.beoFall * 0.12
     );
     beo.rotation.set(-1.52 + st.beoFall * 0.12, 0,
-      (G.rB >= 0 ? 1 : -1) * (0.55 * st.beoFall + st.yank * 0.18), 'YXZ');
+      (G.rB >= 0 ? 1 : -1) * (0.55 * st.beoFall + st.yank * 0.18) + Math.sin(st.time * 1.9) * 0.045, 'YXZ');
   }
   // snoring belly, one arm dangling off the bed, head tipped back
   const bb = st.bb;
@@ -586,6 +624,12 @@ function pose(st, K, h) {
     if (bb.ua) bb.ua.rotation.set(0.25, 0, 1.25);
     if (bb.ul) bb.ul.rotation.set(-0.7, 0, -0.25);
     if (bb.la) bb.la.rotation.set(-0.9, 0, 0);
+    // legs hang over the bed edge and swing with the cart's sway
+    if (bb.ulg) {
+      const sw = Math.sin(st.time * 1.9) * 0.16 * (0.4 + vN);
+      bb.ulg.rotation.x = 0.42 + sw; bb.ulr.rotation.x = 0.5 - sw;
+      bb.llg.rotation.x = -0.55 + sw * 0.6; bb.llr.rotation.x = -0.62 - sw * 0.6;
+    }
   }
   // Minh: arms locked on the handles; yank when hauling Beo up; knock at the door
   const pg = K.ctx.player && K.ctx.player.group;
@@ -614,6 +658,18 @@ function pose(st, K, h) {
       if (pb.hd) pb.hd.rotation.set(inSlope ? 0.28 + Math.sin(st.time * 9) * 0.05 : 0.05, 0, 0);
     }
   }
+  // nose bubble swells with the snore; stray dogs bark; the kẻng man keeps swinging
+  if (st.bub) st.bub.scale.setScalar(0.55 + 0.75 * Math.max(0, Math.sin(st.time * 2.0)));
+  for (const d of st.dogs || []) {
+    const bk = Math.pow(Math.max(0, Math.sin(st.time * 2.6 + d.ph)), 8);
+    d.head.rotation.x = -0.1 + bk * 0.55;
+    d.head.scale.setScalar(1 + bk * 0.12);
+  }
+  if (st.kb && st.kb.ua) {
+    st.kb.ua.rotation.x = -0.5 + Math.sin(st.time * 3.4) * 0.55;
+    if (st.kb.la) st.kb.la.rotation.x = -0.6 + Math.sin(st.time * 3.4 + 0.4) * 0.4;
+  }
+  if (st.gong) st.gong.mallet.rotation.x = Math.sin(st.time * 3.4) * 0.6;
 }
 function place(st, K) {
   const pl = K.ctx.player, s = pl && pl.state;
@@ -669,7 +725,7 @@ function doorStage(st, K, h) {
   // porch light comes on
   if (wt > 0.35 && st.lamp) {
     st.lampI = Math.min(1, st.lampI + 2.5 * h);
-    st.lamp.intensity = 14 * st.lampI;
+    st.lamp.setI(st.lampI);
     if (!st.litSnd) { st.litSnd = true; snd(K, 700, 950, 0.08, 0.08, 'square'); }
   }
   // three knocks
@@ -763,5 +819,6 @@ export function end(st, thiz, K) {
   st.mine = [];
   st.cart = null; st.beo = null; st.phong = null; st.bb = null; st.pb = null;
   st.lamp = null; st.cam = null; st.G = null; st.el = null; st.keys = null; st.scene = null;
+  st.dogs = null; st.bub = null; st.keeper = null; st.kb = null; st.gong = null;
 }
 export const troDaybeo = { init, tick, hud, key: () => false, end };
