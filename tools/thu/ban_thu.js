@@ -1,6 +1,6 @@
 // ban_thu.js: mission picker for the TEST build only (injected by ban_thu.py, never in the real game).
 (() => {
-const M = /*M*/[], NEW = [40, 37, 44, 28, 19, 21, 34, 38, 42, 20, 36, 25, 24, 22, 23, 3, 4, 6, 7, 9, 10, 21, 34, 39], FIX = [1, 11, 14, 15, 16, 17, 18, 19, 27, 28, 37, 48];
+const M = /*M*/[], NEW = [11, 40, 37, 44, 28, 19, 21, 34, 38, 42, 20, 36, 25, 24, 22, 23, 3, 4, 6, 7, 9, 10, 21, 34, 39], FIX = [1, 11, 14, 15, 16, 17, 18, 19, 27, 28, 37, 48];
 const PLACES = [['Cà phê đường tàu', 557, -762, 10], ['Thả diều', 975, -176, 10], ['Lò cò', 726, -176, 10], ['Đá cầu', -17, -231, 10],
   ['Rối nước (20h)', 196, -142, 20], ['Bia hơi (20h)', 614, -300, 20], ['Trạm đo cồn (20h)', 256, 110, 20], ['Ga Cát Linh', -632, 396, 10]];
 const G = () => window.GH, info = () => G().story.debug.info();
@@ -25,7 +25,7 @@ const btn = (t, f, c) => { const x = document.createElement('button'); x.textCon
 const sec = (t, list) => { const h = document.createElement('h3'), g = document.createElement('div'); h.textContent = t; g.className = 'g'; g.append(...list); p.append(h, g); };
 // green ticks: missions the owner has played and approved; kept in this browser only
 // OK0 = approved by message; {on, off} = clicks in this browser, so a longer OK0 still shows up later
-const OK0 = [2, 5, 12, 13, 15, 17, 26, 31, 32, 33, 41], rows = [];
+const OK0 = [1, 2, 5, 12, 13, 15, 16, 17, 26, 31, 32, 33, 41], rows = [];
 let sv = null; try { sv = JSON.parse(localStorage.getItem('thuDuyet')); } catch (e) { /* private window */ }
 if (Array.isArray(sv)) sv = { on: sv, off: [] };
 sv = sv && sv.on && sv.off ? sv : { on: [], off: [] };
@@ -75,7 +75,7 @@ sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ
   btn('Đóng (F2)', () => open(false))]);
 { const c = document.createElement('div'); c.id = 'thuDem'; c.style.cssText = 'margin-top:12px;color:#7dffab;font-weight:700'; p.append(c); }
 // the list agreed on 30 Dec: 34 kept, the rest undecided. A rewrite moves from REDO to TRY when it ships.
-const TRY = [40, 37, 44, 28, 19, 21, 34, 38, 42, 20, 36, 25, 24, 22, 23, 3, 4, 6, 7, 9, 10, 14, 39], REDO = [], KEEP = [...OK0, ...TRY, ...REDO];
+const TRY = [11, 40, 37, 44, 28, 19, 21, 34, 38, 42, 20, 36, 25, 24, 22, 23, 3, 4, 6, 7, 9, 10, 14, 39], REDO = [], KEEP = [...OK0, ...TRY, ...REDO];
 sec('🎮 Chơi thử rồi chấm giúp (' + TRY.length + ')', by(TRY));
 sec('✅ Đã duyệt (' + OK0.length + ')', by(OK0));
 sec('🔨 Đang làm lại, tạm thời vẫn là bản cũ (' + REDO.length + ')', by(REDO));
