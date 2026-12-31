@@ -108,6 +108,16 @@ export function create(ctx) {
     const pct = (x) => Math.round(x * 100) + '%';
     slider(panel, T('Âm lượng chung', 'Master volume'), 0, 1, 0.05, S.vol.master, pct, (x) => { S.vol.master = x; applyVolume(); }).id = 'st-master';
     slider(panel, T('Nhạc / radio', 'Music / radio'), 0, 1, 0.05, S.vol.music, pct, (x) => { S.vol.music = x; applyVolume(); }).id = 'st-music';
+    // pick the radio station here (Q while riding still works)
+    const rad = find('radio');
+    if (rad && rad.stations && rad.setStation) {
+      const rr = el('div', 'row', panel); rr.id = 'st-radio'; rr.style.margin = '2px 0 8px';
+      rad.stations.forEach((s, i) => {
+        const b = el('button', rad.index === i ? 'on' : null, rr, s.id === 'off' ? T('Tắt nhạc', 'No music') : T(s.vi, s.en));
+        b.dataset.st = s.id;
+        b.onclick = () => { rad.setStation(i); render(); };
+      });
+    }
     slider(panel, T('Hiệu ứng', 'Sound effects'), 0, 1, 0.05, S.vol.sfx, pct, (x) => { S.vol.sfx = x; applyVolume(); }).id = 'st-sfx';
     slider(panel, T('Tiếng nói nhân vật', 'Character voices'), 0, 1, 0.05, S.vol.voice, pct, (x) => { S.vol.voice = x; applyVolume(); }).id = 'st-voice';
     const perf = find('perf');
@@ -208,8 +218,8 @@ export function create(ctx) {
   const api = {
     id: 'settings',
     helpTitle: ['Cài đặt', 'Settings'],
-    help: [{ key: 'Esc → Cài đặt', vi: 'Độ nhạy chuột, đảo trục Y, FOV, âm lượng, đồ họa, ngôn ngữ',
-      en: 'Mouse sensitivity, invert Y, FOV, volume, graphics, language' }],
+    help: [{ key: 'Esc → Cài đặt', vi: 'Chọn nhạc, âm lượng, độ nhạy chuột, đảo trục Y, FOV, đồ họa, ngôn ngữ',
+      en: 'Music, volume, mouse sensitivity, invert Y, FOV, graphics, language' }],
     settings: S, open, close, applyAll, resetAll, noReload: false, lastReset: null,
     get isOpen() { return isOpen(); },
     key(e) {

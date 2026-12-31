@@ -504,7 +504,9 @@ export function create(ctx) {
     else if (!r && run) stopStation();
     wasRiding = r;
     const now = ac.currentTime;
-    const dt = menuOpen() ? 0.15 : (performance.now() < hornUntil ? 0.25 : 1);
+    const setg = (ctx.addons || []).find((x) => x && x.id === 'settings');
+    const dt = setg && setg.isOpen ? 1   // choosing a station in the settings: let it be heard
+      : menuOpen() ? 0.15 : (performance.now() < hornUntil ? 0.25 : 1);
     if (dt !== duckTarget) { duckTarget = dt; duckG.gain.setTargetAtTime(dt, now, 0.06); }
     const bt = gs.muted ? 0 : BASE_VOL * userVol * (talking ? 0.25 : 1);
     if (bt !== busTarget) { busTarget = bt; bus.gain.setTargetAtTime(bt, now, 0.05); }
