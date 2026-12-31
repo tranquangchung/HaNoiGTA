@@ -1,8 +1,8 @@
 // tro_rongran.js — "Rồng rắn lên mây" (mission 38). Snake game: Minh is the head,
 // caught kids grab the shirt behind him. Pure rules below, scene on top.
+import { yardScene, dragonHead, silk, vcMat, blobTex } from './hinh_m38.js';
 export const KIDS = 14; // kids in the class
 const HL = 8.3; // inner fence limit
-const Y = HL + 1.2; // yard half
 const SP = 0.92; // spacing between kids in the chain
 const CATCH_R = 1.35;
 const OBST = [ // stone benches
@@ -225,6 +225,18 @@ function sg(K) {
   }
   return SG;
 }
+let BSH = null;
+function blobMat(K) {   // one soft round shadow shared by everybody, so feet touch the paint
+  if (!BSH) BSH = new K.THREE.MeshBasicMaterial({ map: blobTex(K), transparent: true, depthWrite: false, opacity: 0.9 });
+  return BSH;
+}
+function blobShadow(K, g, s) {
+  const T = K.THREE;
+  if (!sg(K).pln) sg(K).pln = new T.PlaneGeometry(1, 1);
+  const m = new T.Mesh(sg(K).pln, blobMat(K));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.035; m.scale.setScalar(s || 1); m.renderOrder = 1;
+  g.add(m); g.userData.sh = m; return m;
+}
 function sm(K, color) {
   const S = sg(K);
   if (!S.mats[color]) S.mats[color] = new K.THREE.MeshLambertMaterial({ color });
@@ -233,13 +245,15 @@ function sm(K, color) {
 
 // ---------------------------------------------------------------- scene
 const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
-const FLOWERS = [0xff6b81, 0xffd23f, 0xf5f0e6, 0xc77dff];
+const FH = HL + 0.5; // decorative fence half — rules still crash at HL, kids stay inside HL-0.7
 
 export function init(st, def, spot, K) {
   st.mine = []; st.drops = []; st.G = newGame(); st.time = 0; st.won = 0; st.over = false; st.bounce = 0;
-  st.vis = {}; st.bfly = {}; st.bal = [];
+  st.vis = {}; st.bfly = {}; st.hin = null; st.silk = null; st.dhead = null;
   const T = K.THREE, pl = K.ctx.player, s = pl && pl.state;
+  st.veh = (s && s.vehicle) || null;   // Minh's scooter parks out of shot for the game
   if (s && !s.onFoot && s.vehicle && pl.detachVehicle) { try { pl.detachVehicle(); } catch (e) { /* fine */ } }
+  if (st.veh && st.veh.group) st.veh.group.visible = false;
   // open ground by the lake, same anchor as tro_dapchuot: brick yard + low hedge fence
   st.back = { x: s ? s.x : spot.x, z: s ? s.z : spot.z, h: s ? s.heading || 0 : 0 };
   const lake = (K.LAYOUT && K.LAYOUT.lake) || { x: 0, z: 0 };
@@ -250,63 +264,43 @@ export function init(st, def, spot, K) {
   const at = (u, c) => ({ x: p0.x + st.f.ux * u + cx * c, z: p0.z + st.f.uz * u + cz * c });
   st.at = at;
   const add = (g, u, c, ry, h) => { const p = at(u, c); g.position.set(p.x, y + (h || 0), p.z); g.rotation.order = 'YXZ'; g.rotation.y = ry || 0; K.ctx.scene.add(g); st.mine.push(g); return g; };
-  const faceC = (u, c) => { const p = at(u, c); return Math.atan2(p0.x - p.x, p0.z - p.z); };
   const face = Math.atan2(cx, cz);
-  const box = (w, h, d, col, u, c, yy, ry) => add(new T.Mesh(new T.BoxGeometry(w, h, d), sm(K, col)), u, c, ry == null ? face : ry, yy);
-  // brick ground with tile lines so movement reads clearly
-  box(Y * 2, 0.1, Y * 2, 0xb0714c, 0, 0, 0);
-  box(Y * 2 - 1, 0.02, Y * 2 - 1, 0xc07d55, 0, 0, 0.055);
-  for (let i = -3; i <= 3; i++) { box(0.06, 0.012, Y * 2 - 1, 0xa96a48, i * 2.6, 0, 0.07); box(Y * 2 - 1, 0.012, 0.06, 0xa96a48, 0, i * 2.6, 0.07); }
-  // low flower hedge fence on all four sides
-  for (const sgn of [-1, 1]) {
-    box(Y * 2 + 0.6, 0.62, 0.5, 0x3f7d3e, 0, sgn * Y, 0.31);
-    box(0.5, 0.62, Y * 2 + 0.6, 0x3f7d3e, sgn * Y, 0, 0.31);
-    for (let i = 0; i < 7; i++) {
-      const u = -7.8 + i * 2.6;
-      const f1 = new T.Mesh(sg(K).sph, sm(K, FLOWERS[i % 4])); f1.scale.setScalar(0.34); add(f1, u, sgn * Y, 0, 0.72);
-      const f2 = new T.Mesh(sg(K).sph, sm(K, FLOWERS[(i + 2) % 4])); f2.scale.setScalar(0.34); add(f2, sgn * Y, u, 0, 0.72);
-    }
-  }
-  // stone benches at the four bench obstacles, flower pots at the pot obstacles
-  for (const o of OBST) {
-    if (o.r > 1) {
-      const b = new T.Group();
-      const seat = new T.Mesh(new T.BoxGeometry(2.0, 0.12, 0.55), sm(K, 0x8d929c)); seat.position.y = 0.44; b.add(seat);
-      const bk = new T.Mesh(new T.BoxGeometry(2.0, 0.46, 0.1), sm(K, 0x8d929c)); bk.position.set(0, 0.72, -0.24); b.add(bk);
-      for (const lx of [-0.8, 0.8]) { const lg = new T.Mesh(new T.BoxGeometry(0.14, 0.44, 0.5), sm(K, 0x6f747d)); lg.position.set(lx, 0.22, 0); b.add(lg); }
-      add(b, o.x, o.z, faceC(o.x, o.z));
-    } else {
-      const pot = new T.Mesh(sg(K).cyl, sm(K, 0xb5651d)); pot.scale.set(1.05, 0.5, 1.05); add(pot, o.x, o.z, 0, 0.25);
-      for (let i = 0; i < 2; i++) {
-        const fl = new T.Mesh(sg(K).sph, sm(K, FLOWERS[(i + 1) % 4])); fl.scale.setScalar(0.4);
-        add(fl, o.x + (i ? 0.22 : -0.2), o.z + (i ? -0.15 : 0.18), 0, 0.62);
-      }
-    }
-  }
-  // corner slide + balloons, pure decoration tucked against the fence
-  const slide = new T.Group();
-  for (const lx of [-0.4, 0.4]) { const rail = new T.Mesh(new T.BoxGeometry(0.09, 1.5, 0.09), sm(K, 0xd8483c)); rail.position.set(lx, 0.75, -0.7); slide.add(rail); }
-  const plat = new T.Mesh(new T.BoxGeometry(1.0, 0.1, 0.8), sm(K, 0x4fa3e8)); plat.position.y = 1.45; slide.add(plat);
-  const chute = new T.Mesh(new T.BoxGeometry(0.72, 0.08, 2.3), sm(K, 0xffd23f)); chute.position.set(0, 0.8, 0.55); chute.rotation.x = 0.62; slide.add(chute);
-  add(slide, -Y - 1.8, -5, faceC(-Y - 1.8, -5) + Math.PI);
-  for (let i = 0; i < 3; i++) {
-    const bl = new T.Mesh(sg(K).sph, sm(K, [0xff5d5d, 0x4fa3e8, 0xffd23f][i])); bl.scale.set(0.55, 0.65, 0.55);
-    const u = Y + 1.3 + i * 0.7, c = -6, hgt = 1.7 + i * 0.25;
-    add(bl, u, c, 0, hgt);
-    const str = new T.Mesh(sg(K).cyl, sm(K, 0xdddddd)); str.scale.set(0.02, hgt - 0.2, 0.02); add(str, u, c, 0, (hgt - 0.2) / 2 + 0.1);
-    st.bal.push({ m: bl, h: hgt, o: i * 2.1 });
-  }
-  // the teacher watches from the fence edge; the class runs around her yard
-  st.co = add((K.realPerson && K.realPerson(0x6fa8dc, 'Cô giáo')) || new T.Group(), Y + 1.5, 3.2, faceC(Y + 1.5, 3.2));
-  // fixed camera: the whole 26x26 yard fills the screen, Minh is the head of the snake
+  // the kindergarten yard itself lives in hinh_m38.js: painted tile floor, pencil-colour
+  // fence with the MẦM NON HOA SEN gate, classroom row, slide, seesaw, swing, đu quay,
+  // cây bàng trees and a balloon bunch — one animated group, ~15 draw calls total
+  st.hin = yardScene(K, FH, OBST);
+  st.hin.g.position.set(p0.x, y, p0.z); st.hin.g.rotation.y = face;
+  K.ctx.scene.add(st.hin.g); st.mine.push(st.hin.g);
+  // the teacher bustles at the gate, waving the class in (she bounces in pose())
+  st.co = add((K.realPerson && K.realPerson(0x6fa8dc, 'Cô giáo')) || new T.Group(), 2.6, -(FH - 0.9), face);
+  blobShadow(K, st.co, 1.0);
+  st.coTag = (K.tag && K.tag('!')) || null;
+  if (st.coTag) { st.coTag.scale.multiplyScalar(0.9); K.ctx.scene.add(st.coTag); st.mine.push(st.coTag); }
+  // fixed camera, pulled in as close as the whole yard allows: with the bigger kids
+  // everyone reads ~1.5x larger than before, gate and classroom row still in frame
   st.stand = { x: p0.x, z: p0.z };
-  const cam = at(0, 11.4), look = at(0, 0.9);
-  st.camY = y + 14.2;
+  const cam = at(0, 9.9), look = at(0, 2.0);
+  st.camY = y + 9.2;
   st.cam = { p: [cam.x, st.camY, cam.z], l: [look.x, y, look.z], rongran: true };
   K.ctx.freeCam = st.cam;
   K.setBeacon([]);
   st.off = keys(st, K);
   placeMinh(st, K);
+  // Minh wears the paper dragon head; a silk tail flaps behind her (look only)
+  try {
+    const pg = pl.group, head = pg && pg.getObjectByName && pg.getObjectByName('Head');
+    if (head) {
+      const hold = new T.Group(); hold.scale.setScalar(0.01);
+      let ws = 1; for (let n = head; n; n = n.parent) ws *= n.scale.y;   // world scale above the bone (armature carries 100)
+      hold.position.y = 0.14 / (ws || 1);   // bone units: 0.14 m above the neck in world metres
+      hold.add(new T.Mesh(dragonHead(K), vcMat(K)));
+      head.add(hold); st.dhead = hold;
+    }
+    st.silk = silk(K);
+    st.silk.mesh.position.set(0, 0.86, -0.08); st.silk.mesh.rotation.x = 0.16;
+    pg.add(st.silk.mesh);
+    blobShadow(K, pg, 1.05);
+  } catch (e) { /* headless */ }
 }
 
 // ---------------------------------------------------------------- keys (only the four arrows are swallowed)
@@ -344,12 +338,41 @@ function word(st, K, text, p, h, sc) {
 }
 // head/hand bones carry scale 100 and the wrapper 0.01 cancels it, so everything
 // added under them is in metres (same rule as story_cast piece())
-function addHat(K, g, seed) {
+function addHat(K, g, seed) {   // cap + animal ears: bear / rabbit / cat / fox by seed
   const head = g.getObjectByName('Head'); if (!head) return;
-  const hold = new K.THREE.Group(); hold.scale.setScalar(0.01);
-  const cap = new K.THREE.Mesh(sg(K).sph, sm(K, KSHIRT[(seed * 5 + 3) % KSHIRT.length]));
-  cap.scale.set(0.34, 0.3, 0.34); cap.position.y = 0.17; hold.add(cap);
+  const T = K.THREE;
+  const hold = new T.Group(); hold.scale.setScalar(0.01);
+  const col = KSHIRT[(seed * 5 + 3) % KSHIRT.length];
+  const cap = new T.Mesh(sg(K).sph, sm(K, col));
+  cap.scale.set(0.21, 0.16, 0.21); cap.position.y = 0.2; hold.add(cap);   // small beanie, not a balloon
+  const ear = (x, y, z, sc, rz, cone) => {
+    const e = new T.Mesh(cone ? new T.CylinderGeometry(0, 0.09, 0.2, 6) : sg(K).sph, sm(K, col));
+    e.scale.set(sc[0], sc[1], sc[2]); e.position.set(x, y, z); if (rz) e.rotation.z = rz; hold.add(e);
+  };
+  const kind = ((seed % 4) + 4) % 4;
+  if (kind === 0) { ear(-0.13, 0.3, 0, [0.1, 0.1, 0.1]); ear(0.13, 0.3, 0, [0.1, 0.1, 0.1]); }   // bear
+  else if (kind === 1) { ear(-0.08, 0.32, 0, [0.06, 0.22, 0.06], 0.24); ear(0.08, 0.32, 0, [0.06, 0.22, 0.06], -0.24); } // rabbit
+  else if (kind === 2) { ear(-0.11, 0.33, 0, [1, 1, 1], 0.3, true); ear(0.11, 0.33, 0, [1, 1, 1], -0.3, true); }          // cat
+  else { ear(-0.12, 0.31, 0, [0.07, 0.15, 0.05], 0.5); ear(0.12, 0.31, 0, [0.07, 0.15, 0.05], -0.5); }                    // fox
   head.add(hold);
+}
+function addPack(K, g, seed) {   // little backpack on the chest bone, like the 'bag' piece
+  const chest = g.getObjectByName('Chest'); if (!chest) return;
+  const T = K.THREE;
+  const hold = new T.Group(); hold.scale.setScalar(0.01);
+  const col = [0x4fa3e8, 0x66c26a, 0xf28c28, 0xc77dff][((seed % 4) + 4) % 4];
+  const pack = new T.Mesh(new T.BoxGeometry(0.24, 0.28, 0.13), sm(K, col));
+  pack.position.set(0, -0.02, -0.17); hold.add(pack);
+  const flap = new T.Mesh(new T.BoxGeometry(0.25, 0.09, 0.14), sm(K, 0xf6ecd2));
+  flap.position.set(0, 0.09, -0.17); hold.add(flap);
+  chest.add(hold);
+}
+function chainArm(K, g, k) {   // sleeve reaching forward: the kid in front's shirt, held for real
+  const T = K.THREE;
+  const arm = new T.Mesh(new T.BoxGeometry(0.07, 0.07, 0.8), sm(K, k.col));
+  arm.position.set(0.13, 1.06, 0.44); arm.rotation.x = 0.5;   // thin sleeve sloping down to the next shirt
+  arm.visible = false;         // pose() shows it only while the kid rides the chain
+  g.add(arm); g.userData.arm = arm;
 }
 function beoGear(K, g) {   // rabbit-ear hat + milk carton, local to this mission only
   const T = K.THREE, head = g.getObjectByName('Head'), hand = g.getObjectByName('HandR');
@@ -371,10 +394,11 @@ function kidGroup(st, K, k) {
   if (!g) {
     const T = K.THREE;
     g = (K.realPerson && K.realPerson(k.col, k.beo ? 'Béo' : '')) || new T.Group();
-    g.scale.setScalar(k.beo ? 1.05 : 0.88);
-    const hd = g.getObjectByName && g.getObjectByName('Head'); if (hd) hd.scale.multiplyScalar(k.beo ? 1.25 : 1.55);   // big heads read as children
+    g.scale.setScalar(k.beo ? 1.12 : 1.0);   // toddler-sized model, read as a child by the big head
+    const hd = g.getObjectByName && g.getObjectByName('Head'); if (hd) hd.scale.multiplyScalar(k.beo ? 1.35 : 1.75);   // big heads read as children
     K.ctx.scene.add(g); st.mine.push(g); st.vis[k.id] = g;
-    if (k.beo) beoGear(K, g); else addHat(K, g, k.id);
+    if (k.beo) beoGear(K, g); else { addHat(K, g, k.id); addPack(K, g, k.id); chainArm(K, g, k); }
+    blobShadow(K, g, k.beo ? 1.0 : 0.85);
   }
   return g;
 }
@@ -413,6 +437,8 @@ function pose(st, K, h) {
   for (const k of G.kids) {   // roamers: running, hiding, chasing butterflies
     const g = kidGroup(st, K, k), p = at(k.x, k.z);
     g.position.set(p.x, f.y, p.z); if (g.rotation.x) g.rotation.x = 0;   // back on their feet after a fall
+    if (g.userData.arm) g.userData.arm.visible = false;                  // not holding anyone while roaming
+    if (g.userData.sh) g.userData.sh.rotation.x = -Math.PI / 2 - g.rotation.x;
     if (k.butterfly) {
       let b = st.bfly[k.id];
       if (!b) { b = new T.Mesh(sg(K).sph, sm(K, 0xfff2a8)); b.scale.set(0.17, 0.1, 0.13); K.ctx.scene.add(b); st.mine.push(b); st.bfly[k.id] = b; }
@@ -435,8 +461,19 @@ function pose(st, K, h) {
       yy = f.y + Math.abs(Math.sin(st.time * 9 - i * 0.65)) * 0.055;
     }
     g.position.set(wp.x, yy, wp.z);
+    if (g.userData.arm) g.userData.arm.visible = G.phase !== 'oa';   // shirts held for real
+    if (g.userData.sh) g.userData.sh.rotation.x = -Math.PI / 2 - g.rotation.x;
   }
-  for (const b of st.bal) b.m.position.y = f.y + b.h + Math.sin(st.time * 2 + b.o) * 0.09;
+  if (st.hin) st.hin.update(st.time);   // seesaw rocking, đu quay spinning, swing, balloons
+  if (st.co) {   // the teacher bustles at the gate: little bounce + wobble, '!' over her head
+    st.co.position.y = f.y + Math.abs(Math.sin(st.time * 5)) * 0.05;
+    st.co.rotation.z = Math.sin(st.time * 5) * 0.05;
+    if (st.coTag) {
+      st.coTag.position.set(st.co.position.x, f.y + 2.15 + Math.sin(st.time * 3) * 0.08, st.co.position.z);
+      st.coTag.visible = !st.won;
+    }
+  }
+  if (st.silk) st.silk.update(st.time, speedOf(G));
   st.cam.p[1] = st.camY + st.bounce + (G.shake > 0 ? (Math.random() - 0.5) * 0.5 * G.shake : 0);
   st.bounce = Math.max(0, st.bounce - h * 0.9);
   for (let i = st.drops.length - 1; i >= 0; i--) {
@@ -456,17 +493,28 @@ export function tick(h, st, def, K) {
   placeMinh(st, K); pose(st, K, h);
 }
 export function hud(st, def, en) {
-  const G = (st && st.G) || { line: [] };
+  const G = (st && st.G) || { line: [] }, n = G.line.length;
   return {
-    prog: en ? 'Class ' + G.line.length + '/' + KIDS : 'Cả lớp ' + G.line.length + '/' + KIDS,
-    bar: G.line.length / KIDS,
+    prog: n > KIDS ? (en ? 'The whole class is here!' : 'Đủ cả lớp rồi!')
+      : n === KIDS ? (en ? '14/14 · one more kid!' : 'Đủ 14/14 · còn một cháu nữa!')
+      : (en ? 'Class ' + n + '/' + KIDS : 'Cả lớp ' + n + '/' + KIDS),
+    bar: Math.min(1, n / KIDS),
   };
 }
 export function end(st, def, K) {
   st.over = true; if (st.off) { st.off(); st.off = () => {}; }
   if (K.ctx.freeCam && K.ctx.freeCam.rongran) K.ctx.freeCam = null;
   for (const id in st.vis || {}) { const g = st.vis[id]; if (g && g.parent) g.parent.remove(g); }
-  st.vis = {}; st.bfly = {}; st.bal = [];
+  st.vis = {}; st.bfly = {};
+  if (st.veh && st.veh.group) st.veh.group.visible = true;   // the scooter comes back
+  if (st.silk) {
+    try { if (st.silk.mesh.parent) st.silk.mesh.parent.remove(st.silk.mesh); st.silk.dispose(); } catch (e) { /* headless */ }
+    st.silk = null;
+  }
+  if (st.dhead) {
+    try { if (st.dhead.parent) st.dhead.parent.remove(st.dhead); } catch (e) { /* headless */ }
+    st.dhead = null;
+  }
   for (const m of [...(st.mine || []), ...(st.drops || [])]) if (m && m.parent) m.parent.remove(m);
   const pl = K.ctx.player, ps = pl && pl.state;   // home to the giver spot, unless he fainted
   if (st.back && ps && !ps.dead && st.stand && Math.hypot(ps.x - st.stand.x, ps.z - st.stand.z) < 40) {
