@@ -1379,7 +1379,7 @@ export function buildTraffic(THREE, city, opts = {}) {
           // inverted for half the traffic: followers paired with followers)
           let d = (b.t - a.t) * E[k].len * a.dir;
           if (d <= 0 || d > 14) continue;
-          if (Math.abs(b.lat * b.dir - a.lat * a.dir) > 2.5) continue;  // other lane
+          if (Math.abs(b.lat * b.dir - a.lat * a.dir) > (a.jam && b.jam ? 1.05 : 2.5)) continue;  // other lane
           if (a.fcD == null || d < a.fcD) a.fcD = d;   // nearest leader: the gap rule below keeps >= 4.2 m
           // VIEC item 4: queue gap floor — a leader closer than 3 m with its
           // brakes on means bodies are squeezing together; ease the follower
@@ -1434,7 +1434,7 @@ export function buildTraffic(THREE, city, opts = {}) {
           for (let jj = 0; jj < outBucket.length; jj++) {
             const b = outBucket[jj];
             if (o.fromA ? b.dir !== 1 : b.dir !== -1) continue;   // must travel away from the node
-            if (Math.abs(b.lat * b.dir - a.lat * a.dir) > 2.5) continue;  // other lane
+            if (Math.abs(b.lat * b.dir - a.lat * a.dir) > (a.jam && b.jam ? 1.05 : 2.5)) continue;  // other lane
             const dJ = o.fromA ? b.t * ej.len : (1 - b.t) * ej.len;
             const d = dEnd + dJ;
             if (d > 30) continue;
@@ -1485,7 +1485,7 @@ export function buildTraffic(THREE, city, opts = {}) {
           for (let jj = 0; jj < outBucket.length; jj++) {
             const b = outBucket[jj];
             if (o.fromA ? b.dir !== 1 : b.dir !== -1) continue;   // travelling away
-            if (Math.abs(b.lat * b.dir - a.lat * a.dir) > 2.5) continue;  // other lane
+            if (Math.abs(b.lat * b.dir - a.lat * a.dir) > (a.jam && b.jam ? 1.05 : 2.5)) continue;  // other lane
             const dJ = o.fromA ? b.t * ej.len : (1 - b.t) * ej.len;
             const d = dAhead + dJ;
             if (d > 13) continue;
