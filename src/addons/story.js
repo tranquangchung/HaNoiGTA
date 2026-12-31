@@ -37,7 +37,10 @@ function plainTitle(s) {
 
 // VIEC 37 bài: bỏ thẻ chương — chỉ còn normalize save (đọc save cũ không lỗi).
 function reconcileDone(save) {
+  // VIEC lỗi 8: mọi trường mảng phải là mảng thật — save cũ/corrupt có thể chứa
+  // null/object (vd cardSeen: null) làm debug.info() ném khi gọi .slice()
   if (!Array.isArray(save.done)) save.done = [];
+  if (!Array.isArray(save.cardSeen)) save.cardSeen = [];
   if (!Array.isArray(save.paid)) save.paid = [];
   // done cũ chứa id bài đã bỏ (13 bài) — lọc để đếm "x/37" không vượt quá 37
   const valid = new Set();
@@ -190,6 +193,39 @@ export function create(ctx) {
   // Cờ nhỏ không rửa khung hình khi tới gần nên không cần fade theo khoảng cách
   // nữa; từ xa lớp dẫn đường LOI #40 (mark màn hình + số mét + route) lo phần đó.
   function fadeBeacons() { /* no-op từ 2026-12-26: marker là cờ/vạch, không phát sáng */ }
+  // VIEC lỗi 6: cột cờ không xuyên người giao việc / người nhận. Nếu có người
+  // (NPC story userData.npc hoặc khách đang đứng) gần chỗ định cắm cờ thì dời
+  // HÌNH CỜ lệch sang bên 1,1 m vuông góc hướng player->người (thử 2 phía, chỉ
+  // chỗ ngoài lòng đường, không nước, không collider). Điểm đích logic, bản đồ,
+  // khoảng cách KHÔNG đổi — chỉ dời vật cờ.
+  function nudgeFlag(bx, bz) {
+    const c = ctx.city || {};
+    const people = [];
+    for (const o of propObjs) if (o && o.parent && o.userData && o.userData.npc) people.push(o.position);
+    for (const p of paxes) if (p && !p.gone && p.grp && p.grp.visible && p.st !== 'seat' && p.st !== 'climb') people.push(p.grp.position);
+    let hit = null, hd = 1.8;
+    for (const pos of people) {
+      const dd = Math.hypot(pos.x - bx, pos.z - bz);
+      if (dd < hd) { hd = dd; hit = pos; }
+    }
+    if (!hit) return { x: bx, z: bz };
+    let dx = bx - px(), dz = bz - pz();
+    const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+    const okSpot = (x, z) => {
+      try {
+        if (typeof c.offRoad === 'function' && c.offRoad(x, z) < 0.8) return false;
+        if (c.waterAt && c.waterAt(x, z)) return false;
+        const near = c.colliders && c.colliders.query ? c.colliders.query(x, z, 0.65) : null;
+        if (near && near.length) return false;
+      } catch (e) { return false; }
+      return Math.hypot(hit.x - x, hit.z - z) >= 0.9;
+    };
+    for (const s of [1, -1]) {
+      const x = bx - dz * 1.1 * s, z = bz + dx * 1.1 * s;
+      if (okSpot(x, z)) return { x, z };
+    }
+    return { x: bx, z: bz };
+  }
   function setBeacon(list) { // list: [{x,z,color,h,label?,guide?,gate?,paint?}]
     for (const b of beacons) dropProp(b);
     beacons.length = 0;
@@ -212,9 +248,10 @@ export function create(ctx) {
         // nhiệm vụ tương tác. Không tìm được mép (giữa cầu) thì chỉ có vạch sơn.
         const kp = kerbSpot(ctx.city, d.x, d.z, px(), pz());
         if (kp) {
+          const np = nudgeFlag(kp.x, kp.z);   // VIEC lỗi 6: cờ lệch khỏi người
           const pf = makeFlag(THREE, col);
-          pf.rotation.y = Math.atan2(px() - kp.x, pz() - kp.z);
-          addProp(pf, kp.x, kp.z);
+          pf.rotation.y = Math.atan2(px() - np.x, pz() - np.z);
+          addProp(pf, np.x, np.z);
           beacons.push(pf);
         }
       } else if (d.gate) {
@@ -229,7 +266,8 @@ export function create(ctx) {
         // VIEC round 2: cắm mép đường PHÍA người chơi đang tới, mặt cờ hướng về phía đó
         const ks = kerbSpot(ctx.city, d.x, d.z, px(), pz());
         if (ks) {
-          b = makeFlag(THREE, col); bx = ks.x; bz = ks.z;
+          const ns = nudgeFlag(ks.x, ks.z);   // VIEC lỗi 6: cờ lệch khỏi người
+          b = makeFlag(THREE, col); bx = ns.x; bz = ns.z;
           b.rotation.y = Math.atan2(px() - bx, pz() - bz);
           // VIEC round 2 #2: chỗ phải dừng thêm ô sơn chữ nhật 2,5 x 4 m dưới đích
           const pm = makePaint(THREE, col);
@@ -806,7 +844,7 @@ export function create(ctx) {
   ctx.storyCast = cast;
   function makeNpc(shirtColor, bag, who) {
     const person = cast.make(shirtColor, bag, who);
-    if (person) return person;
+    if (person) { person.userData.npc = true; return person; }   // VIEC lỗi 6: cờ không xuyên người
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.78, 8),
       new THREE.MeshLambertMaterial({ color: shirtColor }));
@@ -827,6 +865,7 @@ export function create(ctx) {
       satchel.position.set(0.3, 1.0, 0.1);
       g.add(satchel);
     }
+    g.userData.npc = true;   // VIEC lỗi 6
     return g;
   }
 
@@ -978,6 +1017,19 @@ export function create(ctx) {
       if (p.gone) return;
       const v = pst().vehicle;
       const g = p.grp;
+      // VIEC lỗi 2: khách không ngồi trên xe mà đứng dưới nước (kẹt giữa hồ) quá
+      // 1,5 s thì kéo lên chỗ khô gần Minh nhất — sửa ở bộ dùng chung nên mọi bài hết
+      if (p.st !== 'seat' && ctx.city && ctx.city.waterAt && ctx.city.waterAt(g.position.x, g.position.z)) {
+        p.wetT = (p.wetT || 0) + dt;
+        if (p.wetT > 1.5) {
+          p.wetT = 0;
+          const s = clearSpot(ctx.city, px(), pz(), 0.5, 120);
+          if (s) {
+            p.respawn(s.x, s.z);
+            toast('Khách bơi vào bờ rồi, ướt như chuột. Đón lại đi!', 'The passenger swam ashore, soaked like a rat. Go pick them up!', '#8aff6a');
+          }
+        }
+      } else p.wetT = 0;
       // the driver died and came back somewhere else (off the rails, out of the
       // lake): the passengers wait beside them, not where the accident was
       if (p.lostT > 0 && !pDead() && (p.st === 'idle' || p.st === 'off')) {
@@ -2000,6 +2052,18 @@ export function create(ctx) {
     // objective is the green pickup point or the cyan waypoint — charging at the
     // bridge while John's turn points are still unpassed did nothing at all.
     const list = [];
+    // VIEC lỗi 1: John chưa ngồi trên xe (bỏ quên giữa đường) thì cờ trỏ về chỗ
+    // anh ấy; ngồi lại lên xe rồi mới trỏ đích/điểm chỉ như cũ. John đứng yên
+    // nên chỉ dựng lại cờ khi đổi trạng thái hoặc anh ấy đi quá 3 m.
+    const hj = st.h;
+    if (!st.pickPhase && hj && !hj.gone && hj.st !== 'seat' && !st.dropping) {
+      const jx = hj.grp.position.x, jz = hj.grp.position.z, b0 = st.bcn;
+      if (b0 && b0.st === hj.st && Math.hypot(jx - b0.x, jz - b0.z) < 3) return;
+      st.bcn = { x: jx, z: jz, st: hj.st };
+      setBeacon([{ x: jx, z: jz, color: 0x8aff6a, h: 14, label: 'Đón lại John' }]);
+      return;
+    }
+    st.bcn = null;
     // LOI #40 item 2: label cho sao/trên map + mark màn hình — bảng nhiệm vụ tự nói rõ đích
     if (st.final) list.push({ x: st.dest.x, z: st.dest.z, color: KIT.uiGold, h: 30, label: st.dest.name || '' });
     if (st.pickPhase) list.push({ x: st.pick.x, z: st.pick.z, color: 0x8aff6a, h: 14, label: 'Đón John (khách Tây)' });
@@ -2380,10 +2444,26 @@ export function create(ctx) {
       }
       return;
     }
+    // VIEC lỗi 1: sau pha đón còn John (st.h) mà không ở 'seat' — bỏ quên giữa
+    // đường, xuống xe bị tụt — thì dừng hết tiến độ: không tính waypoint, không
+    // mở thoại, không succeed (trừ lúc đang dropping). Đón lại được khi John
+    // idle/wait, Minh ngồi xe máy đi chậm lại gần < 13 m; nhắc mỗi 8 s một lần,
+    // cờ trên bản đồ trỏ về chỗ John. Headless (st.h null) giữ nguyên như cũ.
+    const hh = st.h;
+    if (hh && !hh.gone && hh.st !== 'seat' && !st.dropping) {
+      st.nagT = (st.nagT || 0) - h;
+      if (st.nagT <= 0) {
+        st.nagT = 8;
+        toast('Bỏ quên John rồi! Quay lại đón anh ấy đã.', 'You left John behind! Go back and pick him up.', '#ffd166');
+      }
+      if ((hh.st === 'idle' || hh.st === 'wait') && onScooter() && pSpd() < 9 &&
+        Math.hypot(hh.grp.position.x - px(), hh.grp.position.z - pz()) < 13) hh.board({});
+      updateTaxiBeacon();
+      return;
+    }
     if (st.final) {
       // phải dừng hẳn sát đích mới thả khách, chạy ngang qua không tính
       if (dist(st.dest.x, st.dest.z) < 9 && pSpd() < 2) {
-        const hh = st.h;
         if (!st.dropping && hh && !hh.gone && hh.st === 'seat') {
           st.dropping = true;
           // LOI #56: John xuống xe, bước vào lề rồi mới kết cuốc

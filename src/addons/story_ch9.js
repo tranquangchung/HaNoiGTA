@@ -466,7 +466,9 @@ export const TYPES = {
       const ps = pl.state || pl;
       const onCar = !ps.onFoot && !!ps.vehicle && (!v || ps.vehicle === v);
       const wrongVeh = !ps.onFoot && !!ps.vehicle && v && ps.vehicle !== v;
-      if (wrongVeh && st.t - st.nagT > 6) {
+      // VIEC lỗi 4c: chỉ nhắc "nhầm xe" sau khi Minh ĐÃ từng ngồi lên xe thuê
+      if (onCar) st.sawVeh = true;
+      if (st.sawVeh && wrongVeh && st.t - st.nagT > 6) {
         st.nagT = st.t;
         K.toast('Nhầm xe rồi, quay lại cái xe trắng!',
           "That's not the rental car — get back to the white one!", '#ffd166');
@@ -484,6 +486,17 @@ export const TYPES = {
         st.lastLeg = i; st.lastBx = tx; st.lastBz = tz;
         K.setBeacon([{ x: tx, z: tz, color: tcol, h: 2.2 }]);
       }
+      // VIEC lỗi 4b: khách vừa định lên xe (toBike/climb) mà tụt lại vì xe chạy xa
+      // -> nhắc đứng yên cho lên xe, tối đa 1 lần/6 s
+      if (onCar && st.brd != null && st.paxL[st.brd]) {
+        const pb = st.paxL[st.brd], sb = pb.st;
+        if ((st.brdPrev === 'toBike' || st.brdPrev === 'climb') && (sb === 'wait' || sb === 'idle' || sb === 'home')
+            && st.t - (st.giveT || -99) > 6) {
+          st.giveT = st.t;
+          K.toast('Khoan đã! Đứng yên cho người ta lên xe chứ!', 'Hold on! Let the person board the car!', '#ffd166');
+        }
+        st.brdPrev = sb;
+      }
       if (!onCar || K.speed() >= 2) return;
       const d = K.dist(tx, tz);
       if (i >= 6) {
@@ -494,9 +507,10 @@ export const TYPES = {
         const q = P.pax[i / 2];
         const p = st.paxL[i / 2];
         if ((p.st === 'wait' || p.st === 'idle') && d <= P.pickR) {
-          st.i++;
           K.toast('Đón ' + q.name + ' lên xe…', 'Picking up ' + q.name + '…', '#8aff6a');
-          if (p.board) p.board({ onSeated: () => K.talk([{ sp: q.name, vi: q.pick }]) });
+          // VIEC lỗi 4a: st.i++ chỉ khi khách NGỒI YÊN (onSeated) — vừa gọi board thì chưa
+          st.brd = i / 2; st.brdPrev = null;
+          if (p.board) p.board({ onSeated: () => { st.i++; st.brd = null; K.talk([{ sp: q.name, vi: q.pick }]); } });
         }
       } else {
         const q = P.pax[(i - 1) / 2];

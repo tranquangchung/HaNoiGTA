@@ -646,7 +646,9 @@ export function create(ctx) {
       M.red.emissiveIntensity = on ? 1.6 : 0.1; M.blue.emissiveIntensity = on ? 0.1 : 1.6;
     }
     drawHeli(dt);
-    drawStars();
+    // VIEC lỗi 7: 50_hud.js giờ tự vẽ đủ 5 sao (sáng theo tier>=4 ? tier : stars) —
+    // hàng pu-star clone ở đây sẽ chồng sao 4-5 thành 7 sao, nên không gọi nữa
+    // drawStars();
   }
 
   // register sighting sources with wanted.js (roadblock officers + helicopter)

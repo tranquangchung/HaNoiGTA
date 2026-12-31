@@ -339,7 +339,8 @@ export function createHUD(ctx) {
     const heatRow = h('div', 'sh-panel', tl); heatRow.id = 'sh-heat';
     el.heatLab = h('span', 'lab', heatRow, 'HEAT');
     el.stars = [];
-    for (let i = 0; i < 3; i++) el.stars.push(h('span', 'sh-star', heatRow, STAR_SVG));
+    // VIEC lỗi 7: đầy 5 sao — truy nã thật lên tới 5 (pursuit level), bảng cũ chỉ 3
+    for (let i = 0; i < 5; i++) el.stars.push(h('span', 'sh-star', heatRow, STAR_SVG));
     // health bar (gate 2): reads player.state.health
     const hpRow = h('div', 'sh-panel', tl); hpRow.id = 'sh-health';
     el.hpLab = h('span', 'lab', hpRow, 'MÁU');
@@ -1071,7 +1072,10 @@ export function createHUD(ctx) {
       curTicketVis = tVis;
       el.ticket.style.display = tVis ? 'flex' : 'none';
     }
-    const heat = ps ? clamp(Math.round(ps.heat || 0), 0, 3) : 0;
+    // VIEC lỗi 7: sáng theo mức truy nã THẬT — tier (pursuit level) khi >= 4,
+    // không thì stars (heat, cap 3); trước đây kẹp cứng 0..3 nên mất sao 4-5
+    const lvlRaw = pol ? (pol.tier >= 4 ? pol.tier : pol.stars) : 0;
+    const heat = clamp(Math.round(lvlRaw || 0), 0, 5);
     el.stars.forEach((s, i) => s.classList.toggle('on', i < heat));
     // health bar
     const hp = ps && typeof ps.health === 'number' ? clamp(ps.health, 0, 100) : 100;

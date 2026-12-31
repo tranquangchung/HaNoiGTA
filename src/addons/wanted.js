@@ -229,7 +229,21 @@ export function create(ctx) {
     if (!ctx.state.started) return;
     const heat = police.heat;
     if (heat <= 0.001 || ps.dead) {
-      if (mode !== 'none') endWanted(false);
+      if (mode !== 'none') {
+        // VIEC lỗi 5: sao tắt vì NGUỘI DẦN phải đi qua đúng đường thoát của
+        // wanted.js — endWanted(true) cho toast 'THOÁT TRUY NÃ' đúng MỘT lần.
+        // 34_police.js:517 xoá đuổi trước khi tới đây nên trước nay im lặng.
+        // Bị bắt / nộp phạt / chết / đang giữa nhiệm vụ truyện thì thôi, không toast.
+        const nowMs = Date.now();
+        const busted = !!(police.lastBust && nowMs - police.lastBust.at < 3000);
+        const ticketed = !!(police.lastTicket && nowMs - police.lastTicket.at < 3000);
+        let mission = false;
+        try {
+          const st = window.GH && window.GH.story;
+          if (st) mission = typeof st.busy === 'function' ? !!st.busy() : !!st.isActive();
+        } catch (e) { mission = false; }
+        endWanted(!(!!ps.dead || busted || ticketed || mission));
+      }
       return;
     }
     if (mode === 'none') {
