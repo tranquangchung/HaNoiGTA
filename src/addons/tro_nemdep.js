@@ -889,6 +889,7 @@ export function mount(K, opts) {
   };
 
   const addon = {
+    minigame: true,   // stands still while the game is paused (main.js)
     id: 'nemdep',
     frame(dtIn) {
       const d = (typeof dtIn === 'number' && dtIn > 0) ? Math.min(dtIn, 1) : 0.016;

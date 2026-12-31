@@ -943,7 +943,8 @@ export const TYPES = {
         // (Đồng hồ/hoảng loạn đã đóng băng từ lúc alight nên tiền bo chốt đúng lúc tới.)
         const finish = () => {
           const tip = Math.round((P.tipBase * (1 - 0.75 * st.panic / 100)) / 1000) * 1000;
-          if (tip > 0) {
+          // B3: tip only on the FIRST win (same save.paid gate as succeed)
+          if (tip > 0 && K.save.paid.indexOf(def.id) < 0) {
             K.addMoney(tip);
             K.toast('Tiền bo: +' + Math.round(tip / 1000) + 'k — hoảng loạn ' +
               Math.round(st.panic) + '%',

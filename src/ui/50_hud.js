@@ -251,7 +251,9 @@ export function createHUD(ctx) {
       '@media (max-height:650px){#sh-toasts-corner{top:270px;left:372px;width:min(240px,30vw)}}',
       // VIEC code151 #8: at <=600px tall the board shifts right (story.js) into
       // this corner stack's slot — drop it below every cluster instead
-      '@media (max-height:600px){#sh-toasts-corner{top:412px}}',
+      // item 6 (2026-12-31): at 900x560 the stack sat at top:412 and grew past
+      // the bottom edge — cap it so extra toasts clip instead of falling off-screen
+      '@media (max-height:600px){#sh-toasts-corner{top:412px;max-height:132px;overflow:hidden}}',
       '@keyframes sh-toast-in-l{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}',
       // VIEC code71: the old #sh-feed Phây board is removed — the always-visible
       // phone dock (phone.js, bottom-left) took over that exact spot. The

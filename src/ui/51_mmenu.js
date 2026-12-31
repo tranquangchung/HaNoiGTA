@@ -781,6 +781,13 @@ export function createMissionMenu(ctx) {
     if (entry.kind === 'story') {
       const m = entry.m, st = entry.st;
       const busy = !!(ctx.story && ctx.story.isActive && ctx.story.isActive());
+      // item 5: while a talk box is open (phase 'talk'/'post') toggleFlag() always
+      // returns false — the board wrongly toasted "Đã cất cờ". Block with the right
+      // message instead (same wording the pick branch below uses).
+      if (!busy && ctx.story && ctx.story.busy && ctx.story.busy()) {
+        toastIt('Nói chuyện xong đã rồi chọn nhé', 'Finish the talk first', 0xef5350);
+        return;
+      }
       if (busy && st === 'done') {       // a replay would throw the running mission away
         toastIt('Đang làm nhiệm vụ khác — làm xong hoặc bấm "Bỏ nhiệm vụ đang làm" trước', 'Finish or drop the current mission first', 0xef5350);
         return;

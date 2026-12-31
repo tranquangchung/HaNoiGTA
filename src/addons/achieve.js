@@ -170,7 +170,7 @@ export function create(ctx) {
   const addon = (id) => (ctx.addons || []).find((a) => a && a.id === id) || null;
   const val = (o, k) => { try { const v = o && o[k]; return typeof v === 'function' ? v.call(o) : v; } catch { return undefined; } };
   function lifeStats() { const l = addon('life'); const s = l && val(l, 'stats'); return s && s.stats ? s.stats : null; }
-  let last = null, wasOnFoot = true, wasDead = false, maxStars = 0, lastBusted = null, racePhase = 'idle';
+  let last = null, wasOnFoot = true, firstPoll = true, wasDead = false, maxStars = 0, lastBusted = null, racePhase = 'idle';
   let fireT = 0;
   function poll() {
     const P = ctx.player, ps = P && P.state;
@@ -195,8 +195,11 @@ export function create(ctx) {
     } else if (!(Math.abs(s.z + 160) < 40 && s.x > 900 && s.x < 1420)) S.seen.lbW = 0;
     last = { x: s.x, z: s.z, v: !!v };
     if (v) setMax('topKmh', Math.abs(s.speed || 0) * 3.6);
-    if (v && wasOnFoot) add('rides', 1);
+    // B8: the game spawns Minh ALREADY mounted (startGame attaches the scooter) —
+    // the first poll must not count that as a ride; only a real dismount+remount does.
+    if (v && wasOnFoot && !firstPoll) add('rides', 1);
     wasOnFoot = !v;
+    firstPoll = false;
     if (ps.dead && !wasDead) { add('deaths', 1); maxStars = 0; }   // going down wipes the stars: that is no escape
     wasDead = !!ps.dead;
     setMax('maxMoney', ps.money || 0);

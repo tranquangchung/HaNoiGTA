@@ -62,6 +62,12 @@ export function create(ctx) {
 
   // ---------------- shared materials / geometry ----------------
   const matCache = new Map();
+  const nightMats = [];   // LOI 8d: glazing that must glow warm at night like the city shader windows
+  const winMat = (c) => {
+    let m = matCache.get('w' + c);
+    if (!m) { m = new THREE.MeshLambertMaterial({ color: c, emissive: 0xffb45e, emissiveIntensity: 0 }); matCache.set('w' + c, m); nightMats.push(m); }
+    return m;
+  };
   const lam = (c) => {
     let m = matCache.get(c);
     if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); matCache.set(c, m); }
@@ -425,9 +431,9 @@ export function create(ctx) {
     box(g, trim, 2.2, 0.14, 0.14, 0, 2.32, 4.06);               // door lintel
     box(g, trim, 3.0, 0.12, 1.2, 0, 2.62, 4.55);                // entry canopy
     for (const fy of [4.3, 7.5]) for (const wx of [-3.5, -1.2, 1.2, 3.5])
-      box(g, lam(0x7fb2d9), 1.1, 1.3, 0.08, wx, fy, 4.03);      // upper-floor windows
+      box(g, winMat(0x7fb2d9), 1.1, 1.3, 0.08, wx, fy, 4.03);    // upper-floor windows
     for (const wz of [-2, 2]) for (const wx of [-5.26, 5.26])   // side windows
-      box(g, lam(0x7fb2d9), 0.08, 1.3, 1.1, wx, 4.3, wz);
+      box(g, winMat(0x7fb2d9), 0.08, 1.3, 1.1, wx, 4.3, wz);
     // Ho Tay: tree canopy covers the north end of the facade — sign goes south
     const sx = n.id === 'ngha_tayho' ? -3.9 : 3.9;
     box(g, trim, 1.15, 4.3, 0.12, sx, 6.4, 4.06);               // vertical sign board
@@ -476,7 +482,7 @@ export function create(ctx) {
     box(g, cream, 11, 9.6, 6, 0, 4.8, -9);
     box(g, trim, 11.6, 0.4, 6.6, 0, 9.75, -9);                  // roof band
     for (const fy of [2.0, 5.0, 8.0]) for (const fx of [-4.2, -1.4, 1.4, 4.2])  // blue windows
-      box(g, blue, 1.7, 1.7, 0.08, fx, fy, -5.96);
+      box(g, winMat(0x2f6bb0), 1.7, 1.7, 0.08, fx, fy, -5.96);
     // entrance canopy over the glass doors
     box(g, blue, 4.6, 0.25, 2.2, 0, 3.3, -4.9);
     box(g, steel, 0.12, 3.2, 0.12, -2.1, 1.6, -4.0);
@@ -1643,6 +1649,10 @@ export function create(ctx) {
     },
     update(h) {
       if (!ctx.state.started) return;
+      // LOI 8d: inn/hospital glazing glows warm from dusk on, dark by day (was flat daylight blue at night)
+      const hr = clockH();
+      const nk = hr < 6 || hr >= 19 ? 1 : hr < 7.5 ? (7.5 - hr) / 1.5 : hr < 17.5 ? 0 : (hr - 17.5) / 1.5;
+      for (const m of nightMats) m.emissiveIntensity = nk * 0.9;
       swayT += h;
       applyBuffs(h);
       updateJob(h);

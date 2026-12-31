@@ -403,6 +403,10 @@ export const TYPES = {
       // mép đường rồi lẻn vào (arriveR giữ nguyên). null thì giữ nguyên như cũ.
       const cs = K.clearSpot(d0.x, d0.z, 2.0, 20);
       st.dest = cs ? { x: cs.x, z: cs.z } : d0;
+      // B4: delivery only counts after leaving the shop and riding at least
+      // half of the home→dest distance (no winning by standing still / teleport)
+      st.halfDist = 0.5 * Math.hypot(st.dest.x - st.home.x, st.dest.z - st.home.z);
+      st.leftHome = false; st.moved = 0; st.lastX = spot.x; st.lastZ = spot.z;
       addBowls(K, st.dest.x, st.dest.z, cs);
       K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
     },
@@ -416,6 +420,11 @@ export const TYPES = {
       st.prevSpd = sp;
       const vs = phoVehOf(K);
       const riding = K.onScooter();
+      // B4: accumulate travel distance from the shop's position
+      if (!st.leftHome && K.dist(st.home.x, st.home.z) > 25) st.leftHome = true;
+      const px = K.px(), pz = K.pz();
+      st.moved += Math.hypot(px - st.lastX, pz - st.lastZ);
+      st.lastX = px; st.lastZ = pz;
       // gia tốc ngang (hệ toạ độ xe) — chỉ tính được khi có vx/vz thật (trình duyệt)
       let lat = 0;
       if (riding && vs && vs.vx != null && vs.vz != null && vs.heading != null) {
@@ -503,11 +512,15 @@ export const TYPES = {
         return;
       }
       if (K.dist(st.dest.x, st.dest.z) <= P.arriveR) {
-        if (riding) {
+        if (riding && st.leftHome && st.moved >= st.halfDist) {
           const pay = st.alive >= 2 ? P.pay2 : P.pay1;
-          K.addMoney(pay);
-          K.toast('Giao phở đúng giờ, còn nóng hổi. Tiền bo: ' + pay.toLocaleString('vi-VN') + 'đ.',
-            'Delivered hot on time. Tip: ' + pay.toLocaleString('vi-VN') + '₫.', '#8aff6a');
+          // B3: the tip is only paid on the FIRST win (same save.paid gate as
+          // succeed) — replays used to farm the tip every time.
+          if (K.save.paid.indexOf(def.id) < 0) {
+            K.addMoney(pay);
+            K.toast('Giao phở đúng giờ, còn nóng hổi. Tiền bo: ' + pay.toLocaleString('vi-VN') + 'đ.',
+              'Delivered hot on time. Tip: ' + pay.toLocaleString('vi-VN') + '₫.', '#8aff6a');
+          }
           K.succeed(null, {
             success: [st.alive >= 2
               ? { sp: 'Khách mạt chược', vi: 'Ơ, còn nguyên cả hai bát à? Cháu đi xe hay đi bộ đấy?' }
@@ -515,7 +528,9 @@ export const TYPES = {
           });
           return;
         }
-        if (st.t - st.hintT > 4) {
+        // B4: riding but too short a trip — stay silent (the walking hint below
+        // is only for being on foot at the drop-off)
+        if (!riding && st.t - st.hintT > 4) {
           st.hintT = st.t;
           K.toast('Đến nơi rồi — nhưng đang đi bộ. Lên xe đã, kẻo phở nguội.',
             'You are there — but on foot. Get on the scooter first.', '#ffd166');

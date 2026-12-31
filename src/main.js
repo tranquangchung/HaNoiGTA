@@ -226,7 +226,12 @@ const envStandIn = new THREE.HemisphereLight(0xcfd9e2, 0x8a7a66, 0);
 scene.add(envStandIn);
 let standInFade = 1;
 function envStandInTick(dt) {
-  const want = scene.environment ? 0 : 1;
+  // LOI 8d: the stand-in is a DAYLIGHT fill only. Without this sun gate, a failed
+  // HDRI load leaves it at full strength all night and floods plain-lambert
+  // buildings (life.js inns/hospital) like daylight while the city shader stays dark.
+  const hr = (6 + state.dayT * 24) % 24;
+  const sun = Math.min(1, Math.max(0, Math.min(hr - 5.5, 18.5 - hr) / 2));
+  const want = (scene.environment ? 0 : 1) * sun;
   const rate = want > standInFade ? 4 : 0.9;   // in fast, out with gfx's env fade
   standInFade += (want - standInFade) * Math.min(1, dt * rate);
   envStandIn.intensity = ENV_STAND_IN * standInFade;
@@ -440,8 +445,9 @@ addL(window, 'keydown', (e) => {
     if (mapPaused) { state.paused = false; mapPaused = false; }   // VIEC code50 #2
     e.preventDefault(); return;
   }
-  // addons get first look; returning true consumes the key
-  for (const a of addons) if (a.key && a.key(e) === true) { e.preventDefault(); return; }
+  // addons get first look; returning true consumes the key. B7: a mission
+  // mini-game (minigame: true) hears no keys while the game is paused.
+  for (const a of addons) if (a.key && !(state.paused && a.minigame) && a.key(e) === true) { e.preventDefault(); return; }
   if (KEY[e.code]) {
     input[KEY[e.code]] = 1;
     // LOI code52 #4: E is a tap action — count presses so two quick presses
@@ -1177,7 +1183,9 @@ function frame(now) {
   if (ctx.weather) ctx.weather.update(0, ((state.dayN || 0) + state.dayT) * TUN.dayLen, state.dayT);
   applyEnvIntensity();
   envStandInTick(dt);
-  for (const a of addons) if (a.frame) a.frame(dt);
+  // B7: mission mini-games stand still while the game is paused. Everything else keeps
+  // its frame: phone, radio, engine hum and sirens hide or mute themselves in there.
+  for (const a of addons) if (a.frame && (ran || !a.minigame)) a.frame(dt);
   if (paceDraw(now)) {
     pace.drawn++;
     if (ctx.gpuTimer) ctx.gpuTimer.begin();

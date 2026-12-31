@@ -103,6 +103,9 @@ export function create(ctx) {
     return typeof s.speed === 'number' ? s.speed : 0;
   };
   const onScooter = () => { const s = pst(); return !s.onFoot && !!s.vehicle; };
+  // B1: needBike missions only accept two/three wheels — a car/bus/heli must not count
+  const BIKE_TYPES = { scooter: 1, motor: 1, cyclo: 1 };
+  const onBike = () => { const s = pst(), v = s.vehicle; return !!(v && BIKE_TYPES[v.type]); };
   const dist = (x, z) => Math.hypot(px() - x, pz() - z);
   const toast = (vi, en, col, opts) => { if (ctx.hud && ctx.hud.toast) ctx.hud.toast(vi, en, col, opts); };
 
@@ -161,12 +164,21 @@ export function create(ctx) {
 
   // ---------------- đạo cụ cảnh (beacon / NPC / xe) ----------------
   const propObjs = [];
+  // Named group so the camera-occlusion index (30_player.js rebuildOcc) can
+  // walk it: story props used to sit directly on the scene, invisible to the
+  // occ grid, and the boom could clip through them (LOI #8a).
+  let propRoot = null;
   function addProp(obj, x, z) {
     if (!ctx.scene) return obj;
     let y = 0;
     try { if (ctx.city && ctx.city.groundY) y = ctx.city.groundY(x || 0, z || 0) || 0; } catch (e) { y = 0; }
     obj.position.set(x || 0, y, z || 0);
-    ctx.scene.add(obj);
+    if (!propRoot || propRoot.parent !== ctx.scene) {
+      propRoot = new THREE.Group();
+      propRoot.name = 'story-props';
+      ctx.scene.add(propRoot);
+    }
+    propRoot.add(obj);
     propObjs.push(obj);
     return obj;
   }
@@ -1284,6 +1296,10 @@ export function create(ctx) {
       '  #st-p-prog{font-size:10.5px;margin-top:4px}',
       '  #st-p-bar{margin-top:4px}',
       '}',
+      // item 6 (2026-12-31): at 900x560 bottom:104 squeezed the [Q] prompt between
+      // the mission card (left) and the FM card (right, y 214..~330) — lift it to
+      // the free band under the top buttons instead
+      '@media (max-height:640px){#st-prompt{bottom:400px}}',
       'body.mm-open #st-panel,body.st-ask #st-panel{visibility:hidden!important}',
       '#st-p-title{font-weight:900;color:#ffd166;font-size:12.5px;letter-spacing:.4px}',
       '#st-p-obj{margin-top:3px;font-size:12.5px;line-height:1.35}',
@@ -1898,10 +1914,13 @@ export function create(ctx) {
     const w = HOURS[id], s = ctx.state;
     if (!w || !s || typeof s.dayT !== 'number') return;
     s.clockRate = 0.13;                                          // a morning job must not end at sunset
-    const now = (6 + s.dayT * 24) % 24;
-    if (w[0] <= w[1] ? (now >= w[0] && now <= w[1]) : (now >= w[0] || now <= w[1])) return;
+    // item 7: (6+dayT*24)%24 lands a hair BELOW w[0] at the exact window start
+    // (float error, e.g. 7.999999999999986 for h=8.00) — the mission then wrongly
+    // toasted "Chưa tới giờ hẹn" and re-jumped the clock. Tolerance fixes it.
+    const EPS = 1e-6, now = (6 + s.dayT * 24) % 24;
+    if (w[0] <= w[1] ? (now >= w[0] - EPS && now <= w[1] + EPS) : (now >= w[0] - EPS || now <= w[1] + EPS)) return;
     const to = ((w[2] - 6 + 24) % 24) / 24;
-    if (to < s.dayT) s.dayN = (s.dayN || 0) + 1;                 // that hour has passed today: tomorrow
+    if (to < s.dayT - EPS) s.dayN = (s.dayN || 0) + 1;           // that hour has passed today: tomorrow
     s.dayT = to;
     const hm = Math.floor(w[2]) + ':' + (w[2] % 1 ? '30' : '00');
     toast('Chưa tới giờ hẹn, Minh ngồi chờ tới ' + hm, 'Minh waits until ' + hm, '#cfe3ff');
@@ -2354,6 +2373,14 @@ export function create(ctx) {
       if (!onScooter()) { bikeNag(h); return; }
       cur.rode = true;
     }
+    // B1: sitting in a car/bus on a needBike mission used to count as "on a vehicle" —
+    // pickup/deliver/win all fired. Now progress freezes (clock held, no TYPES tick)
+    // and the player is nagged at most once per 8 s until they swap to a bike.
+    if (cur.def.needBike && onScooter() && !onBike()) {
+      cur.wrongVehT = (cur.wrongVehT == null ? 0 : cur.wrongVehT) - h;
+      if (cur.wrongVehT <= 0) { cur.wrongVehT = 8; toast('Việc này phải đi xe máy!', 'This job needs a motorbike!', '#ffd54a'); }
+      return;
+    }
     cur.st.t += h;
     const t = cur.def.type;
     // type của chương: tick do chính chương dẫn (nó tự gọi K.succeed/K.fail và return)
@@ -2519,8 +2546,12 @@ export function create(ctx) {
     const st = cur.st, P = cur.def.params;
     if (st.idx >= 4) {
       st.stage = 'end';
-      addMoneyGuard(P.tip);
-      toast('Khách kính đen bo ' + Math.round(P.tip / 1000) + 'k...', 'The man in sunglasses tips 500k...', '#ffd166');
+      // B3: the tip is only paid on the FIRST win (same gate as save.paid in
+      // succeed) — replaying a finished mission used to farm +500k every time.
+      if (save.paid.indexOf(cur.def.id) < 0) {
+        addMoneyGuard(P.tip);
+        toast('Khách kính đen bo ' + Math.round(P.tip / 1000) + 'k...', 'The man in sunglasses tips 500k...', '#ffd166');
+      }
       openTalk([cur.def.mysteryLine], { closable: false, after: () => succeed() });
       return;
     }
@@ -2648,6 +2679,8 @@ export function create(ctx) {
 
   // ---------------- panel HUD: objective + timer/bar (góc dưới trái) ----------------
   function panelTick() {
+    // item 5: the L board covers the screen — the mission card must not overlap it
+    if (ctx.mmenu && ctx.mmenu.isOpen) { el.panel.style.display = 'none'; return; }
     if (phase === 'talk') return;             // keep the task on screen while people talk
     const job = phase === 'idle' ? errand : null;
     const give = phase === 'idle' && !!giverDef && !!giverSpot;

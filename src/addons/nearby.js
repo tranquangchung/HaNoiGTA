@@ -816,6 +816,10 @@ export function create(ctx) {
       'color:#fff4d0;font:600 14px system-ui;max-width:min(460px,92vw);text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.45)}' +
       '@media (max-width:1180px){#nb-hint{bottom:210px}}' +
       '@media (pointer:coarse){#nb-hint{bottom:330px}}' +
+      // item 6 (2026-12-31): at 900x560 bottom:210 put the hint ON the mission
+      // card. top:172 = the free band between toast stack (ends ~170) and the
+      // mission card (starts ~208); clears radio/phone (left) and FM card (right).
+      '@media (max-height:640px){#nb-hint{top:172px;bottom:auto;max-width:min(400px,52vw)}}' +
       // VIEC code130: the metro ticket board is a BIG sign
       '#nb-hint.mtbig{font-size:21px;padding:14px 28px;background:rgba(8,40,26,.92);border:2px solid #29d17f;letter-spacing:.3px}';
     document.head.appendChild(st);

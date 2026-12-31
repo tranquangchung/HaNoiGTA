@@ -133,6 +133,10 @@ function piece(THREE, kind, L) {
 export function createCast(ctx, THREE, getLib, KIT) {
   const list = [];
   let serial = 0;
+  // item 10: jersey-number textures shared per number — a fresh 256² canvas+
+  // CanvasTexture per call (and disposed on undo) leaked GPU textures every
+  // time a mission was entered/left
+  const numTex = new Map();
   // group, or null when the character models are not there (tests without a browser)
   function make(shirt, bag, who) {
     const lib = getLib && getLib();
@@ -204,10 +208,15 @@ export function createCast(ctx, THREE, getLib, KIT) {
     if (chest && typeof document !== 'undefined') {
       const tag = new THREE.Group(); tag.scale.setScalar(0.01); chest.add(tag); tags.push(tag);
       if (number) {                                          // gold number, centred on the back, readable
-        const cv = document.createElement('canvas'); cv.width = cv.height = 256;
-        const q = cv.getContext('2d'); q.fillStyle = '#' + KIT_GOLD.toString(16).padStart(6, '0');
-        q.font = '900 190px system-ui,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(String(number), 128, 132);
-        const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
+        const key = String(number);
+        let map = numTex.get(key);
+        if (!map) {
+          const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+          const q = cv.getContext('2d'); q.fillStyle = '#' + KIT_GOLD.toString(16).padStart(6, '0');
+          q.font = '900 190px system-ui,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(key, 128, 132);
+          map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
+          numTex.set(key, map);
+        }
         const m = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), new THREE.MeshBasicMaterial({ map, transparent: true }));
         m.rotation.y = Math.PI; m.position.set(0, -0.01, -0.155); tag.add(m);
       }
@@ -217,7 +226,8 @@ export function createCast(ctx, THREE, getLib, KIT) {
     return () => {
       c.dress({ shirt: was, pants: wasPants });
       if (c.sm && c.sm.material !== plain) { c.sm.material.dispose(); c.sm.material = plain; }
-      for (const t of tags) { t.traverse((o) => { if (o.isMesh) { o.material.map && o.material.map.dispose(); o.material.dispose(); o.geometry.dispose(); } }); t.parent && t.parent.remove(t); }
+      // item 10: never dispose the shared number texture — only the per-mesh bits
+      for (const t of tags) { t.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.geometry.dispose(); } }); t.parent && t.parent.remove(t); }
       for (const r of rings) { r.geometry.dispose(); r.parent && r.parent.remove(r); } rm.dispose();
     };
   }

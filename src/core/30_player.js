@@ -363,6 +363,13 @@ export function createPlayer(THREE, city, opts) {
     const ghR = (typeof window !== 'undefined' && window.GH) || null;
     if (ghR) { walk(ghR.fleet && ghR.fleet.group || new THREE.Group());
       walk(ghR.props && ghR.props.group || new THREE.Group()); }
+    // LOI #8a: static scene-level groups were missing from the index, so the
+    // boom clipped through dressing trees / trade-shop stalls / story props.
+    // 'life' is skipped (it holds a dog + moving vendors). Cheap: scene children only.
+    const scn = (city && city.group && city.group.parent) || null;
+    if (scn) for (const c of scn.children) {
+      if (c.name === 'dressing' || c.name === 'trade-shops' || c.name === 'story-props') walk(c);
+    }
     occGrid = cells;
   };
 
