@@ -161,7 +161,7 @@ export function init(st, def, spot, K) {
   hook.add(mt(T, new T.SphereGeometry(0.12, 8, 6), 0xced4da));
   const claw = mt(T, new T.TorusGeometry(0.24, 0.06, 8, 16, Math.PI * 1.35), 0xced4da); claw.position.y = -0.3; claw.rotation.z = Math.PI * 0.82; hook.add(claw);
   fillItems(st, K);
-  const qx = st.qx = (K.realPerson && K.realPerson(0x3ad5a0, 'Quang Xích')) || new T.Group(); qx.position.set(1.15, SURF + 0.6, 0.1); root.add(qx); st.qa = qx.getObjectByName && qx.getObjectByName('UpperArmR');
+  const qx = st.qx = (K.realPerson && K.realPerson(0x3ad5a0, 'Phú Đào')) || new T.Group(); qx.position.set(1.15, SURF + 0.6, 0.1); root.add(qx); st.qa = qx.getObjectByName && qx.getObjectByName('UpperArmR');
   const lamp = new T.PointLight(0xffffff, 40, 30, 1.2); put(lamp, 0, 6, 9);
   const eye = 13.2, at = (d) => [p0.x + cx * d, p0.z + cz * d], a = at(eye), b = at(0);
   st.cam = { p: [a[0], y + 6.0, a[1]], l: [b[0], y + 5.3, b[1]], khobau: true }; st.camY = y + 6.0;
@@ -188,7 +188,7 @@ function onEv(st, K, e) {
   if (e === 'tho') snd(K, 700, 260, 0.2, 0.1, 'triangle');
   else if (e === 'hut') snd(K, 170, 80, 0.2, 0.14, 'sine');
   else if (e === 'het') {
-    K.toast('Quang Xích: Hết giờ thuê thuyền rồi! Làm lại, lần này em ngắm cho kỹ vào.', 'Quang Xich: Boat time is up! Again, and aim properly this time.', '#ff9d5c');
+    K.toast('Phú Đào: Hết giờ thuê thuyền rồi! Làm lại, lần này em ngắm cho kỹ vào.', 'Phu Dao: Boat time is up! Again, and aim properly this time.', '#ff9d5c');
     snd(K, 300, 110, 0.5, 0.16, 'triangle'); resetRound(st.G); fillItems(st, K);
   } else if (e === 'win') { st.over = true; if (st.off) st.off(); st.off = null; K.succeed(); }
   else if (e[0] === 'chap') { snd(K, 260, 130, 0.12, 0.16, 'square'); st.tilt = KINDS[e[1]].v < 4 ? 0.16 : 0.07; }

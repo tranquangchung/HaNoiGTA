@@ -259,7 +259,7 @@ function endLang(st) { st.talking = false; st.over = true; dropNem(st); }
 
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
-  // Phố Cổ — điểm hẹn Quang Xích (khung tự snap về nút đường gần nhất).
+  // Phố Cổ — điểm hẹn Phú Đào (khung tự snap về nút đường gần nhất).
   oq: (city, LAYOUT) => {
     const p = city && city.pois && city.pois.oqCenter;
     let t = p && typeof p.x === 'number' ? p : null;
@@ -328,67 +328,67 @@ export const TYPES = {
 export const CHAPTER = {
   id: 8,
   title: 'Chương 8 — Giang hồ là bể thính',
-  quote: 'Anh em mình cứ phải sống tử tế, nhớ bấm theo dõi kênh anh. — Quang Xích',
+  quote: 'Anh em mình cứ phải sống tử tế, nhớ bấm theo dõi kênh anh. — Phú Đào',
   missions: [
     {
       id: 'ch8m36', num: 36, title: 'Kho báu Hồ Tây', type: 'ch8_khobau', reward: 70000,
       giver: {
-        name: 'Quang Xích (giang hồ mạng)', short: 'Quang Xích',
+        name: 'Phú Đào (giang hồ mạng)', short: 'Phú Đào',
         where: { vi: 'Bờ Hồ Tây, gần bến thuyền vịt', en: 'West Lake shore, near the swan-boat dock' }, spot: 'benthuyen',
-        objVi: 'Tìm Quang Xích ở bến thuyền vịt Hồ Tây (Q để nói chuyện)',
-        objEn: 'Find Quang Xich at the West Lake swan-boat dock (Q to talk)',
+        objVi: 'Tìm Phú Đào ở bến thuyền vịt Hồ Tây (Q để nói chuyện)',
+        objEn: 'Find Phu Dao at the West Lake swan-boat dock (Q to talk)',
       },
       intro: [
-        { sp: 'Quang Xích', vi: 'Minh! Dưới hồ này có kho báu. Anh đọc trên mạng.' },
+        { sp: 'Phú Đào', vi: 'Minh! Dưới hồ này có kho báu. Anh đọc trên mạng.' },
         { sp: 'Minh', vi: 'Trên mạng còn bảo uống nước anh bán là mọc tóc.' },
-        { sp: 'Quang Xích', vi: 'Thì anh đang mọc đây này! Lên thuyền!' },
+        { sp: 'Phú Đào', vi: 'Thì anh đang mọc đây này! Lên thuyền!' },
       ],
       objective: {
         vi: 'Móc câu đu qua đu lại, bấm Space để thả xuống. Đồ nặng kéo lâu, đồ quý được nhiều điểm. Đủ 1.000 điểm trước khi hết giờ là thắng.',
         en: 'Swing the hook, press Space to drop it. Heavy junk pulls slow, rare loot scores big. Hit 1,000 points before time runs out.',
       },
       success: [
-        { sp: 'Quang Xích', vi: 'Mở két đi! Mở đi! Anh hồi hộp quá!' },
-        { sp: '', vi: 'Trong két có đúng một tờ giấy, ghi: Quang Xích nợ 200 nghìn tiền nước.' },
-        { sp: 'Quang Xích', vi: '...Thả nó xuống lại đi em.' },
+        { sp: 'Phú Đào', vi: 'Mở két đi! Mở đi! Anh hồi hộp quá!' },
+        { sp: '', vi: 'Trong két có đúng một tờ giấy, ghi: Phú Đào nợ 200 nghìn tiền nước.' },
+        { sp: 'Phú Đào', vi: '...Thả nó xuống lại đi em.' },
       ],
       fail: [
-        { sp: 'Quang Xích', vi: 'Hết giờ thuê thuyền rồi! Làm lại, lần này em ngắm cho kỹ vào.' },
+        { sp: 'Phú Đào', vi: 'Hết giờ thuê thuyền rồi! Làm lại, lần này em ngắm cho kỹ vào.' },
       ],
-      joke: 'Hôm sau Quang Xích nhắn tin: "Cái hồ kia còn két nào không em?"',
+      joke: 'Hôm sau Phú Đào nhắn tin: "Cái hồ kia còn két nào không em?"',
       captions: [
-        CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@quangxich_official', 'Giấy đấy là giả'),
+        CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@phudao_official', 'Giấy đấy là giả'),
         CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@beo_doi_trua', 'Còn chiếc dép kia của tao đấy, trả đây'),
       ],
     },
     {
       id: 'ch8m37', num: 37, title: 'Flycam dây điện', type: 'ch8_flycam', reward: 90000,
       giver: {
-        name: 'Quang Xích (giang hồ mạng)', short: 'Quang Xích',
+        name: 'Phú Đào (giang hồ mạng)', short: 'Phú Đào',
         where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
-        objVi: 'Tìm Quang Xích ở Góc Phố Cổ (Q để nói chuyện)',
-        objEn: 'Find Quang Xich at the Old Quarter corner (Q to talk)',
+        objVi: 'Tìm Phú Đào ở Góc Phố Cổ (Q để nói chuyện)',
+        objEn: 'Find Phu Dao at the Old Quarter corner (Q to talk)',
       },
       intro: [
-        { sp: 'Quang Xích', vi: 'Minh! Anh mới mua flycam, quay hộ anh một thước phim giang hồ!' },
+        { sp: 'Phú Đào', vi: 'Minh! Anh mới mua flycam, quay hộ anh một thước phim giang hồ!' },
         { sp: 'Minh', vi: 'Bay ở đây á? Dây điện như mạng nhện thế kia?' },
-        { sp: 'Quang Xích', vi: 'Thế mới giang hồ!' },
+        { sp: 'Phú Đào', vi: 'Thế mới giang hồ!' },
       ],
       objective: {
         vi: 'Bấm Space để flycam bay lên, thả ra thì nó rơi xuống. Lách qua 20 chỗ hở là quay xong.',
         en: 'Tap Space to lift the flycam; let go and it drops. Weave through 20 gaps to finish the shot.',
       },
       success: [
-        { sp: 'Quang Xích', vi: 'Đâu, cho anh xem mặt anh ngầu cỡ nào?' },
+        { sp: 'Phú Đào', vi: 'Đâu, cho anh xem mặt anh ngầu cỡ nào?' },
         { sp: '', vi: 'Cả thước phim chỉ quay một cái quần đùi hoa đang phơi.' },
-        { sp: 'Quang Xích', vi: '...Quần của anh đấy. Xoá đi em.' },
+        { sp: 'Phú Đào', vi: '...Quần của anh đấy. Xoá đi em.' },
       ],
       fail: [],
       joke: '',
       captions: [
         {
           text: 'Phim giang hồ đầu tay. Diễn viên chính: một cái quần.', comments: [
-            { user: '@quangxich_official', text: 'Xoá ngay!!!' },
+            { user: '@phudao_official', text: 'Xoá ngay!!!' },
             { user: '@beo_doi_trua', text: 'Quần đẹp, mua đâu đấy anh' },
           ],
         },

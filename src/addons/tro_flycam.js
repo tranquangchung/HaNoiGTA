@@ -2,7 +2,7 @@
 // Tap SPACE: the flycam bounces up; let go: it falls. Weave through 20 gaps between
 // wire bundles on top and street junk below (tôn, bồn nước, dây phơi, biển hiệu, cành
 // cây). Crash = big XẸT! + sparks, then respawn at the nearest checkpoint (gaps 0/5/10/15)
-// — the mission never fails. Quang Xích sprints below posing for the film.
+// — the mission never fails. Phú Đào sprints below posing for the film.
 
 export const GAPS = 20;
 const SPACING = 7, SPEED = 5.6, GRAV = -9.2, FLAP = 4.0, VYMIN = -6.5, RAD = 0.24, HW = 0.55;   // HW: half width of a gate, what you see is what you hit
@@ -177,8 +177,8 @@ export function init(st, def, spot, K) {
   st.led = sp(dr, 0xff3b30, 0.05, 0.05, 0.05, -0.1, 0.14, 0);
   dr.scale.setScalar(1.7); dr.rotation.order = 'YXZ';
   K.ctx.scene.add(dr); st.mine.push(dr); st.drone = dr;
-  // Quang Xích: the film star, sprinting under the flight line, posing every few seconds
-  st.qx = add((K.realPerson && K.realPerson(0x3ad5a0, 'Quang Xích')) || new T.Group(), -4.7, 1.7, Math.atan2(st.f.ux, st.f.uz));
+  // Phú Đào: the film star, sprinting under the flight line, posing every few seconds
+  st.qx = add((K.realPerson && K.realPerson(0x3ad5a0, 'Phú Đào')) || new T.Group(), -4.7, 1.7, Math.atan2(st.f.ux, st.f.uz));
   st.qxB = bones(st.qx);
   // pigeons on the ground: they scatter when the flycam gets close, then settle back
   st.pigs = [];
@@ -289,7 +289,7 @@ function pose(st, K, h) {
   else { st.spinZ = 0; st.drone.rotation.z = clamp(G.vy * 0.085, -0.55, 0.55); }
   st.rotors.forEach((r, i) => { r.rotation.y += h * (30 + i * 4) * (i % 2 ? -1 : 1); });
   st.led.visible = ((st.time * 3) | 0) % 2 === 0;
-  // Quang Xích: runs under the drone, freezes to pose every few seconds, faceplants on a crash
+  // Phú Đào: runs under the drone, freezes to pose every few seconds, faceplants on a crash
   const tgt = G.crashT > 0 || G.over === 'win' ? st.qxU : G.u + 2.6;
   st.qxU += (tgt - st.qxU) * Math.min(1, 6 * h);
   st.fall += ((G.crashT > 0 ? 1 : 0) - st.fall) * Math.min(1, 6 * h);

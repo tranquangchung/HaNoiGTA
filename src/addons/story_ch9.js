@@ -308,17 +308,17 @@ export const CHAPTER = {
     {
       id: 'ch9m42', num: 42, title: 'Nhà ống bốn mét vuông', type: 'ch9_nhaong', hoso: false,
       giver: {
-        name: 'Quang Xích',
-        short: 'Quang Xích',
-        where: { vi: 'Công trình nhà ống của Quang Xích', en: 'Quang Xich tube-house site' },
-        objVi: 'Tìm Quang Xích — công trình nhà ống bốn mét vuông (Q để nói chuyện)',
-        objEn: 'Find Quang Xich — the four-square-metre tube-house site (press Q to talk)',
+        name: 'Phú Đào',
+        short: 'Phú Đào',
+        where: { vi: 'Công trình nhà ống của Phú Đào', en: 'Phu Dao tube-house site' },
+        objVi: 'Tìm Phú Đào — công trình nhà ống bốn mét vuông (Q để nói chuyện)',
+        objEn: 'Find Phu Dao — the four-square-metre tube-house site (press Q to talk)',
         spot: 'bandatsodo',
       },
       intro: [
-        { sp: 'Quang Xích', vi: 'Minh ơi, anh mua được lô đất rồi! Đúng bốn mét vuông!' },
+        { sp: 'Phú Đào', vi: 'Minh ơi, anh mua được lô đất rồi! Đúng bốn mét vuông!' },
         { sp: 'Minh', vi: 'Bốn mét thì ở kiểu gì hả anh?' },
-        { sp: 'Quang Xích', vi: 'Ở lên trời! Em xây cho anh mười hai tầng!' },
+        { sp: 'Phú Đào', vi: 'Ở lên trời! Em xây cho anh mười hai tầng!' },
       ],
       objective: {
         vi: 'Tầng nhà đu qua đu lại, bấm Space để thả cho khớp tầng dưới. Thả lệch thì nhà nghiêng, trượt quá 3 tầng là xây lại.',
@@ -326,17 +326,17 @@ export const CHAPTER = {
       },
       params: { floors: 12, missMax: 3 },
       success: [
-        { sp: 'Quang Xích', vi: 'Đẹp quá! Mười hai tầng! Cả phố không ai cao bằng!' },
+        { sp: 'Phú Đào', vi: 'Đẹp quá! Mười hai tầng! Cả phố không ai cao bằng!' },
         { sp: 'Minh', vi: 'Mà cầu thang đâu hả anh?' },
-        { sp: 'Quang Xích', vi: '...Thôi chết.' },
+        { sp: 'Phú Đào', vi: '...Thôi chết.' },
       ],
       fail: [
-        { sp: 'Quang Xích', vi: 'Đổ rồi! May là anh chưa dọn vào. Xây lại đi em!' },
+        { sp: 'Phú Đào', vi: 'Đổ rồi! May là anh chưa dọn vào. Xây lại đi em!' },
       ],
       joke: 'Xây xong nhà mười hai tầng trên bốn mét vuông. Quên cầu thang.',
       captions: [
         CAP2('Xây xong nhà mười hai tầng trên bốn mét vuông. Quên cầu thang.',
-          { user: '@quangxich_official', text: 'Ai có thang dây cho anh mượn' },
+          { user: '@phudao_official', text: 'Ai có thang dây cho anh mượn' },
           { user: '@lan_shop', text: 'Anh ấy đang ở trên nóc hay dưới đất thế' }),
       ],
     },
@@ -382,7 +382,7 @@ export const SPOTS = {
   // Lễ mở bán ven đô — rìa khu đô thị mới (pois.modern {x:690,z:700}), lệch về
   // phía tây nam để tránh lõi khu; bàn bán nằm sâu hơn ~30 m so với điểm gặp.
   bandatsodo: areaSpot('modern', -40, -20, 'lễ mở bán đất nền ven đô', { x: 690, z: 700 }),
-  // Quán hẻm nơi Quang Xích gọi điện — tây nam phố cổ (pois.oqCenter {x:599,z:-339}),
+  // Quán hẻm nơi Phú Đào gọi điện — tây nam phố cổ (pois.oqCenter {x:599,z:-339}),
   // quán nằm sâu hơn ~34 m so với điểm gặp của Lan.
   nghelo: areaSpot('oqCenter', -80, 60, 'quán hẻm', { x: 599, z: -339 }),
 };
