@@ -459,7 +459,7 @@ export const CHAPTER = {
     {
       id: 'ch8m40', num: 40, title: 'Ba gác đồng nát', type: 'ch8_dongnat', reward: 95000,
       giver: {
-        name: 'Cô đồng nát', short: 'Cô đồng',
+        name: 'Cô đồng nát', short: 'Cô đồng nát',
         where: { vi: 'bãi trống ven hồ Gươm', en: 'open ground by Hoan Kiem lake' }, spot: 'dongnat',
         objVi: 'Giúp cô đồng nát xếp hàng lên xe. Xếp kín 10 hàng là xong',
         objEn: 'Help the scrap dealer stack her goods. Crush 10 full rows to finish',
