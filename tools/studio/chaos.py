@@ -473,12 +473,7 @@ async def s_mash(g):
         f = await info(g)
     await step(g, 20)
     f = await info(g)
-    card = f['phase'] == 'card'
-    if card:
-        for _ in range(15): await g.key('Enter', 0.02)
-        await step(g, 10)
-        f = await info(g)
-        card = f['phase'] != 'card'          # the mash closed the card
+    card = f['phase'] != 'card'              # no chapter card any more: nothing may pop up here
     # (c) Enter mashed over the giver dialog (fresh baseline)
     await base(g, [])
     f = await settle(g)
