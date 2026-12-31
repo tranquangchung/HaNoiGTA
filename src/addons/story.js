@@ -1600,7 +1600,7 @@ export function create(ctx) {
     // VIEC 37 bài: intro có thể là hàm (save) => lines — bài 32 hỏi lại tuỳ save.done
     const introLines = typeof def.intro === 'function' ? def.intro(save) : def.intro;
     openTalk(introLines, { title: api.titleOf(def.id), after: () => {
-      if (def.fee) { addMoneyGuard(-def.fee); }   // silent up-front payment, no toast
+      if (def.fee) { addMoneyGuard(-def.fee); if (def.feeVi) toast(def.feeVi + ': -' + dong(def.fee), (def.feeEn || 'Fee') + ': -' + dong(def.fee), '#ffd166'); }
       startMission(def);
     }, cancel: () => {} });   // Esc = not now: the giver stays
   }

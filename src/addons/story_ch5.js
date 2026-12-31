@@ -195,6 +195,8 @@ export const CHAPTER = {
     },
     {
       id: 'ch5m22', num: 22, title: 'Đi bão', type: 'ch5_dibao', reward: 45000, needBike: true,
+      need: 50000, fee: 50000, feeVi: 'Mua một lá cờ đi bão', feeEn: 'Bought a flag',
+      needLine: { sp: 'Hội fan', vi: 'Đi bão mà không có cờ à? Cờ 50 nghìn một lá, mày còn {M} thì vẫy tay không à?' },
       giver: {
         name: 'Hội fan (góc Phố Cổ)', short: 'Hội fan',
         where: { vi: 'Góc Phố Cổ — chỗ hội fan tập trung', en: 'Old Quarter corner — where the fans gather' },

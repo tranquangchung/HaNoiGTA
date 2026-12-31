@@ -2,6 +2,9 @@
 // everything down from the floors above. Minh runs left/right below holding a big
 // blanket: catch 30 things, 5 smashed = redo. One rule, arrows only. Rules are pure
 // (node-testable); the scene contract follows tro_dzo.js / tro_dapchuot.js.
+// All the LOOK (plaza, facade, laundry, cart, blanket, the nine items) lives in
+// hinh_hungdo.js; this file keeps the rules, the wiring and the animation.
+import { plaza, facade, sideHouses, laundry, laundryUpdate, cart as makeCart, blanket as makeBlanket, shadow as makeShadow, makeItem, hdKeepGeo } from './hinh_hungdo.js';
 export const TOTAL = 30, BREAKS = 5, RUN = 7.5, CATCH_R = 1.05, SPAN = 5.3, CATCH_Y = 1.05;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -18,7 +21,16 @@ const TYPES = [
   { id: 'ghe', t: 1.75, w: 1.3 },
   { id: 'meo', t: 2.9, w: 0.9 },
 ];
-const KIND_COL = { goi: 0xf2efe4, chan: 0x4f7fd0, noi: 0xd8d8dc, quat: 0x3a6fb0, tivi: 0x4a3b2c, cay: 0xb5623b, vit: 0xf2c53d, ghe: 0x2fa866, meo: 0xd9843b };
+const KIND_COL = { goi: 0xf2efe4, chan: 0x4f7fd0, noi: 0xd8d8dc, quat: 0x3a6fb0, tivi: 0x4a3b2c, cay: 0xb5623b, vit: 0xf2c53d, ghe: 0xd8433b, meo: 0xe8955a };
+// K.realPerson casts a fresh 256² canvas texture every call, so cache the figures by
+// colour+name: the same seven neighbours/throwers are reused across replays.
+const CAST = {};
+function cast(K, col, name) {
+  const key = col + ':' + name;
+  let g = CAST[key];
+  if (!g) { g = (K.realPerson && K.realPerson(col, name)) || new K.THREE.Group(); g.userData.hdCast = 1; CAST[key] = g; }
+  return g;
+}
 
 // ---------------------------------------------------------------- rules (no three.js, testable)
 export function newGame(rnd) {
@@ -104,39 +116,6 @@ const bones = (g) => ({
   hd: g && g.getObjectByName('Head'),
 });
 
-// The falling stuff: pillow, folded blanket, rice cooker, fan, chunky TV, flower pot,
-// rubber duck, plastic chair, and the cat (legs in userData for the mid-air spread).
-function makeItem(K, kind) {
-  const T = K.THREE, g = new T.Group();
-  const m = (c) => new T.Mesh(sg(K).sph, sm(K, c));
-  const bx = (c) => new T.Mesh(sg(K).box, sm(K, c));
-  const cy = (c) => new T.Mesh(sg(K).cyl, sm(K, c));
-  const put = (q, x, y, z, sx, sy, sz) => { q.position.set(x, y, z); q.scale.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz); g.add(q); return q; };
-  if (kind === 'goi') { put(m(0xf2efe4), 0, 0, 0, 0.66, 0.2, 0.46); put(m(0xdcd6c4), 0, 0.03, 0, 0.48, 0.1, 0.3); }
-  else if (kind === 'chan') { put(bx(0x4f7fd0), 0, 0, 0, 0.56, 0.2, 0.42); put(bx(0xe8e2d2), 0, 0.13, 0, 0.56, 0.05, 0.42); }
-  else if (kind === 'noi') { put(cy(0xd8d8dc), 0, 0, 0, 0.42, 0.36, 0.42); put(bx(0x33333a), 0, 0.21, 0, 0.3, 0.06, 0.12); }
-  else if (kind === 'quat') { put(cy(0x3a6fb0), 0, -0.16, 0, 0.16, 0.3, 0.16); put(m(0xc9ccd1), 0, 0.08, 0, 0.44, 0.44, 0.14); put(m(0x3a6fb0), 0, 0.08, 0.09, 0.13); }
-  else if (kind === 'tivi') { put(bx(0x4a3b2c), 0, 0, 0, 0.56, 0.46, 0.5); put(bx(0x9fd8e8), 0, 0.02, 0.25, 0.4, 0.3, 0.04); }
-  else if (kind === 'cay') { put(cy(0xb5623b), 0, -0.08, 0, 0.36, 0.3, 0.36); put(m(0x3f7d3a), 0, 0.2, 0, 0.46, 0.42, 0.46); }
-  else if (kind === 'vit') {
-    put(m(0xf2c53d), 0, 0, 0, 0.4, 0.32, 0.5); put(m(0xf2c53d), 0, 0.2, 0.2, 0.24);
-    put(bx(0xe8752a), 0, 0.17, 0.36, 0.12, 0.06, 0.12);
-    put(m(0x111111), 0.08, 0.25, 0.28, 0.04); put(m(0x111111), -0.08, 0.25, 0.28, 0.04);
-  }
-  else if (kind === 'ghe') {
-    put(bx(0x2fa866), 0, 0.05, 0, 0.46, 0.07, 0.46); put(bx(0x2fa866), 0, 0.3, -0.2, 0.46, 0.44, 0.06);
-    for (const lx of [-0.18, 0.18]) for (const lz of [-0.18, 0.18]) put(bx(0x27915a), lx, -0.16, lz, 0.05, 0.34, 0.05);
-  } else {
-    put(m(0xd9843b), 0, 0, 0, 0.34, 0.26, 0.52); put(m(0xd9843b), 0, 0.12, 0.3, 0.26);
-    for (const s of [-1, 1]) put(m(0xc07030), s * 0.09, 0.27, 0.28, 0.07, 0.09, 0.04);
-    put(m(0x111111), 0.06, 0.16, 0.42, 0.035); put(m(0x111111), -0.06, 0.16, 0.42, 0.035);
-    put(m(0xc07030), 0, 0.12, -0.32, 0.05, 0.05, 0.24);
-    g.userData.legs = [];
-    for (const lx of [-0.11, 0.11]) for (const lz of [-0.15, 0.15]) g.userData.legs.push(put(m(0xc07030), lx, -0.15, lz, 0.05, 0.18, 0.05));
-  }
-  return g;
-}
-
 // ---------------------------------------------------------------- scene
 // Brick plaza on open ground by the lake, a 5-floor old apartment facade straight
 // into a fixed camera. u = screen right, c = towards the camera. Bà paces the 4th
@@ -156,64 +135,29 @@ export function init(st, def, spot, K) {
   const at = (u, c) => ({ x: p0.x + st.f.ux * u + cx * c, z: p0.z + st.f.uz * u + cz * c });
   const add = (g, u, c, ry, h) => { const p = at(u, c); g.position.set(p.x, y + (h || 0), p.z); g.rotation.order = 'YXZ'; g.rotation.y = ry || 0; K.ctx.scene.add(g); st.mine.push(g); return g; };
   const face = Math.atan2(cx, cz);
-  const bx = (col, w, h, d, u, c, yy) => { const m = new T.Mesh(sg(K).box, sm(K, col)); m.scale.set(w, h, d); return add(m, u, c, face, yy); };
-  const cy = (col, w, h, u, c, yy) => { const m = new T.Mesh(sg(K).cyl, sm(K, col)); m.scale.set(w, h, w); return add(m, u, c, face, yy); };
-  // brick plaza with a darker border + low walls on three sides
-  bx(0xa9705a, 19.5, 0.1, 14, 0, -0.5, 0.0);
-  bx(0x8a5a46, 19.5, 0.12, 0.5, 0, 6.1, 0.03); bx(0x8a5a46, 0.5, 0.12, 13.4, -9.3, -0.5, 0.03); bx(0x8a5a46, 0.5, 0.12, 13.4, 9.3, -0.5, 0.03);
-  bx(0xb9b2a4, 0.3, 0.55, 14, -9.6, -0.5, 0.27); bx(0xb9b2a4, 0.3, 0.55, 14, 9.6, -0.5, 0.27); bx(0xb9b2a4, 19.5, 0.55, 0.3, 0, 6.45, 0.27);
-  // the facade: 5 floors, floor bands, windows (some lit), old green gate, blank sign
-  bx(0xc2a878, 17, 14, 3, 0, -5.6, 7);
-  bx(0x8a4a3a, 17.8, 0.4, 3.8, 0, -5.6, 14.2);
-  for (let f = 1; f < 5; f++) bx(0xa8905f, 17, 0.14, 3.1, 0, -5.6, f * 2.8);
-  const COLS = [-6.3, -2.1, 2.1, 6.3];
-  for (let f = 0; f < 5; f++) for (let ci = 0; ci < 4; ci++) {
-    const lit = (f * 7 + ci * 3) % 4 === 0;
-    bx(lit ? 0xffd98a : 0x2a3a4a, 1.1, 1.3, 0.12, COLS[ci], -4.04, f * 2.8 + 1.7);
-  }
-  bx(0x3f6b52, 2.2, 2.3, 0.16, 0, -4.0, 1.15);
-  bx(0xd8453b, 3.4, 0.55, 0.12, 0, -3.96, 2.85);
-  // chuồng cọp: steel bars on a few windows
-  for (const fc of [[1, 2], [2, 0], [3, 3], [4, 2]]) for (const du of [-0.38, 0, 0.38]) cy(0x3a3d42, 0.07, 1.7, COLS[fc[1]] + du, -3.92, fc[0] * 2.8 + 1.6);
-  // sills the throwers stand on + a few flower pots
-  const sill = (u, f) => bx(0x9a9a92, 1.35, 0.12, 0.44, u, -3.88, f * 2.8 + 1.02);
-  sill(-2.1, 2); sill(2.1, 1);
-  for (const fc of [[1, 3], [2, 2], [4, 1]]) {
-    const u = COLS[fc[1]]; sill(u, fc[0]);
-    cy(0xb5623b, 0.34, 0.3, u + 0.38, -3.88, fc[0] * 2.8 + 1.23);
-    const leaf = new T.Mesh(sg(K).sph, sm(K, 0x3f7d3a)); leaf.scale.setScalar(0.42); add(leaf, u + 0.38, -3.88, 0, fc[0] * 2.8 + 1.52);
-  }
-  // Bà's balcony on the 4th floor: slab + railing
-  bx(0x9a9a92, 3.2, 0.18, 1.5, 0, -3.5, 8.31);
-  bx(0x6a6f78, 3.2, 0.08, 0.08, 0, -2.85, 9.35);
-  for (const su of [-1.56, 1.56]) bx(0x6a6f78, 0.08, 0.08, 1.4, su, -3.5, 9.35);
-  for (let i = 0; i < 6; i++) cy(0x6a6f78, 0.06, 0.9, -1.25 + i * 0.5, -2.85, 8.88);
-  // clotheslines with laundry, both sides of the facade
-  bx(0x555a60, 5.4, 0.05, 0.05, -5.6, -3.9, 10.7);
-  for (let i = 0; i < 3; i++) bx([0xe86a6a, 0x6ab7e8, 0xf2e05f][i], 0.55, 0.75, 0.06, -7.2 + i * 1.6, -3.86, 10.25);
-  bx(0x555a60, 5.4, 0.05, 0.05, 5.6, -3.9, 8.6);
-  for (let i = 0; i < 3; i++) bx([0x7fd08a, 0xd08ad0, 0xf0f0e0][i], 0.55, 0.75, 0.06, 4.0 + i * 1.6, -3.86, 8.15);
-  // the xe ba gác waiting at the right: bed, sides, wheels, shafts
-  const cart = new T.Group();
-  const cb = (col, w, h, d, x, yy, z) => { const m = new T.Mesh(sg(K).box, sm(K, col)); m.scale.set(w, h, d); m.position.set(x, yy, z); cart.add(m); return m; };
-  cb(0x7a5230, 1.15, 0.1, 2.0, 0, 0.72, 0);
-  cb(0x8a6238, 1.15, 0.3, 0.08, 0, 0.9, -0.96);
-  for (const sx of [-0.55, 0.55]) cb(0x8a6238, 0.08, 0.3, 2.0, sx, 0.9, 0);
-  for (const sx of [-0.62, 0.62]) { const w = new T.Mesh(sg(K).cyl, sm(K, 0x26262c)); w.scale.set(0.72, 0.09, 0.72); w.rotation.z = Math.PI / 2; w.position.set(sx, 0.36, -0.3); cart.add(w); }
-  const fw = new T.Mesh(sg(K).cyl, sm(K, 0x26262c)); fw.scale.set(0.6, 0.08, 0.6); fw.rotation.z = Math.PI / 2; fw.position.set(0, 0.3, 0.95); cart.add(fw);
-  for (const sx of [-0.22, 0.22]) { const hp = cb(0x5d4326, 0.06, 0.06, 1.5, sx, 0.62, 1.5); hp.rotation.x = 0.25; }
-  add(cart, 6.9, 1.6, face + 0.4);
-  // round ground shadows marking where things will land (pool of 3)
-  st.shadowMat = new T.MeshBasicMaterial({ color: 0x1a1410, transparent: true, opacity: 0.3 });
+  // the whole look comes from hinh_hungdo.js, all built in site space and placed here
+  add(plaza(K), 0, 0, face);
+  add(facade(K), 0, 0, face);
+  add(sideHouses(K), 0, 0, face);
+  st.laundryG = add(laundry(K), 0, 0, face);
+  // the xe ba gác waiting at the right, wheels on the tiles
+  st.cart = add(makeCart(K), 5.7, 2.4, face + 0.55);
+  // soft round ground shadows marking where things will land (pool of 3, reused)
   st.shadows = [];
-  for (let i = 0; i < 3; i++) { const m = new T.Mesh(sg(K).cyl, st.shadowMat); m.scale.set(1, 0.02, 1); m.visible = false; K.ctx.scene.add(m); st.mine.push(m); st.shadows.push(m); }
-  // Minh's big blanket, held out in front of him
-  const bl = new T.Group(); bl.rotation.order = 'YXZ';
-  const b1 = new T.Mesh(sg(K).box, sm(K, 0x3f7fd0)); b1.scale.set(1.75, 0.09, 1.1); bl.add(b1);
-  const b2 = new T.Mesh(sg(K).box, sm(K, 0x2f5f9f)); b2.scale.set(1.85, 0.06, 1.2); b2.position.y = -0.06; bl.add(b2);
-  K.ctx.scene.add(bl); st.mine.push(bl); st.blanket = bl;
+  for (let i = 0; i < 3; i++) { const m = makeShadow(K); m.visible = false; K.ctx.scene.add(m); st.mine.push(m); st.shadows.push(m); }
+  // Minh's big floral blanket, held out in front of him (per-run mesh, disposed in end)
+  st.blanketApi = makeBlanket(K); st.blanket = st.blanketApi.mesh;
+  st.dip = 0; st.dipV = 0;
+  K.ctx.scene.add(st.blanket); st.mine.push(st.blanket);
+  // neighbours watching the clearing-sale: clap on a catch, hands on heads on a break
+  st.react = { t: 0, mode: '' }; st.spec = [];
+  const spec = (u, c, col, name, ry) => st.spec.push(add(cast(K, col, name), u, c, face + ry, 0));
+  spec(-4.9, 1.5, 0xd0885a, 'Bác hàng xóm', 0.35); spec(-6.3, 0.8, 0x7aa8d0, 'Cô bán nem', 0.2);
+  spec(3.9, 1.6, 0x9ac06a, 'Chú bảo vệ', -0.4); spec(4.8, 2.9, 0xc084c8, 'Bà Tet', -0.25);
+  for (const gg of st.spec) gg.userData.b = bones(gg);
+  st.wind = { t: 0, who: -1 }; st.shake = 0;
   // the three throwers
-  const who = (col, name) => (K.realPerson && K.realPerson(col, name)) || new T.Group();
+  const who = (col, name) => cast(K, col, name);
   st.ba = add(who(0x5b7f5a, 'Bà'), 0, -3.6, face, 8.4);
   st.me = add(who(0x7fd8ff, 'Mẹ'), -2.1, -3.85, face, 6.68);
   st.be = add(who(0xf2b632, 'Em bé'), 2.1, -3.85, face, 3.88);
@@ -224,7 +168,9 @@ export function init(st, def, spot, K) {
   st.stand = { x: p0.x, z: p0.z };
   const cam = at(0, 9.0), look = at(0.8, -4.2);
   st.cam = { p: [cam.x, y + 3.0, cam.z], l: [look.x, y + 4.6, look.z], hungdo: true };
+  st.camP = [cam.x, y + 3.0, cam.z];              // base camera pos, restored after shake
   K.ctx.freeCam = st.cam;
+  if (typeof window !== 'undefined') window.__HD = { item: (kind) => makeItem(K, kind) };
   K.setBeacon([]);
   st.off = keys(st, K);
   place(st, K);
@@ -249,32 +195,44 @@ function keys(st, K) {
 
 // ---------------------------------------------------------------- events & fx
 const wAt = (st, u, c) => ({ x: st.f.x + st.f.ux * u + st.f.cx * c, z: st.f.z + st.f.uz * u + st.f.cz * c });
-// a word that pops up over the spot and floats away (K.tag appends " !")
+// a word that pops up over the spot and floats away (K.tag appends " !").
+// Kept high (h ~2.9) so it never covers the drop zone where Minh stands.
 function word(st, K, text, p, h) {
   const m = K.tag && K.tag(text); if (!m) return;
-  m.position.set(p.x, st.f.y + h, p.z); m.scale.multiplyScalar(1.4);
-  m.userData.v = [0, 3.0, 0]; m.userData.t = 0.6;
+  m.position.set(p.x, st.f.y + h, p.z); m.scale.multiplyScalar(1.3);
+  m.userData.v = [0, 3.0, 0]; m.userData.t = 0.6; m.userData.tag = 1;
   K.ctx.scene.add(m); st.drops.push(m);
+}
+function puff(st, K, u, c, h, col, n, up) {   // small floating bits: fabric dust, fluff, dirt
+  const T = K.THREE, p = wAt(st, u, c);
+  for (let i = 0; i < n; i++) {
+    const m = new T.Mesh(sg(K).sph, sm(K, col)); m.scale.setScalar(0.05 + Math.random() * 0.05);
+    m.position.set(p.x + (Math.random() - 0.5) * 0.7, st.f.y + h + Math.random() * 0.3, p.z + (Math.random() - 0.5) * 0.5);
+    const a = Math.random() * 6.28, v = 0.4 + Math.random() * 1.1;
+    m.userData.v = [Math.cos(a) * v, up + Math.random() * 1.2, Math.sin(a) * v]; m.userData.t = 0.55 + Math.random() * 0.3;
+    m.userData.puff = 1;
+    K.ctx.scene.add(m); st.drops.push(m);
+  }
 }
 function shards(st, K, it) {
   const T = K.THREE, p = wAt(st, it.uL, 0.25), col = KIND_COL[it.kind] || 0xcccccc;
   for (let i = 0; i < 9; i++) {
-    const m = new T.Mesh(sg(K).box, sm(K, col)); m.scale.setScalar(0.07 + Math.random() * 0.06);
+    const m = new T.Mesh(sg(K).box, sm(K, i % 3 === 2 ? 0x8a7a5a : col)); m.scale.setScalar(0.07 + Math.random() * 0.06);
     m.position.set(p.x, st.f.y + 0.3, p.z);
     const a = Math.random() * 6.28, v = 1 + Math.random() * 2.2;
     m.userData.v = [Math.cos(a) * v, 1.6 + Math.random() * 2.2, Math.sin(a) * v]; m.userData.t = 0.8;
     K.ctx.scene.add(m); st.drops.push(m);
   }
+  puff(st, K, it.uL, 0.25, 0.15, 0x9a8a6a, 5, 0.6);   // dirt dust where it smashed
 }
+// caught things really stack up in the ba gác: the same item meshes, in the cart
 function addPile(st, K, it) {
-  if (st.pileN >= 15) return;               // the visible stack tops out; the hud keeps counting
-  const T = K.THREE, i = st.pileN++;
-  const m = new T.Mesh(sg(K).box, sm(K, KIND_COL[it.kind] || 0xcccccc));
-  m.scale.set(0.42 + Math.random() * 0.1, 0.3 + Math.random() * 0.08, 0.36);
-  const p = wAt(st, 6.9 + ((i % 3) - 1) * 0.42, 1.6 + (i % 2 ? 0.18 : -0.18));
-  m.position.set(p.x, st.f.y + 0.82 + ((i / 3) | 0) * 0.33, p.z);
-  m.rotation.y = Math.random() * 1.2;
-  K.ctx.scene.add(m); st.mine.push(m); st.pile.push(m);
+  if (st.pileN >= 12) return;               // the visible stack tops out; the hud keeps counting
+  const i = st.pileN++, m = makeItem(K, it.kind);
+  m.scale.setScalar(0.62);
+  m.position.set(((i % 3) - 1) * 0.32, 0.8 + ((i / 3) | 0) * 0.27, -0.6 + (i % 3) * 0.42 + ((i % 2) ? 0.1 : -0.1));
+  m.rotation.y = Math.random() * 1.4;
+  (st.cart || K.ctx.scene).add(m); st.pile.push(m);
 }
 function onEv(e, st, K) {
   if (Array.isArray(e)) {
@@ -285,11 +243,14 @@ function onEv(e, st, K) {
       snd(K, 780, 320, 0.12, 0.045, 'sine');
     } else if (e[0] === 'trung') {
       const it = e[1];
-      word(st, K, it.kind === 'meo' ? 'Méo' : 'TRÚNG', wAt(st, it.uL, 0.2), 1.9);
+      word(st, K, it.kind === 'meo' ? 'Méo' : 'TRÚNG', wAt(st, it.uL, 0.2), 2.9);   // high, never over the drop zone
+      st.dipV = 7; st.react = { t: 1.3, mode: 'clap' };                            // blanket sags then springs back
+      puff(st, K, it.uL, 0.25, CATCH_Y, 0xf2ead8, 6, 1.4);                         // fabric dust + fluff
       snd(K, 520, 960, 0.09, 0.13, 'triangle'); snd(K, 180, 90, 0.1, 0.12, 'sine');
     } else if (e[0] === 'vo') {
       shards(st, K, e[1]);
-      K.cue('Ối giời!', '', '#ff6a6a', 0.8, 0.8);
+      st.shake = 0.3; st.react = { t: 1.5, mode: 'oh' };                           // slight shake, neighbours gasp
+      K.cue('Ối giời!', '', '#ff6a6a', 0.7, 0.55);
       snd(K, 170, 42, 0.3, 0.3, 'sawtooth');
     }
     return;
@@ -308,17 +269,20 @@ function pose(st, K, h) {
   // Bà paces the balcony; each thrower winds an arm up when their thing flies
   st.baU = Math.sin(st.time * 0.55) * 1.25;
   if (st.ba) { const p = wAt(st, st.baU, -3.6); st.ba.position.set(p.x, f.y + 8.4 + Math.abs(Math.sin(st.time * 4.4)) * 0.03, p.z); }
+  // throwers visibly wind an arm up (st.wind look-ahead), then swing fast on the throw
   for (let w = 0; w < 3; w++) {
     const B = st.bb[w]; if (!B || !B.ua) continue;
-    if (st.throwT[w] > 0) { st.throwT[w] -= h; const k = 1 - clamp01(st.throwT[w] / 0.5); B.ua.rotation.x = -0.25 - 2.3 * Math.sin(Math.PI * Math.min(1, k * 1.35)); }
+    if (st.throwT[w] > 0) { st.throwT[w] -= h; const k = 1 - clamp01(st.throwT[w] / 0.5); B.ua.rotation.x = 1.15 - 3.5 * Math.min(1, k * 1.25); }
+    else if (st.wind.who === w) B.ua.rotation.x = 1.15 * Math.min(1, (1 - st.wind.t / 0.42) * 1.5);
     else B.ua.rotation.x += (0 - B.ua.rotation.x) * Math.min(1, 6 * h);
   }
+  laundryUpdate(st.laundryG, st.time);
   // falling + caught items: one visual group per rule id, created lazily
   const seen = {}; const air = [];
   for (const it of G.items) {
     seen[it.id] = 1;
     let g = st.vis[it.id];
-    if (!g) { g = makeItem(K, it.kind); g.scale.setScalar(it.kind === 'meo' ? 2.1 : 1.7); g.rotation.order = 'YXZ'; K.ctx.scene.add(g); st.vis[it.id] = g; }
+    if (!g) { g = makeItem(K, it.kind); g.scale.setScalar(it.kind === 'meo' ? 2.1 : 1.7); g.rotation.order = 'YXZ'; if (g.userData.halo) g.userData.halo.visible = true; K.ctx.scene.add(g); st.vis[it.id] = g; }
     if (it.st === 'air') {
       air.push(it);
       const k = it.k, u0 = it.vu0 || 0;
@@ -327,10 +291,6 @@ function pose(st, K, h) {
       const p = wAt(st, u, lerp(-3.9, 0.2, k));
       g.position.set(p.x, f.y + lerp(it.vy0 || 8, CATCH_Y, k * k), p.z);
       g.rotation.set(it.kind === 'goi' ? Math.sin(G.t * 5 + it.id) * 0.35 : G.t * 1.4 + it.id, G.t * 0.9 + it.id, it.kind === 'goi' ? Math.sin(G.t * 4 + it.id) * 0.3 : 0.25 * Math.sin(it.id));
-      if (it.kind === 'meo' && g.userData.legs) {                                            // the cat spreads 4 legs
-        const sp = 0.15 + k * 1.1;
-        for (let li = 0; li < 4; li++) { const lg = g.userData.legs[li]; lg.scale.y = 0.18 + sp * 0.3; lg.rotation.z = (li % 2 ? 1 : -1) * sp * 0.7; lg.rotation.x = (li < 2 ? 1 : -1) * sp * 0.4; }
-      }
     } else if (it.st === 'fly') {                                                             // bounce, then arc to the cart
       const rt = it.rt;
       if (rt < 0.24) {
@@ -347,17 +307,23 @@ function pose(st, K, h) {
     }
   }
   for (const id in st.vis) if (!seen[id]) { const g = st.vis[id]; if (g.parent) g.parent.remove(g); delete st.vis[id]; }
-  // round shadows on the ground under whatever is still falling
+  // soft round shadows on the ground, growing and darkening as the thing nears
   for (let i = 0; i < st.shadows.length; i++) {
     const m = st.shadows[i], it = air[i];
     m.visible = !!it;
-    if (it) { const p = wAt(st, it.uL, 0.25), s = 0.55 + it.k * 0.85; m.position.set(p.x, f.y + 0.07, p.z); m.scale.set(s, 0.02, s); }
+    if (it) {
+      const p = wAt(st, it.uL, 0.25), s = 0.45 + it.k * 0.95;
+      m.position.set(p.x, f.y + 0.07, p.z); m.scale.set(s, s, 1);
+      m.material.opacity = 0.25 + it.k * 0.55;
+    }
   }
-  // Minh: blanket out in front, arms up, leans into the run
+  // Minh: blanket out in front, arms up, leans into the run; catches dip it then it springs back
   const pg = K.ctx.player && K.ctx.player.group;
+  st.dipV += (-140 * st.dip - 10 * st.dipV) * h; st.dip += st.dipV * h;
   const bp = wAt(st, st.u, 1.0);
-  st.blanket.position.set(bp.x, f.y + 0.92, bp.z);
-  st.blanket.rotation.set(0.35, st.ry, -st.dir * 0.16);
+  st.blanket.position.set(bp.x, f.y + 1.02, bp.z);
+  st.blanket.rotation.set(-0.14 + st.dip * 0.22, st.ry, -st.dir * 0.1);
+  st.blanketApi.setDip(clamp(st.dip, -0.45, 0.45), st.time);
   if (pg) {
     if (!st.pb) st.pb = bones(pg);
     const B = st.pb;
@@ -365,10 +331,34 @@ function pose(st, K, h) {
     if (B.ula) B.ula.rotation.set(-1.25, 0, -0.4);
     pg.rotation.z = -st.dir * 0.12;
   }
+  // neighbours: clap when something lands, hands on heads when it smashes
+  if (st.react.t > 0) st.react.t -= h;
+  const mode = st.react.t > 0 ? st.react.mode : '';
+  for (let i = 0; i < st.spec.length; i++) {
+    const B = st.spec[i].userData.b; if (!B || !B.ua) continue;
+    if (mode === 'clap') {
+      B.ua.rotation.x += (-1.15 - B.ua.rotation.x) * Math.min(1, 8 * h);
+      B.ula.rotation.x += (-1.15 - B.ula.rotation.x) * Math.min(1, 8 * h);
+      B.ua.rotation.z = Math.sin(st.time * 22 + i) * 0.35; B.ula.rotation.z = -Math.sin(st.time * 22 + i) * 0.35;
+      if (B.hd) B.hd.rotation.x *= 1 - Math.min(1, 6 * h);
+    } else if (mode === 'oh') {
+      B.ua.rotation.x += (-2.9 - B.ua.rotation.x) * Math.min(1, 6 * h);
+      B.ula.rotation.x += (-2.9 - B.ula.rotation.x) * Math.min(1, 6 * h);
+      B.ua.rotation.z = 0; B.ula.rotation.z = 0;
+      if (B.hd) B.hd.rotation.x += (0.45 - B.hd.rotation.x) * Math.min(1, 6 * h);
+    } else {
+      for (const b of [B.ua, B.ula]) if (b) { b.rotation.x += (0 - b.rotation.x) * Math.min(1, 5 * h); b.rotation.z += (0 - b.rotation.z) * Math.min(1, 5 * h); }
+      if (B.hd) B.hd.rotation.x += (0 - B.hd.rotation.x) * Math.min(1, 5 * h);
+    }
+  }
   for (let i = st.drops.length - 1; i >= 0; i--) {
     const m = st.drops[i], v = m.userData.v; v[1] -= 7 * h; m.userData.t -= h;
     m.position.x += v[0] * h; m.position.y += v[1] * h; m.position.z += v[2] * h;
-    if (m.userData.t <= 0) { K.ctx.scene.remove(m); st.drops.splice(i, 1); }
+    if (m.userData.puff) m.scale.multiplyScalar(1 + 1.6 * h);          // dust puffs swell as they float
+    if (m.userData.t <= 0) {
+      if (m.userData.tag && m.material) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); }
+      K.ctx.scene.remove(m); st.drops.splice(i, 1);
+    }
   }
 }
 export function tick(h, st, def, K) {
@@ -378,10 +368,21 @@ export function tick(h, st, def, K) {
   const dir = (st.keys.r ? 1 : 0) - (st.keys.l ? 1 : 0);
   st.dir = dir;
   st.u = clamp(st.u + dir * RUN * h, -SPAN - 0.35, SPAN + 0.35);
+  // wind-up look-ahead: whoever throws within 0.42s raises an arm before the thing flies
+  st.wind.t -= h; st.wind.who = -1;
+  if (G.n < TOTAL && G.sched[G.n] && G.t >= G.sched[G.n].at - 0.42) { st.wind.who = G.sched[G.n].who; st.wind.t = G.sched[G.n].at - G.t; }
   step(G, h, st.u);
   for (const e of G.ev.splice(0)) { onEv(e, st, K); if (st.over) return; }
   if (st.won) { st.won += h; if (st.won > 1.6) { st.over = true; if (st.off) st.off(); st.off = () => {}; K.succeed(); return; } }
   place(st, K); pose(st, K, h);
+  // slight camera shake when something smashes; exact base pos restored after
+  if (st.shake > 0) {
+    st.shake = Math.max(0, st.shake - h * 1.2);
+    st.cam.p[0] = st.camP[0] + st.shake * 0.35 * (Math.random() - 0.5);
+    st.cam.p[2] = st.camP[2] + st.shake * 0.35 * (Math.random() - 0.5);
+  } else if (st.cam.p[0] !== st.camP[0] || st.cam.p[2] !== st.camP[2]) {
+    st.cam.p[0] = st.camP[0]; st.cam.p[2] = st.camP[2];
+  }
 }
 export function hud(st, def, en) {
   const G = st.G || { caught: 0, broken: 0 };
@@ -401,6 +402,26 @@ export function end(st, def, K) {
   }
   for (const id in st.vis || {}) { const g = st.vis[id]; if (g.parent) g.parent.remove(g); }
   st.vis = {};
+  // per-run geometry/materials only — everything in hinh_hungdo.js is cached module-level
+  if (st.blanketApi) st.blanketApi.dispose();
+  for (const m of st.shadows || []) { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }
+  for (const m of st.drops || []) if (m.userData.tag && m.material) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); }
+  if (typeof window !== 'undefined') window.__HD = null;
+  // free the per-run scenery geometry (B/CY/SP/TO are fresh every init); skip the
+  // module-cached item geometries and the cached cast figures, and free the three
+  // per-run plane materials whose maps live in the shared TEX cache
+  for (const root of st.mine || []) {
+    const stack = [root];
+    while (stack.length) {
+      const o = stack.pop();
+      if (o.userData.hdCast) continue;
+      if (o.isMesh) {
+        if (o.geometry && !hdKeepGeo(o.geometry)) o.geometry.dispose();
+        if (o.userData.hdPerRun && o.material) o.material.dispose();
+      }
+      for (const ch of o.children) stack.push(ch);
+    }
+  }
   for (const m of [...(st.mine || []), ...(st.drops || [])]) if (m.parent) m.parent.remove(m);
   const ps = K.ctx.player && K.ctx.player.state;      // home to the old spot; the scene is walled, so anyone not dead is inside it
   if (st.back && ps && !ps.dead) { try { K.ctx.player.teleport(st.back.x, st.back.z, st.back.h); } catch (e) { /* headless */ } }

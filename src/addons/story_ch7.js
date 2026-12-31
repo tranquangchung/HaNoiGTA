@@ -651,6 +651,8 @@ export const CHAPTER = {
   missions: [
     {
       id: 'ch7m31', num: 31, title: 'Gặp Tùng ở Hồ Tây', type: 'ch7_tayrace', reward: 80000, needBike: true,
+      need: 50000, fee: 50000, feeVi: 'Đóng lệ phí đua', feeEn: 'Race entry fee',
+      needLine: { sp: 'Tùng', vi: 'Lệ phí đua 50 nghìn. Mày còn {M} thì đua với gió à?' },
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
         where: { vi: 'Hồ Tây, bờ đông — điểm hẹn của tay đua', en: 'West Lake, east shore — the racers spot' },
@@ -715,6 +717,8 @@ export const CHAPTER = {
     },
     {
       id: 'ch7m33', num: 33, title: 'Học bốc đầu', type: 'ch7_wheelie', reward: 90000, needBike: true,
+      need: 80000, fee: 80000, feeVi: 'Đóng học phí bốc đầu', feeEn: 'Wheelie lesson fee',
+      needLine: { sp: 'Tùng', vi: 'Học phí 80 nghìn, tính cả tiền băng gạc. Mày còn {M} thì về tập ngã trước đi.' },
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
         where: { vi: 'Khu đô thị mới — đường vừa làm xong, rộng mà vắng', en: 'The new district — freshly built roads, wide and empty' },
@@ -745,6 +749,8 @@ export const CHAPTER = {
     },
     {
       id: 'ch7m34', num: 34, title: 'Thi sa hình', type: 'ch7_sahinh', reward: 85000, needBike: true,
+      need: 100000, fee: 100000, feeVi: 'Đóng lệ phí thi', feeEn: 'Test fee',
+      needLine: { sp: 'Thợ Cường', vi: 'Lệ phí thi 100 nghìn. Mày còn {M} thì thi đi bộ nhé?' },
       giver: {
         name: 'Thợ Cường (tiệm độ xe Hồ Tây)', short: 'Thợ Cường',
         where: { vi: 'Hồ Tây, bờ đông bắc — tiệm độ xe bám đường vòng quanh hồ', en: 'West Lake, northeast shore — the tuning shop on the ring road' },

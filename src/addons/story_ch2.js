@@ -82,6 +82,8 @@ export const CHAPTER = {
     // ---- 7. Cướp ghế xem bóng (minigame tro_cuopghe.js) ----
     {
       id: 'ch2m7', num: 7, title: 'Cướp ghế xem bóng', type: 'ch2_cuopghe', hoso: false,
+      need: 20000, fee: 20000, feeVi: 'Gọi một cốc nước', feeEn: 'Bought a drink',
+      needLine: { sp: 'Béo', vi: 'Muốn ngồi xem thì phải gọi nước! Có 20 nghìn mà mày còn {M} à?' },
       reward: 30000,
       giver: {
         name: 'Béo (bạn thân)',

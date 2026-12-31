@@ -332,6 +332,8 @@ export const CHAPTER = {
   missions: [
     {
       id: 'ch8m36', num: 36, title: 'Kho báu Hồ Tây', type: 'ch8_khobau', reward: 70000,
+      need: 60000, fee: 60000, feeVi: 'Thuê thuyền vịt', feeEn: 'Swan boat rental',
+      needLine: { sp: 'Phú Đào', vi: 'Thuê thuyền hết 60 nghìn, em trả hộ anh nhé. Ơ, em còn {M} thôi à?' },
       giver: {
         name: 'Phú Đào (giang hồ mạng)', short: 'Phú Đào',
         where: { vi: 'Bờ Hồ Tây, gần bến thuyền vịt', en: 'West Lake shore, near the swan-boat dock' }, spot: 'benthuyen',
