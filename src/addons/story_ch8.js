@@ -415,7 +415,7 @@ export const CHAPTER = {
       success: [
         { sp: 'Cô giáo', vi: 'Mười ba, mười bốn, mười lăm... Ơ, lớp em có mười bốn cháu thôi mà?' },
         { sp: '', vi: 'Cháu thứ mười lăm là Béo, đội mũ tai thỏ, tay cầm hộp sữa.' },
-        { sp: 'Béo', vi: 'Lớp này có bữa xế, mày ạ.' },
+        { sp: 'Béo', vi: 'Lớp này có bữa phụ, mày ạ.' },
       ],
       fail: [],
       joke: '',

@@ -154,6 +154,8 @@ export function step(G, h) {
         G.kids.push(k);
       }
       G.ev.push(['scat', scat.length]);
+      // Béo only joins a full class: the line broke, so he slips away until all 14 are back
+      if (G.beoIn) { const b = G.kids.findIndex((k) => k.beo); if (b >= 0) G.ev.push(['beodi', G.kids.splice(b, 1)[0].id]); G.beoIn = false; }
       G.phase = 'play'; G.inv = 1.5;
       // face back into the yard so the snake does not grind the fence again at once
       G.dir = Math.abs(G.head.x) > Math.abs(G.head.z)
@@ -391,6 +393,7 @@ function onEv(e, st, K) {
     }
     return;
   }
+  if (e[0] === 'beodi') { const g = st.vis[e[1]]; if (g) g.visible = false; return; }
   if (e[0] === 'bat') {
     word(st, K, 'Hi hi', st.at(e[1], e[2]), 1.9, 1.7);
     snd(K, 900, 1300, 0.07, 0.05, 'sine');
