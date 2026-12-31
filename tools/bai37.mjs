@@ -48,6 +48,7 @@ try {
   // art files import 'three' by name: give node the same copy the game uses
   const tm = path.join(tmp, 'node_modules', 'three');
   cpSync(realpathSync(path.join(root, 'assets/three/build')), tm, { recursive: true });
+  cpSync(realpathSync(path.join(root, 'assets/three/jsm')), path.join(tm, 'addons'), { recursive: true });
   writeFileSync(path.join(tm, 'package.json'), '{"type":"module","main":"three.module.js"}');
   const D = await import(path.join(tmp, 'src', 'addons', 'story_data.js'));
 
