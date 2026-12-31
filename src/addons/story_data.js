@@ -20,21 +20,10 @@ import { CHAPTER as CH6, SPOTS as SPOTS_CH6, TYPES as TYPES_CH6 } from './story_
 import { CHAPTER as CH7, SPOTS as SPOTS_CH7, TYPES as TYPES_CH7 } from './story_ch7.js';
 import { CHAPTER as CH8, SPOTS as SPOTS_CH8, TYPES as TYPES_CH8 } from './story_ch8.js';
 import { CHAPTER as CH9, SPOTS as SPOTS_CH9, TYPES as TYPES_CH9 } from './story_ch9.js';
-import { CHAPTER as CH10, SPOTS as SPOTS_CH10, TYPES as TYPES_CH10 } from './story_ch10.js';
 import { HOURS, GATES } from './story_pay.js';
 // minigame kéo co ch1m4: lõi + mount + glue nằm trong 1 file (0 import nội bộ)
 import { TYPES as TYPES_KEOCO } from './tro_keoco.js';
 import { troBatGa } from './tro_batga.js';
-
-// ---- Mở đầu: phòng giam (nguyên văn) ----
-export const INTRO = {
-  place: { vi: 'Phòng giam', en: 'The cell' },
-  lines: [
-    { sp: 'Bạn tù', vi: 'Thế mày vào đây vì tội gì?' },
-    { sp: 'Minh', vi: 'Chuyện dài lắm...' },
-    { sp: 'Minh', vi: '...Bắt đầu từ một cái bánh mì.' },
-  ],
-};
 
 // helper: caption + 1 bình luận (nguyên văn theo kịch bản)
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
@@ -188,9 +177,9 @@ const CH1 = {
       ],
     },
 
-    // ---- 4. Kéo co với công an phường 📒 (ch1_keoco) ----
+    // ---- 4. Kéo co với công an phường (ch1_keoco) ----
     {
-      id: 'ch1m4', num: 4, title: 'Kéo co với công an phường 📒', type: 'ch1_keoco', hoso: true,
+      id: 'ch1m4', num: 4, title: 'Kéo co với công an phường', type: 'ch1_keoco', hoso: true,
       giver: {
         name: 'Chú bảo vệ (trạm Hàng Da)',
         where: { vi: 'Trạm bảo vệ đầu phố Hàng Da', en: 'Security post, Hang Da st.' },
@@ -282,7 +271,24 @@ const CH1 = {
   ],
 };
 
-export const CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9, CH10];
+// ---- 6 nhóm thay cho 10 chương cũ (VIEC 37 bài) — nhóm chỉ có TÊN, không quote.
+// 13 bài đã bỏ không còn trong các file chương nên gộp lại là đúng 37 bài.
+const ALL_MISSIONS = [];
+for (const ch of [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9]) ALL_MISSIONS.push(...ch.missions);
+const byId = new Map(ALL_MISSIONS.map((m) => [m.id, m]));
+const GROUPS = [
+  ['Hàng xóm Phố Cổ', ['ch1m1', 'ch1m3', 'ch1m4', 'ch4m19', 'ch5m24', 'ch8m40', 'ch2m10']],
+  ['Quán xá', ['ch2m6', 'ch2m7', 'ch2m9', 'ch5m21', 'ch5m22', 'ch5m25']],
+  ['Chạy xe kiếm cơm', ['ch1m2', 'ch1m5', 'ch3m11', 'ch3m12', 'ch4m16', 'ch4m17', 'ch4m20']],
+  ['Hẹn hò, bán hàng', ['ch3m14', 'ch3m15', 'ch6m26', 'ch6m28']],
+  ['Đường đua', ['ch3m13', 'ch7m31', 'ch7m32', 'ch7m33', 'ch7m34']],
+  ['Chuyện trời ơi', ['ch9m42', 'ch9m44', 'ch8m36', 'ch8m37', 'ch9m41', 'ch8m39', 'ch8m38', 'ch5m23']],
+];
+export const CHAPTERS = GROUPS.map(([name, ids], i) => ({
+  id: i + 1,
+  title: name,
+  missions: ids.map((id) => byId.get(id)),
+}));
 
 // ---- registry hợp nhất các chương (story.js đọc, không import chương trực tiếp) ----
 // Mỗi chương là file story_chN.js xuất đúng 3 tên: CHAPTER, SPOTS, TYPES (giao ước CHUNG.md).
@@ -291,8 +297,8 @@ export const CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9, CH10];
 //   2) CHAPTERS = [CH1, ..., CHN]
 //   3) gộp SPOTS_N/ TYPES_N vào hai registry bên dưới
 // Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
-export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9, ...SPOTS_CH10 };
-export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_CH10, ...TYPES_KEOCO };
+export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9 };
+export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_KEOCO };
 // ch1 lives inline in this file: register its mission types directly
 TYPES.ch1_batga = troBatGa;
 
@@ -302,5 +308,5 @@ TYPES.ch1_batga = troBatGa;
 // cho smoke test (round.sh + tools/story_*_smoke.mjs) import file này trong
 // node. Hook chạy lúc module được đánh giá (boot), trước khi GH.story tồn tại.
 if (typeof window !== 'undefined') {
-  window.__HN_STORY__ = { INTRO: INTRO, CHAPTERS: CHAPTERS, SPOTS: SPOTS, TYPES: TYPES, HOURS: HOURS, GATES: GATES };
+  window.__HN_STORY__ = { CHAPTERS: CHAPTERS, SPOTS: SPOTS, TYPES: TYPES, HOURS: HOURS, GATES: GATES };
 }

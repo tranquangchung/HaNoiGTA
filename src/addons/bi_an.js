@@ -191,10 +191,10 @@ export function create(ctx) {
     if (v && (v.type === 'heli' || v.type === 'swan' || v.type === 'canoe' || v.onWater)) return true;
     return false;
   }
-  function ch1m5Done() {                               // first message only after story mission 5
+  function threeDone() {                               // first message only after three missions, whichever
     const story = A('story');
-    try { if (story && story.debug && story.debug.info) { const d = story.debug.info().done; if (Array.isArray(d) && d.indexOf('ch1m5') >= 0) return true; } } catch { /* guard */ }
-    try { const s = JSON.parse(localStorage.getItem('hanoi36_story')); if (s && Array.isArray(s.done) && s.done.indexOf('ch1m5') >= 0) return true; } catch { /* guard */ }
+    try { if (story && story.debug && story.debug.info) { const d = story.debug.info().done; if (Array.isArray(d) && d.length >= 3) return true; } } catch { /* guard */ }
+    try { const s = JSON.parse(localStorage.getItem('hanoi36_story')); if (s && Array.isArray(s.done) && s.done.length >= 3) return true; } catch { /* guard */ }
     return false;
   }
   function idleNow() {
@@ -211,7 +211,7 @@ export function create(ctx) {
   function gateOk() {                                  // full offer conditions
     if (sv.cur || sv.parked || sv.offer) return false;
     if (!idleNow()) return false;
-    if (!ch1m5Done()) return false;                    // sau khi xong nhiệm vụ 5
+    if (!threeDone()) return false;                    // sau khi xong 3 nhiệm vụ bất kỳ
     if (sv.seen && sv.playT - sv.lastAt < sv.need) return false;   // >= 3 in-game days apart
     const id = nextTask(); if (!id) return false;
     return id;                                        // money no longer blocks: the phone shows the price

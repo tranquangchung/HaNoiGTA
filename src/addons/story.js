@@ -1,13 +1,13 @@
-// story.js — ctx.story: chế độ cốt truyện. Mở đầu nhà tù + Chương 1 "Tân binh phố cổ"
-// với 5 nhiệm vụ (dữ liệu + lời thoại nguyên văn ở story_data.js).
+// story.js — ctx.story: chế độ cốt truyện 37 nhiệm vụ, 6 nhóm (dữ liệu + lời thoại
+// nguyên văn ở story_data.js). VIEC 37 bài: bỏ mở đầu nhà tù/thẻ chương/phiên toà.
 // Độc lập với 15 nhiệm vụ của 40_missions.js: save riêng (hanoi36_story), beacon riêng;
 // KHÔNG ghi hanoi36_save/doneIds. API của agent song song luôn được guard:
 //   ctx.phay.post({ id, title, photo, captions, onDone }) — màn hình Phây khi xong nhiệm vụ
 //   ctx.hoso.add('story', vi, en) — sổ anh Phong (nhiệm vụ 📒)
 // Đèn giao thông chỉ ĐỌC qua ctx.traffic.lightsAt (redlight.js cũng đọc, không ghi gì).
 // Phím tương tác: Q (phím trống — xem audit phím trong redlight.js, 2026-12-09).
-// Enter/Space/Esc/chữ số chỉ bị "nuốt" khi UI cốt truyện (intro/hộp thoại/thẻ chương) đang mở.
-import { CHAPTERS, INTRO, SPOTS, TYPES } from './story_data.js';
+// Enter/Space/Esc/chữ số chỉ bị "nuốt" khi hộp thoại cốt truyện đang mở.
+import { CHAPTERS, SPOTS, TYPES } from './story_data.js';
 import { PAY_LINES, HOURS, GATES } from './story_pay.js';
 import { createCast, lookOf } from './story_cast.js';
 import { makeFlag, makeGate, makePaint, makeTag, kerbSpot, clearSpot } from './waymark.js';
@@ -35,22 +35,14 @@ function plainTitle(s) {
   return String(s == null ? '' : s).replace(EMOJI_RE, '').replace(/[ \t]{2,}/g, ' ').trim();
 }
 
-// Save cũ {introSeen, done} hoặc save bất kỳ: chương nào ĐÃ có nhiệm vụ hoàn thành thì
-// coi như đã hiện thẻ của chương đó — mở lại game không hiện lại thẻ chương cũ. Kết hợp
-// start(): save đã xong Chương 1 khi mở lại → maybeCard hiện thẻ Chương 2; save đang dở
-// Chương 1 → không hiện lại thẻ Chương 1. PHẢI mutate save tại chỗ (K.save giữ tham chiếu).
+// VIEC 37 bài: bỏ thẻ chương — chỉ còn normalize save (đọc save cũ không lỗi).
 function reconcileDone(save) {
   if (!Array.isArray(save.done)) save.done = [];
   if (!Array.isArray(save.paid)) save.paid = [];
-  if (!Array.isArray(save.cardSeen)) save.cardSeen = [];
-  for (const id of save.done) {
-    for (const ch of CHAPTERS) {
-      if (ch && ch.missions && ch.missions.some((m) => m.id === id)) {
-        if (save.cardSeen.indexOf(ch.id) < 0) save.cardSeen.push(ch.id);
-        break;
-      }
-    }
-  }
+  // done cũ chứa id bài đã bỏ (13 bài) — lọc để đếm "x/37" không vượt quá 37
+  const valid = new Set();
+  for (const ch of CHAPTERS) if (ch && ch.missions) for (const m of ch.missions) valid.add(m.id);
+  if (save.done.length) save.done = save.done.filter((id) => valid.has(id));
   return save;
 }
 
@@ -72,7 +64,7 @@ export function create(ctx) {
   const persist = () => { try { if (hasDom) localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
   // ---------------- phase & chương ----------------
-  // idle | intro | card | talk | active | post
+  // idle | talk | active | post
   let phase = 'idle';
   // Nhiều chương: nhiệm vụ kế tiếp lấy theo thứ tự CHAPTERS (story_data.js gộp các chương).
   const chapterOf = (m) => {
@@ -84,7 +76,9 @@ export function create(ctx) {
     for (const ch of CHAPTERS) if (ch && ch.missions) for (const m of ch.missions) out.push(m);
     return out;
   };
+  // the job the player picked on board L comes first; otherwise the first one not done yet
   const nextMission = () => {
+    if (save.pick && save.done.indexOf(save.pick) < 0) { const m = allMissions().find((x) => x.id === save.pick); if (m) return m; }
     for (const ch of CHAPTERS) {
       if (!ch || !ch.missions) continue;
       for (const m of ch.missions) if (save.done.indexOf(m.id) < 0) return m;
@@ -1259,20 +1253,7 @@ export function create(ctx) {
       '.st-opt:hover{background:rgba(255,209,102,.18);border-color:#ffd166}',
       '.st-opt b{color:#ffd166}',
       '#st-d-hint{margin-top:7px;text-align:right;font-size:11px;opacity:.6}',
-      '#st-intro{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;',
-      '  flex-direction:column;background:radial-gradient(120% 100% at 50% 20%,#10131c 0%,#05070c 70%);',
-      '  color:#e8e2d2;transition:opacity .7s;cursor:pointer;pointer-events:none}',
-      '#st-in-place{font:700 13px system-ui;letter-spacing:3px;color:#8b93a5;margin-bottom:26px}',
-      '#st-in-sp{font:900 17px system-ui;color:#ffd166;margin-bottom:8px;min-height:22px}',
-      '#st-in-tx{font:600 21px system-ui;max-width:640px;text-align:center;line-height:1.5;min-height:64px;',
-      '  text-shadow:0 2px 8px #000;white-space:pre-wrap}',
-      '#st-in-hint{margin-top:34px;font:600 12px system-ui;opacity:.55}',
-      '#st-card{position:absolute;inset:0;z-index:59;display:none;align-items:center;justify-content:center;',
-      '  flex-direction:column;background:rgba(4,6,12,.9);transition:opacity .6s;cursor:pointer;text-align:center;pointer-events:none}',
-      '#st-c-ti{font:900 clamp(26px,4.4vw,40px) system-ui;color:#ffd166;letter-spacing:1px;',
-      '  text-shadow:0 3px 0 #a8322a,0 8px 26px rgba(255,77,109,.4)}',
-      '#st-c-qu{margin-top:16px;font:600 italic 16px system-ui;color:#dfe6f2;max-width:560px;line-height:1.5}',
-      '#st-c-hint{margin-top:30px;font:600 12px system-ui;color:#8b93a5}',
+      // (VIEC 37 bài: bỏ CSS #st-intro/#st-in-*/#st-card/#st-c-* — intro + thẻ chương không còn)
       // hiệu lệnh nhịp game cỡ lớn giữa màn hình (K.cue) — chữ nhỏ ở góc không đủ thấy nhịp
       '#st-cue{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);z-index:24;display:none;',
       '  pointer-events:none;text-align:center;font:900 clamp(30px,6vw,64px) system-ui;letter-spacing:2px;',
@@ -1312,106 +1293,12 @@ export function create(ctx) {
     el.dCh = elH('div', null, el.dlg); el.dCh.id = 'st-d-ch';
     el.dHint = elH('div', null, el.dlg, 'Enter ▸'); el.dHint.id = 'st-d-hint';
     el.dlg.addEventListener('click', () => dlgAdvance());
-    // intro nhà tù
-    el.intro = elH('div', null, root); el.intro.id = 'st-intro';
-    elH('div', null, el.intro, INTRO.place.vi).id = 'st-in-place';
-    el.inSp = elH('div', null, el.intro, ''); el.inSp.id = 'st-in-sp';
-    el.inTx = elH('div', null, el.intro, ''); el.inTx.id = 'st-in-tx';
-    elH('div', null, el.intro, 'Enter ▸ tiếp · Esc bỏ qua').id = 'st-in-hint';
-    el.intro.addEventListener('click', () => introAdvance());
-    // thẻ chương
-    el.card = elH('div', null, root); el.card.id = 'st-card';
-    el.cTi = elH('div', null, el.card, ''); el.cTi.id = 'st-c-ti';
-    el.cQu = elH('div', null, el.card, ''); el.cQu.id = 'st-c-qu';
-    elH('div', null, el.card, 'Enter ▸').id = 'st-c-hint';
-    el.card.addEventListener('click', () => closeCard());
+    // (VIEC 37 bài: bỏ intro nhà tù + thẻ chương — không tạo el.intro/el.card)
     // hiệu lệnh nhịp (K.cue): chữ lớn giữa màn hình, tự ẩn khi hết giờ hoặc nhiệm vụ kết
     el.cue = elH('div', null, root); el.cue.id = 'st-cue';
   }
 
-  // ---------------- intro nhà tù (lần đầu started) ----------------
-  let intro = null;         // { i, chars, full }
-  let cardTimer = 0;
-  // NOTE: intro/card deliberately do NOT set state.paused — every other addon's key
-  // handler bails while paused, so a boot-time pause would wedge shop/metro/phone/help
-  // in headless tests. The intro is a visual overlay; the sim keeps running behind it.
-  function runIntro() {
-    if (!hasDom || phase !== 'idle') return;
-    phase = 'intro';
-    intro = { i: 0, chars: 0, full: '' };
-    el.intro.style.display = 'flex';
-    el.intro.style.opacity = '1';
-    showIntroLine();
-  }
-  function showIntroLine() {
-    const L = INTRO.lines[intro.i];
-    intro.full = L.vi;
-    intro.chars = 0;
-    el.inSp.textContent = L.sp || '';
-    if (ctx.voice) { ctx.voice.say(L.sp, L.vi); ctx.voice.prepareAll(INTRO.lines.slice(intro.i + 1)); }   // preload the rest of the intro
-    el.inTx.textContent = '';
-  }
-  function introAdvance() {
-    if (!intro) return;
-    if (intro.chars < intro.full.length) { intro.chars = intro.full.length; el.inTx.textContent = intro.full; return; }
-    intro.i++;
-    if (intro.i >= INTRO.lines.length) endIntro();
-    else showIntroLine();
-  }
-  function endIntro() {
-    if (ctx.voice) ctx.voice.stop();
-    save.introSeen = true; persist();
-    if (el.intro) {
-      el.intro.style.opacity = '0';
-      setTimeout(() => { if (el.intro) el.intro.style.display = 'none'; }, 720);
-    }
-    intro = null;
-    placePending = true;   // hết cảnh nhà tù: đặt người chơi gần người phát việc (~60 m)
-    phase = 'idle';        // maybeCard có thể nâng lên 'card' nếu chương kế tiếp chưa hiện thẻ
-    maybeCard();
-  }
-  function skipIntro() {
-    save.introSeen = true; persist();
-    if (el.intro) { el.intro.style.display = 'none'; el.intro.style.opacity = '1'; }
-    intro = null;
-    placePending = true;   // bỏ qua intro: vẫn đặt gần người phát việc như trên
-    phase = 'idle';
-  }
-
-  // ---------------- thẻ chương (title + quote) ----------------
-  // Hiện khi người chơi VÀO chương mới: nhiệm vụ kế tiếp thuộc chương chưa hiện
-  // (save.cardSeen). Chương đã hiện rồi thì bỏ qua — chơi lại không bị chặn lại thẻ cũ.
-  function maybeCard() {
-    const m = nextMission();
-    if (!m) return;
-    const ch = chapterOf(m);
-    if (!ch) return;
-    if (save.cardSeen.indexOf(ch.id) >= 0) return;
-    save.cardSeen.push(ch.id); persist();
-    showCard(ch);
-  }
-  function showCard(ch) {
-    phase = 'card';
-    if (!hasDom) { // headless: không UI, bỏ qua thẻ
-      phase = 'idle';
-      return;
-    }
-    el.cTi.textContent = plainTitle(ch.title);
-    el.cQu.textContent = '“' + ch.quote + '”';
-    el.card.style.display = 'flex';
-    el.card.style.opacity = '1';
-    cardTimer = 6.5; // tự đóng sau 6.5s nếu người chơi không bấm
-  }
-  function hideCardDom() {
-    if (!el.card) return;
-    el.card.style.opacity = '0';
-    setTimeout(() => { if (el.card) el.card.style.display = 'none'; el.card.style.opacity = '1'; }, 620);
-  }
-  function closeCard() {
-    if (phase !== 'card') return;
-    hideCardDom();
-    phase = 'idle';
-  }
+  // (VIEC 37 bài: xoá toàn bộ intro nhà tù + thẻ chương — vào game là chơi luôn)
 
   // ---------------- hộp thoại (giver / nhiệm vụ / lựa chọn) ----------------
   // dlg = { lines, i, chars, full, choices, onDone, after, closable, wasPaused }
@@ -1428,10 +1315,6 @@ export function create(ctx) {
       return;
     }
     if (dlg) dlgClose(true);
-    // fix 2026-12-27 (code62): talk mở đè khi đang hiện thẻ chương (grap_tut/sidejobs
-    // không coi 'card' là busy) → trước đây thẻ kẹt vĩnh viễn vì closeCard chỉ chạy
-    // khi phase==='card'. Ẩn thẻ ngay tại đây.
-    if (phase === 'card') hideCardDom();
     dlg = {
       lines: lines || [], i: 0, chars: 0, full: '',
       choices: opts.choices || null, onPick: opts.onPick || null,
@@ -1532,7 +1415,7 @@ export function create(ctx) {
   let giverSpot = null;
   let giverNpc = null;
   let nearGiverNow = false;
-  let placePending = false;  // hết intro nhà tù → đặt người chơi ~60 m quanh giver
+  let placePending = false;  // mở game → đặt người chơi ~60 m quanh giver
   let placeDone = false;
   // LOI #40 item 3 + VIEC 2026-12-26: trước là kim cương vàng phát sáng; giờ là
   // nhãn "Tên !" trên đầu, CHỈ hiện khi gần ≤ 30 m (gặp người thì gọi thẳng tên).
@@ -1662,7 +1545,9 @@ export function create(ctx) {
     }
     finWarn();   // code46: đói lả / xăng cạn → nhắc một dòng, không chặn
     removeGiver();
-    openTalk(def.intro, { title: api.titleOf(def.id), after: () => {
+    // VIEC 37 bài: intro có thể là hàm (save) => lines — bài 32 hỏi lại tuỳ save.done
+    const introLines = typeof def.intro === 'function' ? def.intro(save) : def.intro;
+    openTalk(introLines, { title: api.titleOf(def.id), after: () => {
       if (def.fee) { addMoneyGuard(-def.fee); }   // silent up-front payment, no toast
       startMission(def);
     }, cancel: () => {} });   // Esc = not now: the giver stays
@@ -1671,7 +1556,7 @@ export function create(ctx) {
   // ---------------- tìm người phát việc (bug 2026-12-11: "không tìm thấy Cô Lụa") ----
   // (a) marker kim cương vàng trên minimap + bản đồ lớn (cơ chế addMapLayer của HUD,
   //     cùng cách 40_missions.js markers() được vẽ), (b) mũi tên mép màn hình + khoảng
-  //     cách khi ở xa, (c) dòng mục tiêu HUD, (d) sau cảnh nhà tù đặt người chơi ~60 m.
+  //     cách khi ở xa, (c) dòng mục tiêu HUD, (d) lúc mở game đặt người chơi ~60 m.
   function giverObjLine() {
     if (!giverDef || !giverDef.giver) return '';
     const g = giverDef.giver;
@@ -1737,7 +1622,7 @@ export function create(ctx) {
     // On foot camera.yaw NEVER follows state.heading (30_player.js:246 — auto-follow
     // chỉ khi đang lái xe); teleport chỉ snap vị trí, giữ yaw cũ → màn hình quay NGƯỢC
     // phía giver và mũi tên chỉ 180° sau. Snap luôn yaw + snap vị trí để người chơi
-    // thấy Cô Lụa ngay sau cảnh phòng giam (đúng tinh thần bug "không tìm thấy Cô Lụa").
+    // thấy người phát việc ngay lúc mở game (đúng tinh thần bug "không tìm thấy Cô Lụa").
     const cam = ctx.player.camera;
     if (cam && typeof cam.yaw === 'number') { cam.yaw = hd; cam.snap = true; }
   }
@@ -2216,33 +2101,27 @@ export function create(ctx) {
     return st.drops[st.idx];
   }
 
-  // ---- kết thúc game (KÍCH_BAN_50.md "Kết — Phòng giam") ----
-  // Thắng nhiệm vụ CUỐI của chương CUỐI và đủ 10 chương đã đăng ký → chạy
-  // story_ending.js MỘT LẦN (cờ save.ending ghi ngay trước khi chạy để crash
-  // cũng không chạy lại), xong chơi tự do. Ít hơn 10 chương: không bao giờ
-  // kích hoạt — truyện còn viết dở, không được cắt giữa chương.
-  function maybeEnding() {
-    if (save.ending) return;
-    if (CHAPTERS.length !== 10) return;
-    if (nextMission()) return;
-    save.ending = true;
+  // ---- xong cả 37 (VIEC 37 bài) ----
+  // Thắng đủ 37 nhiệm vụ → MỘT dòng toast duy nhất (cờ save.allDone), xong chơi
+  // tự do bình thường; chơi lại nhiệm vụ cũ được, không hiện lại dòng này.
+  function maybeAllDone() {
+    if (save.allDone) return;
+    const all = allMissions();
+    if (!all.length) return;
+    for (const m of all) if (save.done.indexOf(m.id) < 0) return;
+    save.allDone = true;
     persist();
-    try {
-      if (ctx.storyEnding && typeof ctx.storyEnding.run === 'function') {
-        ctx.storyEnding.run({ ctx, save, persist });
-      }
-    } catch (e) { /* kết lỗi không bao giờ được chặn chơi tự do */ }
+    toast('Xong cả 37 nhiệm vụ rồi! Cả phố ai cũng biết mặt Minh.', 'All 37 jobs done! The whole street knows Minh now.', '#ffd166');
   }
 
   // ---- thành công / thất bại ----
   // pre: thoại chen vào trước (ví dụ gag "không ra được xe" của nhiệm vụ đỗ xe)
   // opts (tùy chọn, chương tự chọn): { captions, who, success, joke } — ghi đè
-  // caption Phây, người đăng bài (nhiệm vụ 47 Béo lén đăng, 50 anh Phong đăng hộ),
-  // thoại thắng và joke theo lựa chọn của người chơi (nhiệm vụ 25 có 3 bộ riêng).
+  // caption Phây, thoại thắng và joke theo lựa chọn của người chơi.
   // only real hired jobs (and the bet/prize wins) pay — everyone else pays nothing
   const dong = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
   const PAID = new Set(['ch1m1', 'ch1m2', 'ch1m5', 'ch2m6', 'ch3m11', 'ch3m12', 'ch3m13',
-    'ch4m16', 'ch4m17', 'ch4m18', 'ch4m20', 'ch6m27', 'ch7m31', 'ch8m36', 'ch8m39', 'ch10m48']);
+    'ch4m16', 'ch4m17', 'ch4m20', 'ch7m31', 'ch8m36', 'ch8m39']);
   const payOf = (def) => !PAID.has(def.id) ? 0
     : (def.cost ? 0 : def.reward ? 20000 + Math.round(def.reward * 0.55 / 5000) * 5000 : 50000);   // Grap is the main income
   for (const c of CHAPTERS) for (const m of c.missions) m.pay = payOf(m);       // shown in the journal (51_mmenu.js)
@@ -2283,8 +2162,8 @@ export function create(ctx) {
         ? [{ sp: '', vi: (payLine || (pay ? 'Tiền công: {P}.' : 'Minh đã trả {P}.')).replace('{P}', dong(pay || cost)) }] : [];
       openTalk((pre || []).concat(success, line, [{ sp: '', vi: joke }]), {
         closable: false,
-        // hết thoại thắng: về idle rồi xét kết (đủ 10 chương) / thẻ chương mới
-        after: () => { phase = 'idle'; maybeEnding(); maybeCard(); },
+        // hết thoại thắng: về idle rồi xét "xong cả 37" (một lần duy nhất)
+        after: () => { phase = 'idle'; maybeAllDone(); },
       });
     };
     // Phây (addon song song) — luôn gọi có điều kiện; không có thì tự hiện thoại.
@@ -2777,20 +2656,12 @@ export function create(ctx) {
     } else el.pBar.style.display = 'none';
   }
 
-  // hiệu ứng gõ chữ cho intro/hộp thoại + tự đóng thẻ chương.
-  // Chạy trong frame(dt): khi paused thì update(h) dừng nhưng frame vẫn chạy.
+  // hiệu ứng gõ chữ cho hộp thoại. Chạy trong frame(dt): khi paused thì update(h)
+  // dừng nhưng frame vẫn chạy.
   function typeTick(dt) {
-    if (intro && intro.chars < intro.full.length) {
-      intro.chars = Math.min(intro.full.length, intro.chars + dt * 30);
-      el.inTx.textContent = intro.full.slice(0, Math.floor(intro.chars));
-    }
     if (dlg && dlg.chars < dlg.full.length) {
       dlg.chars = Math.min(dlg.full.length, dlg.chars + dt * 38);
       el.dTx.textContent = dlg.full.slice(0, Math.floor(dlg.chars));
-    }
-    if (phase === 'card' && cardTimer > 0) {
-      cardTimer -= dt;
-      if (cardTimer <= 0) closeCard();
     }
   }
 
@@ -2802,17 +2673,6 @@ export function create(ctx) {
   function key(e) {
     if (e.repeat) return false;
     const c = e.code;
-    if (phase === 'intro') {
-      // No Space here: intro does not pause the sim, so Space must stay the brake key.
-      if (c === 'Enter' || c === 'NumpadEnter') { introAdvance(); return true; }
-      if (c === 'Escape') { skipIntro(); return true; }    // the screen says Esc skips: only that, no pause menu
-      return false;
-    }
-    if (phase === 'card') {
-      if (c === 'Escape') { closeCard(); return true; }
-      if (c === 'Enter' || c === 'NumpadEnter') { closeCard(); return true; }
-      return false;
-    }
     if (phase === 'talk' && dlg) {
       // riding with Space (brake) held or tapped must not skip the first line of a talk that just popped up
       if (c === 'Space' && performance.now() - dlg.t0 < 900) return true;
@@ -2857,10 +2717,8 @@ export function create(ctx) {
   function start() {
     buildDom();
     ready = true;
-    // IntroSeen: mở lại game với save đã xong chương trước → hiện thẻ chương kế tiếp
-    // (save cũ không có cardSeen đã được reconcileDone đánh dấu lúc load).
-    if (!save.introSeen) runIntro();
-    else { placePending = true; maybeCard(); }   // coming back: start near the next job, like after the intro
+    // VIEC 37 bài: bỏ intro nhà tù — vào game là đứng gần người giao bài đầu luôn
+    placePending = true;
   }
   function update(h) {
     if (!ready) return;   // main.js steps addons from page load, before start()
@@ -2885,10 +2743,6 @@ export function create(ctx) {
     // stops the game (L, big map → state.paused) or the shop panel (does not
     // pause) must freeze the drain. A police chase pauses nothing: still drains.
     if (phase === 'active' && !boardStopped()) curUpd(h);
-    // Lưới an toàn cho kết: mở game với save đã xong HẾT nhiệm vụ của 10 chương
-    // (chương 7–10 được thêm sau khi save này đã chạy hết) → kích hoạt kết luôn,
-    // không đợi thắng thêm nhiệm vụ. Rẻ: chỉ quét khi đủ 10 chương và chưa kết.
-    if (!cur && phase === 'idle' && !save.ending && CHAPTERS.length === 10 && !nextMission()) maybeEnding();
   }
   // ---------------- K.cue: hiệu lệnh nhịp lớn giữa màn hình ----------------
   // Chương gọi lúc cửa sổ nhịp mở ('open'): chữ to + màu nổi, tự mờ dần rồi ẩn.
@@ -2966,7 +2820,7 @@ export function create(ctx) {
         // LOI #47: toạ độ tuyến (world, 0.1 m) để test kiểm tra tuyến bám đường phố
         route: routePts ? routePts.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10]) : null,
         obj: phase === 'idle' && giverDef ? giverObjLine() : null,
-        ending: !!save.ending,
+        allDone: !!save.allDone,   // VIEC 37 bài: cờ "xong cả 37" (thay ending)
         // thoại của hộp thoại cuối cùng đã mở (headless smoke đọc được nội dung)
         lastTalk: lastTalk ? lastTalk.map((l) => (l && l.vi != null ? l.vi : String(l == null ? '' : l))).join(' | ') : null,
       };
@@ -3004,8 +2858,6 @@ export function create(ctx) {
       buildDom(); // debug.start có thể chạy trước addon start() (el.dlg chưa tồn tại) — K.talk sẽ ném
       const m = id ? allMissions().find((x) => x.id === id) : nextMission();
       if (!m) return false;
-      if (phase === 'intro') skipIntro();
-      else if (phase === 'card') closeCard();
       if (dlg) dlgClose(true);
       removeGiver();
       startMission(m);
@@ -3014,8 +2866,6 @@ export function create(ctx) {
     // complete thẳng: succeed() mặc định (ch1m4 kéo co tự succeed qua TYPES.tick)
     complete(id) {
       buildDom();
-      if (phase === 'intro') skipIntro();
-      else if (phase === 'card') closeCard();
       const m = id ? allMissions().find((x) => x.id === id) : (cur ? cur.def : nextMission());
       if (!m) return false;
       if (dlg) dlgClose(true);
@@ -3061,13 +2911,18 @@ export function create(ctx) {
     get errandNow() { return errand; },
     errand(e) { errand = e ? Object.assign({ guide: true, color: GUIDE_COL.side.hex }, e) : null; return errand; },
     // VIEC code86: mission route line — 51_mmenu.js toggles it from "Chỉ đường"; returns new state
+    pick(id) {
+      if (phase !== 'idle' || !allMissions().some((m) => m.id === id)) return false;
+      save.pick = id; persist(); removeGiver(); ensureGiver(); toggleFlag(true);
+      return true;
+    },
     toggleFlag, get flagOn() { return flagOn(); },
     toggleGuideRoute() { guideRouteOn = !guideRouteOn; return guideRouteOn; },
     setGuideRoute(on) { guideRouteOn = !!on; return guideRouteOn; },
     talk: (lines, opts) => openTalk(lines, opts), pax: (opts) => paxSpawn(opts),
-    // code160: bỏ giữa chừng ≠ hết giờ — thoại nói đúng nguyên nhân
-    get over() { return !!save.ending; },
-    // after the ending: Minh is out of prison, back where the story began
+    // VIEC 37 bài: over = đã xong cả 37 (50_hud.js đọc); bỏ save.ending
+    get over() { return !!save.allDone; },
+    // đưa người chơi về điểm nhiệm vụ đầu (tiện cho test/debug)
     placeAtFirst() {
       const m = CHAPTERS[0] && CHAPTERS[0].missions[0], P = ctx.player;
       if (!m || !P) return false;

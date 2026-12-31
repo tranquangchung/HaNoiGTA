@@ -73,8 +73,8 @@ export function create(ctx) {
   // the protagonist — Minh, the only playable character (LOI #31 removed duo.js)
   // LOI #25: avatar is chrome text (no central stripper) — plain initial
   function hero() { return { k: 'minh', name: 'Minh', av: 'M', col: '#ffc857' }; }
-  // req.who — nhiệm vụ cốt truyện chỉ định người ĐĂNG bài: nhiệm vụ 47 Béo lén
-  // đăng hộ Minh (Đại ca cấm), nhiệm vụ 50 anh Phong đăng hộ. Shape {av,name,col}
+  // req.who — nhiệm vụ cốt truyện có thể chỉ định người ĐĂNG bài hộ Minh.
+  // Shape {av,name,col}
   // (k tùy chọn); thiếu/không hợp lệ → hero() như cũ. postsHtml vốn đã chịu
   // entry không có who nên tường cũ không ảnh hưởng.
   function reqWho(req) {

@@ -1,6 +1,7 @@
 // 51_mmenu.js — mission menu overlay.
-// GOPY #55 (2026-12-22): nhật ký nhiệm vụ CỐT TRUYỆN (10 chương × 50 nhiệm vụ,
-// trạng thái xong/đang làm/mở/khoá, tên + người giao + địa điểm + thưởng, mở ra
+// GOPY #55 (2026-12-22): nhật ký nhiệm vụ (VIEC 37 bài: 6 nhóm × 37 nhiệm vụ,
+// KHÔNG khoá — bài nào cũng chọn được ngay, bỏ số bài, dấu tích ✔ + đếm "đã xong
+// x/37", tên + người giao + địa điểm + thưởng, mở ra
 // nhảy tới nhiệm vụ hiện tại, khối đầu: đang làm gì/tìm ai/ở đâu/còn bao xa +
 // nút "Chỉ đường" đặt dấu đích). Nhiệm vụ đã xong chơi lại được qua đường
 // ctx.story.debug.start (khung chống nhân thưởng: succeed() chỉ cộng reward khi
@@ -193,7 +194,7 @@ export function createMissionMenu(ctx) {
       parts.push(s);
     } else if (gt) parts.push('trước ' + hhmm(gt.after));
     if (m.needBike) parts.push('có xe máy');            // code46 VIEC #7
-    if (m.needHelmet) parts.push('đội mũ bảo hiểm');    // code46 VIEC #7 (ch10m47)
+    if (m.needHelmet) parts.push('đội mũ bảo hiểm');    // code46 VIEC #7
     return { need, parts };
   }
   function rewardHtml(m, st) {
@@ -245,10 +246,10 @@ export function createMissionMenu(ctx) {
     if (!s || !s.debug || typeof s.debug.info !== 'function') return null;
     try { return s.debug.info() || null; } catch (e) { return null; }
   }
-  // Mô hình truyện: 10 chương + trạng thái từng nhiệm vụ theo tiến độ save.
-  // xong = có trong save.done; đang làm = nhiệm vụ hiện hành (cur) hoặc kế tiếp
-  // (next khi rảnh); mở = các nhiệm vụ cùng chương với điểm hiện hành;
-  // khoá = các chương sau.
+  // Mô hình truyện (VIEC 37 bài): 6 nhóm + trạng thái từng nhiệm vụ theo save.
+  // xong = có trong save.done (dấu tích ✔); đang làm/kế tiếp = cur hoặc next;
+  // còn lại = mở sẵn (không khoá — bài nào cũng chọn được ngay).
+  // Gợi ý = bài chưa xong đầu tiên theo thứ tự (chính là info.next).
   function storyModel() {
     let SD = null;
     try { SD = (typeof window !== 'undefined' && window.__HN_STORY__) || null; } catch (e) { SD = null; }
@@ -259,29 +260,21 @@ export function createMissionMenu(ctx) {
     for (const id of (info.done || [])) done[String(id)] = true;
     const spotId = info.cur || info.next || null;
     const chapters = SD.CHAPTERS.map((ch, ci) => ({ ci, ch, ms: (ch && ch.missions) || [] }));
-    let spotCh = -1;
-    for (const c of chapters) {
-      for (const m of c.ms) if (spotId != null && String(m.id) === String(spotId)) spotCh = c.ci;
-    }
-    const statusOf = (m, ci) => {
+    const statusOf = (m) => {
       if (done[String(m.id)]) return 'done';
       if (spotId != null && String(m.id) === String(spotId)) return 'spot';
-      if (spotCh >= 0 && ci <= spotCh) return 'open';
-      return 'locked';
+      return 'open';
     };
     const findDef = (id) => {
       if (id == null) return null;
       for (const c of chapters) for (const m of c.ms) if (String(m.id) === String(id)) return m;
       return null;
     };
-    // code46 VIEC #7: nhiệm vụ kế trước theo thứ tự 1..50 (dòng "Xong nhiệm vụ N trước")
-    const flat = [];
-    for (const c of chapters) for (const m of c.ms) flat.push(m);
-    const prevOf = (m) => {
-      const i = flat.findIndex((x) => String(x.id) === String(m.id));
-      return i > 0 ? flat[i - 1] : null;
-    };
-    return { SD, info, done, spotId, spotCh, chapters, statusOf, findDef, prevOf };
+    // đếm "đã xong x/37" (chỉ tính id thuộc 37 bài hiện hành)
+    let total = 0, doneN = 0;
+    for (const c of chapters) for (const m of c.ms) { total++; if (done[String(m.id)]) doneN++; }
+    if (doneN > total) doneN = total;
+    return { SD, info, done, spotId, chapters, statusOf, findDef, total, doneN };
   }
 
   // ---- side-job data (ctx.missions contract — unchanged from the old board) ----
@@ -326,7 +319,7 @@ export function createMissionMenu(ctx) {
     const sm = storyModel();
     if (sm) {
       for (const c of sm.chapters) {
-        for (const m of c.ms) out.push({ kind: 'story', ci: c.ci, m, st: sm.statusOf(m, c.ci) });
+        for (const m of c.ms) out.push({ kind: 'story', ci: c.ci, m, st: sm.statusOf(m) });
       }
     }
     for (const m of msList()) out.push({ kind: 'mis', m });
@@ -534,7 +527,8 @@ export function createMissionMenu(ctx) {
   function storyHeaderHtml(sm) {
     const info = sm.info;
     if (sm.spotId == null) {
-      return '<div class="mm-hd"><div class="mm-hdt">Cốt truyện đã hoàn thành — cảm ơn anh em đã chơi!</div>'
+      // VIEC 37 bài: thắng đủ 37 — chỉ một dòng này, chơi lại được bình thường
+      return '<div class="mm-hd"><div class="mm-hdt">Xong cả 37 nhiệm vụ rồi! Cả phố ai cũng biết mặt Minh.</div>'
         + '<div class="mm-hdm"><span>Nhiệm vụ đã xong có thể chọn để <b>chơi lại</b>.</span></div></div>';
     }
     const def = sm.findDef(sm.spotId) || {};
@@ -564,6 +558,7 @@ export function createMissionMenu(ctx) {
       + '<span>Còn: <b>' + esc(howFar) + '</b></span>'
       + (def.pay ? '<span>Tiền công: <b>' + fmtVND(def.pay) + '</b></span>' : '')
       + (cd.parts.length ? '<span>Điều kiện: <b>' + esc(cd.parts.join(', ')) + '</b>' + shortTxt(cd.need) + '</span>' : '')
+      + '<span>Đã xong: <b>' + sm.doneN + '/' + sm.total + '</b></span>'   // VIEC 37 bài: đếm tiến độ
       + '<button class="mm-btn" data-act="guide" type="button">Chỉ đường</button>'
       + '</div></div>';
   }
@@ -581,52 +576,39 @@ export function createMissionMenu(ctx) {
   function chStateLabel(c, sm) {
     let allDone = c.ms.length > 0, hasSpot = false;
     for (const m of c.ms) {
-      const s = sm.statusOf(m, c.ci);
+      const s = sm.statusOf(m);
       if (s !== 'done') allDone = false;
       if (s === 'spot') hasSpot = true;
     }
     if (allDone) return 'XONG';
     if (hasSpot) return 'ĐANG LÀM';
-    if (sm.spotCh >= 0 && c.ci > sm.spotCh) return 'CHƯA MỞ';
-    return '';
+    return '';   // VIEC 37 bài: không còn "CHƯA MỞ" — nhóm nào cũng mở sẵn
   }
 
   function storyChapterHtml(sm, c) {
     const ch = c.ch || {};
     const lab = chStateLabel(c, sm);
-    const lockedCh = lab === 'CHƯA MỞ';
-    // Tiêu đề chương trong story_data đã có sẵn "Chương N — ..." nên in nguyên.
     let h = '<div class="mm-ch"><div class="mm-chh"><span class="mm-cht">'
-      + esc(ch.title || ('Chương ' + (ch.id != null ? ch.id : c.ci + 1)))
+      + esc(ch.title || 'Nhiệm vụ')
       + '</span>' + (lab ? '<span class="mm-chl">' + lab + '</span>' : '') + '</div>';
     if (ch.quote) h += '<div class="mm-chb">“' + esc(ch.quote) + '”</div>';
     for (const m of c.ms) {
-      const st = sm.statusOf(m, c.ci);
+      const st = sm.statusOf(m);
       const ni = navIdxOf(m);
-      h += storyRowHtml(sm, m, ni, st, lockedCh);
+      h += storyRowHtml(sm, m, ni, st);
       if (ni >= 0 && ni === selIdx) h += storyDetailHtml(sm, m, st);
     }
     return h + '</div>';
   }
 
-  function storyRowHtml(sm, m, ni, st, chLocked) {
+  function storyRowHtml(sm, m, ni, st) {
     const ic = SICON[st] || SICON.open;
-    const dim = chLocked || st === 'locked';
     const giver = m.giver || {};
-    let tip = '';
-    if (chLocked) tip = 'Hoàn thành cốt truyện phần trước để mở';
-    else if (st === 'locked') tip = 'Nhiệm vụ thuộc chương sau';
-    // code46 VIEC #8: "Gặp X ở Y" đọc xuôi; #7: mục khoá ghi "Xong nhiệm vụ N trước"
-    let sub;
-    if (st === 'locked') {
-      const prev = sm && sm.prevOf ? sm.prevOf(m) : null;
-      sub = prev ? 'Xong nhiệm vụ ' + (prev.num != null ? prev.num : '?') + ' trước' : 'Xong nhiệm vụ trước';
-    } else {
-      sub = 'Gặp ' + gShort(giver) + ' ở ' + lowerFirst(gWhere(giver) || '?');
-    }
-    return '<div class="mm-row' + (ni === selIdx ? ' sel' : '') + (dim ? ' dim' : '') + '" data-nav="' + ni + '"'
+    // VIEC 37 bài: không khoá, không số bài — chỉ tên + "Gặp X ở Y" (đọc xuôi)
+    const sub = 'Gặp ' + gShort(giver) + ' ở ' + lowerFirst(gWhere(giver) || '?');
+    return '<div class="mm-row' + (ni === selIdx ? ' sel' : '') + '" data-nav="' + ni + '"'
       + ' data-mid="' + esc(String(m.id)) + '"'   // code46: test chọn dòng theo id nhiệm vụ
-      + (tip ? ' title="' + esc(tip) + '"' : '') + '>'
+      + '>'
       + '<span class="mm-ic" style="color:' + ic[1] + '">' + ic[0] + '</span>'
       + '<span class="mm-tt">' + esc(plainTitle(m.title) || m.id) + ' ' + rewardHtml(m, st) + '</span></div>'
       + '<div class="mm-sub">' + esc(sub) + '</div>';
@@ -640,6 +622,7 @@ export function createMissionMenu(ctx) {
 
   function storyDetailHtml(sm, m, st) {
     let h = '<div class="mm-desc">' + esc(objVi(m));
+    // VIEC 37 bài: intro có thể là hàm (save) — chỉ trích khi là mảng
     const intro = Array.isArray(m.intro) && m.intro.length ? m.intro[m.intro.length - 1] : null;
     if (intro && intro.vi) h += '<span class="story">' + esc(gShort({ name: intro.sp }) + ': ' + intro.vi) + '</span>';
     h += moneyRows(m);   // code37: dòng tiền thật (mang theo / trả trước / được trả)
@@ -647,7 +630,6 @@ export function createMissionMenu(ctx) {
     else if (st === 'spot') h += ctx.story && ctx.story.isActive && ctx.story.isActive()
       ? '<span class="tip">Đang làm — Enter: chỉ đường tới đích</span>'
       : '<span class="tip">Enter — đóng bảng, gặp người giao để bắt đầu (Q khi ở gần)</span>';
-    else if (st === 'locked') h += '<span class="tip">Còn khoá — cứ tiến tới là mở</span>';
     return h + '</div>';
   }
 
@@ -716,7 +698,7 @@ export function createMissionMenu(ctx) {
       const open = !!(rs && rs.unlocked);
       race = open
         ? '<div class="hint" style="color:#8bc34a">Đua tự do (phím R): ĐÃ MỞ — 2 vòng hồ Gươm, thưởng tới 60.000₫</div>'
-        : '<div class="hint">Đua tự do (phím R): khóa — hoàn thành nhiệm vụ 31 để mở</div>';
+        : '<div class="hint">Đua tự do (phím R): 2 vòng hồ Gươm</div>';
     } catch (e) { race = ''; }
     // code46: bỏ dòng "Cột mốc vàng…" cũ (sai so với bản hiện tại)
     return '<div class="mm-foot">↑↓ chọn · Enter: nhận / chơi lại · L hoặc Esc: đóng'
@@ -813,9 +795,11 @@ export function createMissionMenu(ctx) {
         close();
         return;
       }
-      toastIt(st === 'locked' ? 'Nhiệm vụ chưa mở — hoàn thành phần trước đã'
-        : 'Chưa tới lượt — làm xong nhiệm vụ hiện tại đã',
-        'Not yet available', 0xef5350);
+      if (busy) { toastIt('Đang làm nhiệm vụ khác — làm xong hoặc bấm "Bỏ nhiệm vụ đang làm" trước', 'Finish or drop the current mission first', 0xef5350); return; }
+      if (ctx.story && ctx.story.pick && ctx.story.pick(m.id)) {
+        toastIt('Đã chọn: ' + plainTitle(m.title) + '. Gặp ' + gShort(m.giver || {}) + ' — đi theo lá cờ trên bản đồ', 'Picked: ' + plainTitle(m.title), 0xffd54a);
+        close();
+      } else toastIt('Nói chuyện xong đã rồi chọn nhé', 'Finish the talk first', 0xef5350);
       return;
     }
     trySelect(entry.m && entry.m.id);   // side job: old board behaviour

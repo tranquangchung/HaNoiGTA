@@ -1,5 +1,5 @@
 // src/addons/story_ch7.js
-// Chương 7 — "Tốc độ Hồ Tây" — nhiệm vụ 31–35.
+// Chương 7 — "Tốc độ Hồ Tây" — nhiệm vụ 31–34 (35 đã bỏ theo VIEC 37 bài).
 // Hợp đồng module: CHUNG.md (export đúng 3 tên: CHAPTER, SPOTS, TYPES).
 // Nhiệm vụ 34 (thi sa hình) nằm ở tro_sahinh.js — file này chỉ import và gọi.
 // Phần còn lại không import gì — mọi thứ lấy từ K (toolkit do khung cấp).
@@ -242,7 +242,7 @@ function rideNag(K, st, h, vi, en) {
 }
 
 // ==================================================================
-// 31. GẶP TÙNG Ở HỒ TÂY 📒 — đua 1 vòng, 3 đối thủ, hạng + đối thủ trên bản đồ.
+// 31. GẶP TÙNG Ở HỒ TÂY — đua 1 vòng, 3 đối thủ, hạng + đối thủ trên bản đồ.
 // Thắng: người chơi hoàn thành vòng trước mọi đối thủ. Thua: có đối thủ về trước.
 // ==================================================================
 function initTayRace(st, def, spot, K) {
@@ -608,216 +608,6 @@ function endWheelie(st, def, K) {
 // 34. THI SA HÌNH — ở src/addons/tro_sahinh.js (file này chỉ import + gọi)
 // ==================================================================
 
-// ==================================================================
-// 35. TRỐN ANH PHONG 📒 — đi từ Hồ Tây về Phố Cổ ban đêm, tránh tầm nhìn
-// xe tuần. Mẫu ẩn nấp theo story_ch4.js m20: cone nhìn hình NAN gắn trên xe
-// tuần, tường ngõ che tầm nhìn (segBlocked), đèn pha tắt được (hồi nhiệt),
-// bị nhìn thẳng là hội thoại chọn câu — 3 lần ghi sổ là thua.
-// ==================================================================
-function segBlk(ax, az, bx, bz, circles) {
-  const dx = bx - ax, dz = bz - az;
-  const L2 = dx * dx + dz * dz || 1e-6;
-  for (let i = 0; i < circles.length; i++) {
-    const c = circles[i];
-    let t = ((c.x - ax) * dx + (c.z - az) * dz) / L2;
-    t = t < 0 ? 0 : (t > 1 ? 1 : t);
-    const qx = ax + dx * t - c.x, qz = az + dz * t - c.z;
-    if (qx * qx + qz * qz < c.r * c.r) return true;
-  }
-  return false;
-}
-function alleyProp(K) {
-  // Góc tường ngõ — vật che tầm nhìn (không chặn bước, giống sạp chợ bên ch4).
-  const T = K.THREE;
-  const g = new T.Group();
-  const c1 = K.KIT && K.KIT.denim ? K.KIT.denim : 0x3a4a6a;
-  const w1 = new T.Mesh(new T.BoxGeometry(4.2, 1.5, 0.4), new T.MeshLambertMaterial({ color: 0x4a4f5a }));
-  w1.position.set(0, 0.75, 0);
-  const w2 = new T.Mesh(new T.BoxGeometry(0.4, 1.5, 3.2), new T.MeshLambertMaterial({ color: c1 }));
-  w2.position.set(2.1, 0.75, 1.4);
-  g.add(w1, w2);
-  g.userData.alley = true;
-  return g;
-}
-function initEscape(st, def, spot, K) {
-  const P = def.params;
-  st.miss = 0; st.talking = false;
-  st.spd = 0; st.lpx = null; st.lpz = null;
-  st.spotCool = P.spotCool; st.lightsT = 0; st.lightsCd = 0; st.nagCd = 0;
-  st.ax = spot.x; st.az = spot.z;
-  const g0 = K.resolveSpot(def.goalSpot);
-  const gp = K.dryPoint(g0.x, g0.z);
-  st.goal = { x: gp.x, z: gp.z };
-  st.d0 = Math.max(1, dpt({ x: st.ax, z: st.az }, st.goal));
-  st.dGoal = st.d0;
-  // Hành lang start -> goal: đơn vị theo hành lang (ux,uz) + pháp tuyến (nx,nz).
-  // Mọi thứ đặt dọc đường (trạm tuần, tường ngõ) đều suy ra từ đây, không hard-code.
-  const dx = st.goal.x - st.ax, dz = st.goal.z - st.az;
-  const L = Math.hypot(dx, dz) || 1e-6;
-  st.ux = dx / L; st.uz = dz / L;
-  st.nx = -st.uz; st.nz = st.ux;
-  // Tường ngõ che tầm nhìn ("luồn ngõ") — xen kẽ hai bên hành lang.
-  st.blocks = [];
-  const nb = P.nBlocks;
-  for (let i = 1; i <= nb; i++) {
-    const s = i / (nb + 1);
-    const side = (i % 2) ? 1 : -1;
-    const p = K.dryPoint(st.ax + dx * s + st.nx * side * P.latB, st.az + dz * s + st.nz * side * P.latB);
-    K.addProp(alleyProp(K), p.x, p.z);
-    st.blocks.push({ x: p.x, z: p.z, r: P.blockR });
-  }
-  // Xe tuần của anh Phong — mỗi xe chạy qua lại quanh trạm của nó, cone nhìn NAN.
-  st.pats = [];
-  const np = P.nPatrols;
-  for (let i = 0; i < np; i++) {
-    const s = (i + 1) / (np + 1);
-    const side = (i % 2) ? P.latP : -P.latP;
-    const base = K.dryPoint(st.ax + dx * s + st.nx * side, st.az + dz * s + st.nz * side);
-    const car = K.makePoliceCar ? K.makePoliceCar() : K.makeNpc(K.KIT.police, false);
-    const coneGeo = new K.THREE.CircleGeometry(1, 18, -Math.PI / 2 - P.visionHalf, P.visionHalf * 2);
-    const coneMat = new K.THREE.MeshBasicMaterial({
-      color: K.KIT.uiRed, transparent: true, opacity: 0.14, depthWrite: false, side: K.THREE.DoubleSide,
-    });
-    const cone = new K.THREE.Mesh(coneGeo, coneMat);
-    cone.rotation.x = -Math.PI / 2;
-    cone.scale.set(P.visionR, P.visionR, 1);
-    cone.position.y = 0.07;
-    car.add(cone);
-    K.addProp(car, base.x, base.z);
-    st.pats.push({ g: car, bx: base.x, bz: base.z, s: 0, dir: (i % 2) ? -1 : 1, x: base.x, z: base.z, h: 0 });
-  }
-  K.setBeacon([{ x: st.goal.x, z: st.goal.z, color: K.KIT.uiGreen, h: 18 }]);
-  K.toast('Tối nay anh Phong đi tuần trên đường về Phố Cổ. Đi khẽ thôi, gặp thì tắt đèn hoặc luồn vào ngõ nhé.',
-    'Anh Phong is patrolling the road home tonight. Lights off, slip through the alleys — go quietly.', '#ffd166');
-}
-function escapeEncounter(K, st, def) {
-  st.talking = true;
-  const ready = st.lightsCd <= 0;
-  K.talk([
-    { sp: 'Anh Phong', vi: 'Dừng xe! Đêm hôm khuya khoắt đi đâu đấy?' },
-  ], {
-    choices: [
-      { vi: ready ? 'Tắt đèn pha, lẩn vào chỗ tối' : '(Vừa tắt đèn xong, chờ một lát mới tắt tiếp được)' },
-      { vi: 'Cười tươi: "Em đi tập thể dục ạ, anh Phong!"' },
-      { vi: 'Vít ga, rẽ vào cái ngõ gần nhất' },
-    ],
-    onPick: (c, i) => { st.talking = false; escapeExcuse(K, st, def, i); },
-  });
-}
-function escapeExcuse(K, st, def, i) {
-  const P = def.params;
-  if (i === 0 && st.lightsCd <= 0) {
-    st.lightsT = P.lightsT;
-    st.lightsCd = P.lightsCd;
-    st.spotCool = Math.max(st.spotCool, P.spotCool);
-    K.toast('Minh tắt đèn, lẩn vào chỗ tối. Anh Phong đi qua, không thấy gì.',
-      'Minh kills the headlight and glides into the dark — the patrol rolls past, sees nothing.', '#8aff6a');
-    return;
-  }
-  let bad;
-  if (i === 2) {
-    const px = K.px(), pz = K.pz();
-    let near = false;
-    for (const b of st.blocks) {
-      if (dpt({ x: px, z: pz }, b) < b.r + P.alleyR) { near = true; break; }
-    }
-    if (near) {
-      st.spotCool = P.spotCool;
-      K.toast('Minh rẽ vào ngõ. Anh Phong đi thẳng qua, không để ý.',
-        'Minh dives into an alley — the wall hides him completely, the patrol rolls on.', '#8aff6a');
-      return;
-    }
-    bad = { sp: 'Anh Phong', vi: '"Ở đây làm gì có ngõ nào hả em?" Anh ghi sổ.' };
-  } else if (i === 1) {
-    bad = { sp: 'Anh Phong', vi: '"Tập thể dục mà ngồi trên xe máy à?" Anh ghi sổ.' };
-  } else {
-    bad = { sp: 'Anh Phong', vi: '"Em bấm công tắc đèn mãi thế, hỏng à?" Anh ghi sổ.' };
-  }
-  st.miss++;
-  K.talk([bad], {
-    after: () => {
-      if (st.miss >= P.maxMiss) { K.fail(); return; }
-      st.spotCool = P.spotCool;
-      K.toast('Bị anh Phong bắt quả tang! (' + st.miss + '/' + P.maxMiss + ')',
-        'Caught by anh Phong! (' + st.miss + '/' + P.maxMiss + ')', '#ff4d6d');
-    },
-  });
-}
-function tickEscape(h, st, def, K) {
-  const P = def.params;
-  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  st.spotCool -= h; st.lightsT -= h; st.lightsCd -= h;
-  const px = K.px(), pz = K.pz();
-  // Tốc độ xe làm mượt: rú ga quá P.spotSpd thì trạm tuần để ý từ xa hơn —
-  // chạy rùa gre thì cone NAN hẹp vẫn lẩn được, còn xe bốc thì bị nhìn cả góc rộng lẫn tầm gần.
-  const spNow = Math.hypot(px - (st.lpx == null ? px : st.lpx), pz - (st.lpz == null ? pz : st.lpz)) / Math.max(h, 1e-6);
-  st.spd = st.spd == null ? spNow : st.spd * 0.85 + spNow * 0.15;
-  st.lpx = px; st.lpz = pz;
-  const hot = st.spd > P.spotSpd;
-  // Xe tuần chạy qua lại quanh trạm (theo hành lang start -> goal).
-  for (const p of st.pats) {
-    p.s += p.dir * P.patrolSpd * h;
-    if (p.s > P.span) { p.s = P.span; p.dir = -1; }
-    if (p.s < -P.span) { p.s = -P.span; p.dir = 1; }
-    p.x = p.bx + st.ux * p.s;
-    p.z = p.bz + st.uz * p.s;
-    p.h = Math.atan2(st.ux * p.dir, st.uz * p.dir);
-    p.g.position.x = p.x; p.g.position.z = p.z;
-    p.g.rotation.y = p.h;
-  }
-  // Bị xe tuần nhìn thấy? (cone NAN + tường ngõ che + đèn tắt thì lẩn được)
-  if (st.spotCool <= 0 && st.lightsT <= 0 && !st.talking) {
-    const vR = hot ? P.visionR + P.spotR : P.visionR;
-    const vH = hot ? P.visionHalf + P.spotHalf : P.visionHalf;
-    for (const p of st.pats) {
-      const dx = px - p.x, dz = pz - p.z;
-      const d = Math.hypot(dx, dz);
-      // Xe rú ga, trạm tuần sát bên: bị thấy từ mọi hướng (quá gần để lẩn).
-      if (hot && d < P.spotRing) { escapeEncounter(K, st, def); return; }
-      if (d >= vR) continue;
-      const dot = (dx * Math.sin(p.h) + dz * Math.cos(p.h)) / (d || 1e-6);
-      if (Math.acos(K.clamp(dot, -1, 1)) >= vH) continue;
-      let hidden = false;
-      for (const b of st.blocks) {
-        if (segBlk(p.x, p.z, px, pz, [b])) { hidden = true; break; }
-      }
-      if (!hidden) { escapeEncounter(K, st, def); return; }
-    }
-  }
-  // Đài radio: xe rú ga quá nhanh thì trạm tuần đọc biển số là chặn đầu —
-  // đường bộ quanh co lệch khỏi hành lang thẳng, cone nhìn không với tới hết.
-  if (hot) {
-    st.radarT = (st.radarT == null ? P.radarFirst : st.radarT) - h;
-    if (st.radarT <= 0 && st.spotCool <= 0 && st.lightsT <= 0 && !st.talking) {
-      st.radarT = P.radarT;
-      escapeEncounter(K, st, def);
-      return;
-    }
-  }
-  // Tới Phố Cổ là xong. Đi bộ giữa đường thì nhắc (nhiệm vụ là phi xe về).
-  st.dGoal = dpt({ x: px, z: pz }, st.goal);
-  if (st.dGoal > P.nagD && !ridingOf(K)) {
-    rideNag(K, st, h, 'Lên xe đi, đi bộ về Phố Cổ thì tới sáng mất.',
-      'Race the scooter home to the Old Quarter — on foot you\'d arrive at dawn.');
-  }
-  if (st.dGoal < P.goalR) { K.succeed(); return; }
-}
-function hudEscape(st, def, en) {
-  const P = def.params;
-  const d = Math.round(st.dGoal || 0);
-  const prog = Math.max(0, Math.min(1, 1 - (st.dGoal || st.d0 || 0) / (st.d0 || 1)));
-  const lt = st.lightsT > 0 ? (en ? ' — LIGHTS OFF' : ' — ĐANG TẮT đèn') : '';
-  return {
-    prog: en
-      ? 'Sneak home to the Old Quarter — ' + d + ' m left, busted ' + st.miss + '/' + P.maxMiss + lt
-      : 'Lẩn về Phố Cổ — còn ' + d + ' m, bị bắt ' + st.miss + '/' + P.maxMiss + lt,
-    bar: prog,
-  };
-}
-function endEscape(st, def, K) {
-  st.pats = []; st.blocks = []; st.talking = false; // tường + xe tuần qua addProp — khung tự dọn
-}
-
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
   // Hồ Tây — bờ đông, điểm hẹn của mấy tay đua (frame snap về node đường gần nhất).
@@ -841,18 +631,6 @@ export const SPOTS = {
     const a = 0.15;
     return { x: t.x + Math.cos(a) * (t.rx + 15), z: t.z + Math.sin(a) * (t.rz + 15), name: 'Tiệm độ xe Hồ Tây' };
   },
-  // Phố Cổ — điểm cuối của đường trốn về. Không có pois riêng => ưu tiên
-  // pois.oqCenter, không có thì lấy tâm khu phố cổ trong LAYOUT.oq (frame snap).
-  phoco: (city, LAYOUT) => {
-    const p = city && city.pois && city.pois.oqCenter;
-    let t = p && typeof p.x === 'number' ? p : null;
-    const lay = LAYOUT && LAYOUT.oq;
-    if (!t && lay && typeof lay.x0 === 'number') {
-      t = { x: (lay.x0 + lay.x1) / 2, z: (lay.z0 + lay.z1) / 2 };
-    }
-    if (!t) t = { x: 0, z: 0 };
-    return { x: t.x, z: t.z, name: 'Phố Cổ' };
-  },
 };
 
 // ------------------------------------------------------------------ TYPES
@@ -861,7 +639,6 @@ export const TYPES = {
   ch7_bet: { init: initBet, tick: tickBet, hud: hudBet, key: () => false, end: endTayRace },
   ch7_wheelie: { init: initWheelie, tick: tickWheelie, hud: hudWheelie, key: () => false, end: endWheelie },
   ch7_sahinh: { init: SAHINH.init, tick: SAHINH.tick, hud: SAHINH.hud, key: SAHINH.key, end: SAHINH.end },
-  ch7_escape: { init: initEscape, tick: tickEscape, hud: hudEscape, key: () => false, end: endEscape },
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -873,7 +650,7 @@ export const CHAPTER = {
   quote: 'Tuyệt đối điện ảnh! — Tùng Bốc Đầu',
   missions: [
     {
-      id: 'ch7m31', num: 31, title: 'Gặp Tùng ở Hồ Tây 📒', type: 'ch7_tayrace', reward: 80000, needBike: true,
+      id: 'ch7m31', num: 31, title: 'Gặp Tùng ở Hồ Tây', type: 'ch7_tayrace', reward: 80000, needBike: true,
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
         where: { vi: 'Hồ Tây, bờ đông — điểm hẹn của tay đua', en: 'West Lake, east shore — the racers spot' },
@@ -911,12 +688,17 @@ export const CHAPTER = {
         objVi: 'Tìm Tùng Bốc Đầu — Hồ Tây (Q để nói chuyện)',
         objEn: 'Find Tung Boc Dau — West Lake (Q to talk)',
       },
-      intro: [
-        { sp: 'Tùng', vi: 'Minh! Hôm trước tao thua là tại gió. Hôm nay đua lại, có cược hẳn hoi!' },
-        { sp: 'Tùng', vi: 'Một vòng hồ, chỉ có tao với mày. Thua là mất thật đấy, không có chuyện "đùa thôi mà" đâu.' },
-        { sp: 'Tùng', vi: 'Cược gì tùy mày: cái mũ bảo hiểm, cái xe, hay 60k tiền độ xe.' },
-        { sp: 'Minh', vi: 'Khoan, cái mũ này là của Lan mà... Thôi kệ, tao có thua đâu mà lo.' },
-      ],
+      // intro: hàm (save) — câu "thua là tại gió" chỉ có nghĩa khi đã thắng bài 31;
+      // chưa thắng thì bỏ câu đó, bắt đầu từ câu thứ hai (VIEC 37 bài, mục 4)
+      intro: (save) => {
+        const lines = [
+          { sp: 'Tùng', vi: 'Minh! Hôm trước tao thua là tại gió. Hôm nay đua lại, có cược hẳn hoi!' },
+          { sp: 'Tùng', vi: 'Một vòng hồ, chỉ có tao với mày. Thua là mất thật đấy, không có chuyện "đùa thôi mà" đâu.' },
+          { sp: 'Tùng', vi: 'Cược gì tùy mày: cái mũ bảo hiểm, cái xe, hay 60k tiền độ xe.' },
+          { sp: 'Minh', vi: 'Khoan, cái mũ này là của Lan mà... Thôi kệ, tao có thua đâu mà lo.' },
+        ];
+        return (save.done && save.done.indexOf('ch7m31') >= 0) ? lines : lines.slice(1);
+      },
       objective: {
         vi: 'Chọn mức cược với Tùng rồi đua một vòng Hồ Tây chỉ với Tùng. Thắng hay thua đều qua nhiệm vụ, nhưng thua là mất đúng thứ đã cược.',
         en: 'Pick a stake with Tung, then race one lap of West Lake against him alone. You finish the mission win or lose — but losing costs exactly the stake.',
@@ -932,7 +714,7 @@ export const CHAPTER = {
       ],
     },
     {
-      id: 'ch7m33', num: 33, title: 'Học bốc đầu 📒', type: 'ch7_wheelie', reward: 90000, needBike: true,
+      id: 'ch7m33', num: 33, title: 'Học bốc đầu', type: 'ch7_wheelie', reward: 90000, needBike: true,
       giver: {
         name: 'Tùng Bốc Đầu', short: 'Tùng',
         where: { vi: 'Khu đô thị mới — đường vừa làm xong, rộng mà vắng', en: 'The new district — freshly built roads, wide and empty' },
@@ -992,45 +774,6 @@ export const CHAPTER = {
         CAP('Đỗ sa hình rồi cả nhà ơi! Đường phố Hà Nội từ nay an toàn hơn 🏍️', '@anhPhong_CSKV', 'thế trước giờ em chạy xe không có bằng à? 📒'),
         CAP('Vòng số 8 dễ mà. Khó là chui ra khỏi vòng số 8.', '@lan_shop', '🤡'),
         CAP('Có bằng lái rồi. Ảnh xấu, miễn xin xem.', '@beo_tahien', 'cho tao mượn đi thi hộ'),
-      ],
-    },
-    {
-      id: 'ch7m35', num: 35, title: 'Trốn anh Phong 📒', type: 'ch7_escape', reward: 95000, needBike: true,
-      giver: {
-        name: 'Tùng Bốc Đầu', short: 'Tùng',
-        where: { vi: 'Hồ Tây — nhưng đường về Phố Cổ tối nay có xe tuần tra của anh Phong', en: 'West Lake — but anh Phong is patrolling the road home to the Old Quarter tonight' },
-        spot: 'hoytay',
-        objVi: 'Tìm Tùng Bốc Đầu — Hồ Tây (Q để nói chuyện)',
-        objEn: 'Find Tung Boc Dau — West Lake (Q to talk)',
-      },
-      goalSpot: 'phoco',
-      hoso: true,
-      hosoVi: 'Lẩn được anh Phong từ Hồ Tây về tận Phố Cổ',
-      hosoEn: 'That night Minh slipped past anh Phong\'s patrols from West Lake all the way to the Old Quarter — bike unscratched, name in no notebook.',
-      intro: [
-        { sp: 'Tùng', vi: 'Minh, giải hoãn rồi, vì anh Phong đăng ký làm trọng tài. Tối nay anh ấy đi tuần suốt đường về Phố Cổ. Mà xe mày thì sáng như cây thông Noel.' },
-        { sp: 'Minh', vi: 'Thế thì tao tắt đèn, đi khẽ, luồn ngõ mà về.' },
-        { sp: 'Tùng', vi: 'Đúng rồi. Anh ấy chỉ nhìn thấy phía trước mặt thôi, có tường che là không thấy. Lỡ bị thấy thì tắt đèn hoặc rẽ vào ngõ ngay.' },
-        { sp: 'Tùng', vi: 'Với lại đừng chạy quá 54 cây một giờ, pô kêu to là đứng quay lưng anh ấy cũng biết.' },
-        { sp: 'Tùng', vi: 'Về tới nhà thì nhắn tao nhé. Không thấy nhắn là tao biết mày đang uống trà ở phường rồi.' },
-      ],
-      objective: {
-        vi: 'Phi xe từ Hồ Tây về Phố Cổ (cột mốc xanh) mà không bị anh Phong nhìn thấy. Bị ghi sổ 3 lần là thua.',
-        en: 'Ride from West Lake to the Old Quarter (green flag) without anh Phong seeing you. 3 logs in his notebook = mission failed.',
-      },
-      params: {
-        visionR: 22, visionHalf: 0.62, patrolSpd: 7.5, span: 80, nPatrols: 3,
-        spotSpd: 15, spotR: 16, spotHalf: 0.5, spotRing: 14, radarFirst: 6, radarT: 12,
-        nBlocks: 6, latB: 15, latP: 13, blockR: 5, alleyR: 3, maxMiss: 3,
-        goalR: 14, nagD: 120, lightsT: 8, lightsCd: 16, spotCool: 5,
-      },
-      success: [{ sp: '', vi: 'Về tới Phố Cổ rồi! Không ai thấy gì. Đêm nay coi như chưa có vụ đua nào.' }],
-      fail: [{ sp: '', vi: 'Bị anh Phong tóm ba lần. Anh bảo: "Sổ hết chỗ ghi tên em rồi." Thử lại nhé, tránh từ xa, đi chậm thôi!' }],
-      joke: '"Không được chạy!" Minh dừng hẳn, dắt bộ: "Em có chạy đâu, em đi bộ."',
-      captions: [
-        CAP('Hôm nay đi bộ thể dục buổi tối 🚶 (không liên quan gì đến đua xe)', '@anhPhong_CSKV', 'đi bộ mà pô xe kêu to thế à'),
-        CAP("Cảnh sát nói 'không được chạy'. Tôi nghe lời.", '@anhPhong_CSKV', 'ngoan đấy 📒'),
-        CAP('Ngõ Phố Cổ là nhà tôi. Tôi thuộc từng con mèo.', '@baTu_nuocche', 'mèo nó cũng thuộc mày'),
       ],
     },
   ],

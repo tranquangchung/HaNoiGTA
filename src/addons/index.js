@@ -59,7 +59,6 @@ export const ADDONS = [
   'story',       // story framework — Chapter 1 pilot (prison intro + 5 missions)
   'softpole',    // power poles and light posts: the bike slips past, never through
   'sidejobs',    // 5 bà bán hàng rong + việc đền gánh bà Sáu id 21 (VIEC code43 B: givers removed)
-  'story_ending',// finale — prison cell court + Phây-wall credits (Q1.md mục D)
   'trafmuon',    // task-4 (VIEC code107 #4): GLB skins for traffic cars/buses
   'citymuon',    // task-5 (VIEC code107 #5): GLB bus stops + wooden moored boats
   'muon_cau',    // code121: Long Bien bridge from the original Sketchfab model (lazy, < 450 m)

@@ -33,7 +33,6 @@ const PRIZES = [60000, 25000, 0, 0];   // VIEC code47: max 60.000₫, below a st
 const DONE_HOLD = 15;       // s after finish before auto-cancel
 const LINE_HALF = 8;        // m: "at the line" radius for R-to-start (VIEC code47)
 const QUIT_WIN = 3;         // s: second R within this window quits the race
-const UNLOCK_ID = 'ch7m31'; // free race unlocks after this story mission
 const BEST_KEY = 'hanoi36_freerace_best';
 const fmtVND = (n) => Math.round(n).toLocaleString('vi-VN') + '₫';
 
@@ -91,12 +90,7 @@ export function createRace(ctx) {
 
   // VIEC code47: unlock = story mission ch7m31 done (Tùng Bốc Đầu knows you)
   function unlocked() {
-    try {
-      const st = ctx.story;
-      if (st && st.debug && typeof st.debug.info === 'function')
-        return st.debug.info().done.indexOf(UNLOCK_ID) >= 0;
-    } catch (e) { /* story not up yet */ }
-    return false;
+    return true;                 // open from the start: no story order any more
   }
   state.unlocked = unlocked();
 
@@ -598,11 +592,6 @@ export function createRace(ctx) {
       return;
     }
     // ---- idle ----
-    if (!unlocked()) {
-      toast('Đua tự do mở sau nhiệm vụ 31. Tùng Bốc Đầu còn chưa biết mày là ai.',
-        'Free race unlocks after mission 31', '#ff9d5c');
-      return;
-    }
     const ps = pState();
     if (!ps || ps.dead) return;
     if (state.guide && !state.nearLine) { state.guide = false; return; }  // R lần nữa để thôi

@@ -444,7 +444,7 @@ export function createPlayer(THREE, city, opts) {
         // LOI #12: character bodies are NOT city colliders, so the old boom
         // probe walked straight through NPCs — when a wall clamped the boom,
         // the coarse clamp could park the camera inside a torso (ch9m41 full
-        // close-up in a seated NPC; ch10m46_1 half-sunk in a dark seated NPC).
+        // close-up in a seated NPC; half-sunk in a dark seated NPC).
         // Collect vertical boxes for characters near the player every frame:
         // the crowd registry covers walkers in both render modes, and in CH
         // mode the CharRenderer entry list adds seated NPCs and riders on top.

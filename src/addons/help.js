@@ -28,7 +28,7 @@ const CORE = [
     { key: 'F / G', vi: 'Đấm / đá', en: 'Punch / kick' },
   ] },
   { title: ['Đua tự do (R)', 'Free race (R)'], rows: [
-    { key: 'R', vi: 'Đua 2 vòng hồ Gươm lúc đang cầm lái xe 2 bánh; từ xa thì R chỉ đường tới vạch xuất phát. Mở sau nhiệm vụ 31.', en: 'Race 2 laps around Hoan Kiem lake while riding a two-wheeler; far away, R routes you to the start line. Unlocked after mission 31.' },
+    { key: 'R', vi: 'Đua 2 vòng hồ Gươm lúc đang cầm lái xe 2 bánh; từ xa thì R chỉ đường tới vạch xuất phát.', en: 'Race 2 laps around Hoan Kiem lake while riding a two-wheeler; far away, R routes you to the start line.' },
   ] },
   { title: ['Bảng và cài đặt', 'Boards and settings'], rows: [
     { key: 'L / I / M', vi: 'Bảng nhiệm vụ / điện thoại / bản đồ lớn', en: 'Mission board / phone (jobs without a street spot) / big map' },
@@ -49,7 +49,7 @@ const HOW = [
   ['Bấm E để lên hoặc xuống xe. Quên việc đang làm thì bấm L.', 'Press E to get on or off a vehicle. Lost track of your task? Press L.'],
   ['Đừng vượt đèn đỏ hay đâm người: công an sẽ đuổi. Màn hình hiện ngôi sao là đang bị truy nã: chạy thật xa rồi trốn tới khi sao tắt hết.', 'Do not run red lights or hit people: the police will chase you. If you have stars, get away and hide until they are gone.'],
   ['TEM 0/30 ở góc phải: 30 con tem Hà Nội xưa giấu khắp phố, chạm vào là được tiền.', 'STAMPS 0/30 at the right: 30 old Hanoi stamps hidden around town, touch one for cash.'],
-  ['Xong một nhiệm vụ là mở nhiệm vụ kế tiếp. Có 50 nhiệm vụ, tự lưu.', 'Each mission unlocks the next. There are 50, saved automatically.'],
+  ['Có 37 nhiệm vụ chia làm 6 nhóm, bài nào cũng làm được ngay. Tiến độ tự lưu.', '37 jobs in 6 groups — all open from the start. Progress saves automatically.'],
 ];
 const SEEN = 'hanoi36_guide';
 

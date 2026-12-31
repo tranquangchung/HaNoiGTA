@@ -1,5 +1,5 @@
 // src/addons/story_ch9.js
-// Chương 9 — "Đỉnh nóc kịch trần" — nhiệm vụ 41–45.
+// Chương 9 — "Đỉnh nóc kịch trần" — nhiệm vụ 41, 42, 44 (43/45 đã bỏ theo VIEC 37 bài).
 // Nguồn: KICH_BAN_50.md — MỌI DÒNG KỊCH BẢN CHỐT NGUYÊN VĂN (joke, caption, tiêu đề, quote).
 // Phần còn lại (lời thoại mở đầu, lựa chọn, params) theo CHUNG.md: ngắn, cùng
 // giọng Hà Nội, không đưa người thật vào.
@@ -9,8 +9,7 @@
 // K.addProp (clearProps của khung sẽ dispose geometry chung); track trong st.mine
 // và gỡ sạch trong end(). NPC tạo bằng K.makeNpc/makeParkedScooter/makePoliceCar
 // (geometry mới mỗi lần) thì dùng K.addProp cho khung quản lý.
-// Save xuyên chương (DOT2): chương 9 GHI ch9.sulk (0..3) và ch9.saved
-// ('quan'|'xe'|'lan'); chương 10 chỉ ĐỌC. Mỗi lần ghi kèm K.persist().
+// (Save xuyên chương cũ ch9.sulk/ch9.saved chỉ bài đã bỏ đọc/ghi — không còn dùng.)
 
 import { troNhaong } from './tro_nhaong.js';
 import { troMecung } from './tro_mecung.js';
@@ -233,99 +232,6 @@ function addDecal(st, K) {
   st.decal = { mesh, geo, mat, tex };
 }
 
-// ------------------------------------------------------------------ chuỗi thoại 43
-// Mỗi lượt chơi chỉ MUA MỘT quà. Tới sạp (cạnh mép, st.at đánh chặn) → lời mời
-// mua với 2 lựa chọn xáo trộn. Auth thì vừa lòng; fake/rẻ thì dỗi — dỗi tích luỹ
-// vào ch9.sulk (persist giữa các lượt), đủ 3 là CHIA TAY THẬT (ch3.breakup) nhưng
-// nhiệm vụ vẫn THÀNH CÔNG: "truyện đi tiếp" (Q3.md nhiệm vụ 43).
-function giftAsk(st, def, s, K) {
-  st.asking = true;
-  st.buy = s;
-  st.optsNow = shuffled(def.params.giftOpts);
-  K.talk([{ sp: 'Chủ sạp', vi: s.pitch }], {
-    choices: st.optsNow,
-    onPick: (c) => giftPick(st, def, c, K),
-  });
-}
-function giftPick(st, def, c, K) {
-  if (!st.asking) return;
-  st.asking = false;
-  if (c && c.ok) { giftBuy(st, def, K); return; }
-  K.toast('Chưa mua thì thôi, nghĩ kỹ rồi quay lại nhé.',
-    'Not buying yet — the stall is still there, golden flag still planted. Think it over, then come back.', '#ffd166');
-}
-// câu chốt và bài đăng theo đúng cái túi đã mua ("fake 1" dùng bản trong CHAPTER)
-const GIFT_END = {
-  auth: {
-    joke: 'Túi thật 3 triệu, cô ấy cất kỹ trong tủ. Đi chợ vẫn xách túi ni lông.',
-    captions: [
-      CAP('Tặng em chiếc túi hiệu nhân ngày sinh nhật 👜❤️', '@nguoithuong', 'đẹp lắm anh ạ, từ mai mình ăn mì tôm nhé'),
-      CAP('Món quà không quan trọng, quan trọng là tấm lòng.', '@beo_tahien', 'tấm lòng 3 triệu à mày'),
-      CAP('Hàng hiệu, chuẩn thật, bao kiểm tra.', '@nguoithuong', 'kiểm tra rồi, thật ❤️'),
-    ],
-  },
-  cheap: {
-    joke: 'Túi 80 nghìn, mua hai tính một. Cô ấy hỏi: "Thế cái thứ hai anh tặng ai?"',
-    captions: [
-      CAP('Tặng em chiếc túi nhân ngày sinh nhật 👜❤️', '@nguoithuong', 'quai rơi rồi anh ạ 🙂'),
-      CAP('Món quà không quan trọng, quan trọng là tấm lòng.', '@nguoithuong', 'tấm lòng 80 nghìn 🙂'),
-      CAP('Yêu nhau không tính toán. Người ta tính hộ rồi.', '@nguoithuong', 'anh quên bóc giá đấy'),
-    ],
-  },
-};
-function giftBuy(st, def, K) {
-  const s = st.buy;
-  const P = def.params;
-  const tgt = st.target;
-  const ps = K.ctx.player && K.ctx.player.state;
-  if (ps && typeof ps.money === 'number' && s.cost) {
-    if (ps.money < s.cost) {
-      K.toast('Chủ sạp liếc cái ví: "Túi ' + s.price + ', ví em có ' + Math.max(0, Math.round(ps.money)).toLocaleString('vi-VN') + 'đ. Em sờ thêm tí nữa rồi sang sạp khác nhé."',
-        'Not enough money for this one — try a cheaper stall.', '#ffb35c');
-      return;
-    }
-    K.addMoney(-s.cost);
-    K.toast('Đã trả ' + s.price, 'Paid ' + s.price, '#ffb35c');   // code45: no − sign
-  }
-  if (s.kind === 'auth') {
-    K.toast('Đúng sở thích! ' + tgt + ' cười tít mắt, không dỗi câu nào.',
-      'Right on! ' + tgt + ' is visibly happy — no sulking, no nagging.', '#8aff6a');
-    K.succeed([{
-      sp: tgt,
-      vi: st.forLan
-        ? 'Quà đẹp lắm, cảm ơn anh nhé. Sinh nhật này vui hơn hẳn.'
-        : 'Hàng thật à? Anh lấy đâu ra 3 triệu thế? ...Thôi em không hỏi nữa, em thích lắm!',
-    }], GIFT_END.auth);
-    return;
-  }
-  // fake hoặc rẻ: dỗi tích luỹ
-  if (!K.save.ch9) K.save.ch9 = {};
-  K.save.ch9.sulk = Math.min(P.sulkMax, (K.save.ch9.sulk || 0) + 1);
-  st.sulk = K.save.ch9.sulk;
-  K.persist();
-  const line = s.kind === 'fake'
-    ? tgt + ' lật đáy túi: "Lui Vuiton à anh?" — DỖI (' + st.sulk + '/' + P.sulkMax + ')'
-    : tgt + ' nhìn cái túi 80 nghìn, thở dài — DỖI (' + st.sulk + '/' + P.sulkMax + ')';
-  const lineEn = s.kind === 'fake'
-    ? tgt + ' flips the bag: "Is this a Lui Vuiton?" — SULKS (' + st.sulk + '/' + P.sulkMax + ')'
-    : tgt + ' stares at the 80k bag and sighs — SULKS (' + st.sulk + '/' + P.sulkMax + ')';
-  K.toast(line, lineEn, '#ff4d6d');
-  if (!K.save.ch3) K.save.ch3 = {};
-  if (st.sulk >= P.sulkMax && !K.save.ch3.breakup) {
-    K.save.ch3.breakup = true;
-    K.save.ch3.affection = 0;
-    K.persist();
-    K.toast('Dỗi đủ ' + P.sulkMax + ' — CHIA TAY THẬT rồi. Quà thì cô ấy cầm về, mai Minh vẫn phải chạy xe.',
-      'Three sulks — a real BREAKUP. But the story still moves on: gift given, tomorrow still needs riding.', '#ff4d6d');
-  }
-  K.succeed([{
-    sp: tgt,
-    vi: s.kind === 'fake'
-      ? (st.forLan ? 'Bạn bè với nhau mà anh cũng lừa em à? Quà thì em nhận, nhưng em giận đấy.' : 'Lui Vuiton... Người ta lùi lại, còn tình cảm mình thì sao tiến được hả anh?')
-      : (st.forLan ? 'Anh quên bóc giá rồi này. 80 nghìn...' : '80 nghìn... hôm trước anh đổ xăng còn 100 nghìn cơ mà.'),
-  }], s.kind === 'fake' ? undefined : GIFT_END.cheap);
-}
-
 export const CHAPTER = {
   id: 9,
   title: 'Chương 9 — Đỉnh nóc kịch trần',
@@ -434,54 +340,6 @@ export const CHAPTER = {
           { user: '@lan_shop', text: 'Anh ấy đang ở trên nóc hay dưới đất thế' }),
       ],
     },
-    // ---- 43. Sinh nhật người thương ----
-    {
-      id: 'ch9m43', num: 43, title: 'Sinh nhật người thương', type: 'ch9_gift', hoso: false, need: 80000,
-      needLine: { sp: 'Béo', vi: 'Có {M} mà đòi mua quà? Cái túi rẻ nhất cũng {N}. Đi kiếm tiền đi, tao giữ mồm hộ cho!' },
-      giver: {
-        name: 'Béo',
-        short: 'Béo',
-        where: { vi: 'Khu quà sinh nhật, phố cổ', en: 'Birthday gift stalls, Old Quarter' },
-        objVi: 'Tìm Béo — khu quà sinh nhật, phố cổ (Q để nói chuyện)',
-        objEn: 'Find Beo — the birthday gift stalls, Old Quarter (press Q to talk)',
-        spot: 'chuabinh',
-      },
-      intro: [
-        { sp: 'Béo', vi: 'Minh! Hôm nay sinh nhật người ta mà mày còn ngồi đây à? Đi mua quà đi! Con gái ai chẳng thích túi xách!' },
-        { sp: 'Béo', vi: 'Gần đây có ba chỗ bán: hàng thật 3 triệu, hàng "fake 1" 300 nghìn, hàng chợ 80 nghìn.' },
-        { sp: 'Minh', vi: '"Fake 1" là giả một phần thôi hả?' },
-        { sp: 'Béo', vi: 'Là giả một trăm phần trăm, nhưng giả rất có tâm. Mác nó ghi "Lui Vuiton", nhìn lướt qua thì cũng... thôi đừng để người ta nhìn kỹ.' },
-        { sp: 'Béo', vi: 'Mua đồ giả hay đồ rẻ là người ta dỗi, dỗi đủ ba lần là chia tay đấy. Tính cả mấy lần trước nhé. Nhanh lên, sắp hết ngày rồi!' },
-      ],
-      objective: {
-        vi: 'Mua quà sinh nhật ở một trong ba sạp: hàng thật, hàng "fake 1" hay hàng chợ. Hàng thật thì cô ấy vui, còn lại là cô ấy dỗi. Dỗi đủ 3 lần là chia tay.',
-        en: 'Buy a birthday gift at one of the three stalls. The authentic bag pleases her; fake or cheap makes her sulk — and sulks pile up across chapters.',
-      },
-      params: {
-        time: 180, stallR: 3.5, sulkMax: 3, sep: 26,
-        stalls: [
-          { kind: 'auth', cost: 3000000, price: '3.000.000đ', col: 0xffd166, pitch: 'Túi chính hãng 100%, có cả phiếu bảo hành! Em sờ thử đi, sờ thôi cũng thấy đắt!' },
-          { kind: 'fake', cost: 300000, price: '300.000đ', col: 0xc0c0c0, pitch: 'Hàng "fake 1" đây! Giống thật tới mức hàng thật nhìn vào còn phải ngượng!' },
-          { kind: 're', cost: 80000, price: '80.000đ', col: 0x9aa0a6, pitch: '80 nghìn một cái, mua hai tính một! Cái quai rơi ra thì buộc lại, vẫn đẹp!' },
-        ],
-        giftOpts: [
-          { vi: 'Mua ngay!', ok: true },
-          { vi: 'Để tôi suy nghĩ đã', ok: false },
-        ],
-      },
-      success: [
-        { sp: '', vi: 'Tặng quà xong rồi. Vui hay dỗi thì cũng đã qua một cái sinh nhật.' },
-      ],
-      fail: [
-        { sp: '', vi: 'Hết ngày rồi mà chưa mua được quà. Béo: "Mày cứ bảo với người ta là lịch nhà mày chậm một hôm."' },
-      ],
-      joke: 'Mua túi "fake 1". Cô ấy lật đáy túi lên đọc: "Lui Vuiton à anh?"',
-      captions: [
-        CAP('Tặng em chiếc túi hiệu nhân ngày sinh nhật 👜❤️', '@nguoithuong', 'Lui Vuiton 🙂'), // code165: bỏ "(dỗi lần 1/3)" hardcode — số dỗi thật tích luỹ xuyên chương, hiện ở toast riêng
-        CAP('Món quà không quan trọng, quan trọng là tấm lòng.', '@nguoithuong', 'tấm lòng cũng fake à anh'),
-        CAP('Hàng hiệu, chuẩn thật, bao kiểm tra.', '@nguoithuong', 'kiểm tra rồi 🙂'),
-      ],
-    },
     // ---- 44. Mê cung trong ngõ ----
     {
       id: 'ch9m44', num: 44, title: 'Mê cung trong ngõ', type: 'ch9_mecung', hoso: false,
@@ -514,44 +372,6 @@ export const CHAPTER = {
         CAP2('Nhặt được bốn mươi mốt cái sổ đỏ của cùng một mảnh đất.', { user: 'Béo', text: 'Tao mua trước mà' }, { user: 'Lan', text: 'Lần sau anh ăn mắm tôm xong đứng xa em ra nhé' }),
       ],
     },
-    // ---- 45. Mất trắng ----
-    {
-      id: 'ch9m45', num: 45, title: 'Mất trắng', type: 'ch9_ruin', hoso: false,
-      giver: {
-        name: 'Béo',
-        short: 'Béo',
-        where: { vi: 'Lô đất ven đô — chỗ Quang Xích mở bán', en: 'The suburban plot — where Quang Xich held the sales opening' },
-        objVi: 'Tìm Béo — lô đất ven đô (Q để nói chuyện)',
-        objEn: 'Find Beo — the suburban plot (press Q to talk)',
-        spot: 'lodat',
-      },
-      intro: [
-        { sp: 'Béo', vi: 'Minh ơi! Tao vừa ra xem lô đất của mày. Nó là một cái AO CÁ!' },
-        { sp: 'Minh', vi: 'Thế còn cái biển "SẮP CÓ METRO"?' },
-        { sp: 'Béo', vi: 'Cắm ở giữa ao! Có con cá rô đang đậu... à con cò đang đậu. Mà tao cũng góp tiền vào đấy, tao cầm cả cái xe rồi!' },
-        { sp: 'Béo', vi: 'Còn tờ giấy mày ký hôm ấy: mặt trước là góp 3 triệu, mặt sau là vay Đại ca 500 triệu! Mày có đọc mặt sau không đấy?' },
-        { sp: 'Minh', vi: 'Tao tưởng mặt sau là quảng cáo...' },
-        { sp: 'Béo', vi: 'Người ta đang tới xiết xe mày, xiết luôn quán nước Bà Tư vì bà trót đứng ra bảo lãnh cho mày. Lan vừa nghe tin mày ký vay 500 triệu mà không đọc, giận đùng đùng. Mày chỉ kịp chạy tới MỘT chỗ thôi!' },
-        { sp: 'Béo', vi: 'Chọn nhanh lên! Không kịp cái nào là mất trắng, còn đúng cái nịt đấy!' },
-      ],
-      objective: {
-        vi: 'Chỉ kịp cứu MỘT trong ba thứ: quán nước Bà Tư, cái xe, hay tình bạn với Lan. Tới lá cờ nào là cứu được thứ đó. Hết 150 giây mà chưa tới đâu là mất trắng.',
-        en: 'Save only ONE of three things in the Old Quarter before the 150 seconds run out — reach its flag to save it. Save nothing and you lose everything.',
-      },
-      params: { time: 150, reachR: 6, pondR: 11 },
-      success: [
-        { sp: 'Béo', vi: 'Còn người là còn của mày ạ. Tao thì còn đúng cái nịt.' },
-      ],
-      fail: [
-        { sp: '', vi: 'Hết giờ! Quán, xe, tình bạn: MẤT TRẮNG cả ba. Còn lại một cái ao, mà cũng chẳng phải của mình.' },
-      ],
-      joke: 'Cứu được một, mất hai, còn lại cái nịt. Mà cái nịt cũng đang nằm ngoài tiệm cầm đồ.',
-      captions: [
-        CAP('Chủ đất có hướng hồ. Hồ có cá. Cá có metro.', '@hang_sodo', '(tài khoản không còn tồn tại)'),
-        CAP('Còn đúng cái nịt. Cái nịt cũng đang nằm ngoài tiệm cầm đồ.', '@daica_hangbac', 'nợ anh 500 triệu nhé em'),
-        CAP('Sắp có metro. Sắp có tiền. Sắp có... gì nữa nhỉ.', '@baTu_nuocche', 'sắp có trà, ra đây bà rót'),
-      ],
-    },
   ],
 };
 
@@ -562,32 +382,10 @@ export const SPOTS = {
   // Lễ mở bán ven đô — rìa khu đô thị mới (pois.modern {x:690,z:700}), lệch về
   // phía tây nam để tránh lõi khu; bàn bán nằm sâu hơn ~30 m so với điểm gặp.
   bandatsodo: areaSpot('modern', -40, -20, 'lễ mở bán đất nền ven đô', { x: 690, z: 700 }),
-  // Khu quà sinh nhật — rìa đông nam phố cổ (pois.oqCenter {x:599,z:-339}),
-  // ba sạp quà rải quanh điểm gặp của Béo.
-  chuabinh: areaSpot('oqCenter', 100, -30, 'khu quà sinh nhật', { x: 599, z: -339 }),
   // Quán hẻm nơi Quang Xích gọi điện — tây nam phố cổ (pois.oqCenter {x:599,z:-339}),
   // quán nằm sâu hơn ~34 m so với điểm gặp của Lan.
   nghelo: areaSpot('oqCenter', -80, 60, 'quán hẻm', { x: 599, z: -339 }),
-  // Lô đất "view hồ" hóa ra là ao cá — rìa đông khu đô thị mới
-  // (pois.modern {x:690,z:700}), trong dải đất san lấp. Offset (90,-240) rơi
-  // ĐÚNG nút đường trống (780,460) trên trục ngang phía nam Phố Cổ. Vị trí cũ
-  // (780,700) nằm trong túi đất phía nam: cạnh duy nhất thoát khỏi túi,
-  // (780,580)→(780,460), xuyên qua collider tòa nhà 2636 (probe bản đồ thật)
-  // nên xe không bao giờ ra khỏi túi — điểm meet phải đứng trên đường trống.
-  lodat: areaSpot('modern', 90, -240, 'lô đất ven đô', { x: 690, z: 700 }),
 };
-
-// Lời thoại thành công của nhiệm vụ 45, theo thứ đã cứu được
-function rescuePre(kind) {
-  if (kind === 'quan') {
-    return [{ sp: 'Béo', vi: 'Quán Bà Tư còn nguyên! Bàn ghế, ấm trà còn đủ cả! Còn hai thứ kia thì... thôi, uống trà đi đã.' }];
-  }
-  if (kind === 'xe') {
-    return [{ sp: 'Béo', vi: 'Cái xe còn nguyên! Mày chạy bộ tới cứu xe mà nhanh hơn cả đi xe.' }];
-  }
-  return [{ sp: 'Lan', vi: 'Mất hết mà anh lại chạy tới đây à? ...Ngốc thế. Thôi vào đây uống cốc trà.' }];
-}
-
 export const TYPES = {
   // ---- 41. Đại gia một ngày — lái ô tô thuê đón/trả 3 người quanh hồ, xước 4 lần là lộ ----
   ch9_car: {
@@ -756,272 +554,7 @@ export const TYPES = {
   },
   // ---- 42. Nhà ống bốn mét vuông — cẩu thả tầng, rules ở tro_nhaong.js ----
   ch9_nhaong: troNhaong,
-  // ---- 43. Sinh nhật người thương — một quà mỗi lượt, dỗi tích luỹ ----
-  ch9_gift: {
-    init(st, def, spot, K) {
-      const P = def.params;
-      st.mine = [];
-      st.time = P.time;
-      st.asking = false;
-      st.at = -1; // sạp người chơi đang đứng (−1 = không sạp nào)
-      st.sulk = (K.save && K.save.ch9 && K.save.ch9.sulk) || 0;
-      // Người nhận: còn yêu (ch3.love) thì là người thương; đã chia tay (nhiệm
-      // vụ 15) hoặc chưa rõ thì quà biếu Lan. Intro của khung là TĨNH (chạy trước
-      // init) nên tên người nhận phải tiết lộ qua toast/hud ở đây.
-      const sv = (K.save && K.save.ch3) || {};
-      st.target = (!sv.breakup && sv.love && sv.love.name) ? sv.love.name : 'Lan';
-      st.forLan = st.target === 'Lan';
-      K.toast(st.forLan
-        ? 'Chưa có người yêu thì thôi, hôm nay sinh nhật Lan, mua quà tặng Lan nhé.'
-        : 'Hôm nay sinh nhật ' + st.target + ' — mua quà ở các sạp vàng.',
-      st.forLan
-        ? 'That romance is over — today is LAN\'s birthday: a gift for her.'
-        : 'Today is ' + st.target + '\'s birthday — buy a gift at the golden stalls.', '#ffd166');
-      // Béo đầu mối đứng chờ ở điểm gặp (NPC geometry mới → K.addProp cho khung dọn)
-      st.beo = { x: spot.x + 1.5, z: spot.z - 1.0 };
-      K.addProp(K.makeNpc(0xffb84d, null, 'Béo'), st.beo.x, st.beo.z);
-      // Ba sạp quà rải quanh điểm gặp (minSep P.sep, tránh điểm đã chiếm):
-      // mặt bàn + biển bảng màu + chiếc túi đặt trên bàn + chủ sạp đứng sau.
-      const taken = [{ x: spot.x, z: spot.z }, st.beo];
-      const GA = 2.3999632297286;
-      const sellCols = [0xe07b39, 0xc084fc, 0x7a8a99];
-      st.stalls = P.stalls.map((s, i) => {
-        const a = GA * i + 0.4;
-        const r = 16 + i * 9;
-        const p0 = spreadPoint(spot.x + Math.cos(a) * r, spot.z + Math.sin(a) * r, P.sep, taken, K);
-        // VIEC 2026-12-29 (đồ đạc giữa lòng đường): sạp quà không nằm giữa tim
-        // đường — đẩy ra khoảnh trống gần nhất, mặt bàn (+z local) hướng ra đường.
-        const cs = K.clearSpot(p0.x, p0.z, 1.9, 25);
-        const p = cs ? { x: cs.x, z: cs.z, fx: cs.fx, fz: cs.fz } : { x: p0.x, z: p0.z, fx: 0, fz: 1 };
-        taken.push(p);
-        const g = new K.THREE.Group();
-        g.add(blk(K, 0x8a5a2b, 1.7, 0.1, 0.9, 0, 0.76, 0));        // mặt bàn
-        g.add(blk(K, 0x5a3a1b, 0.12, 0.76, 0.8, -0.65, 0.38, 0));  // chân trái
-        g.add(blk(K, 0x5a3a1b, 0.12, 0.76, 0.8, 0.65, 0.38, 0));   // chân phải
-        g.add(blk(K, 0x5a3a1b, 0.08, 1.9, 0.08, 0, 0.95, -0.55));  // cột biển
-        g.add(blk(K, s.col, 1.5, 0.7, 0.05, 0, 1.75, -0.55));      // biển bảng
-        g.add(sphM(K, s.kind === 'auth' ? 0xe75480 : s.kind === 'fake' ? 0xc084fc : 0x9aa0a6, 0.5, 0.3, 0.95, 0.1)); // túi
-        g.position.set(p.x, groundAt(K, p.x, p.z), p.z);
-        g.rotation.y = Math.atan2(p.fx, p.fz);   // mặt bàn hướng ra đường
-        placeMine(st, K, g);
-        // chủ sạp đứng sau bàn (phía ngược đường) — cùng phép quay với group
-        const sl = { x: p.x - 0.2 * p.fz - 1.3 * p.fx, z: p.z + 0.2 * p.fx - 1.3 * p.fz };
-        K.addProp(K.makeNpc(sellCols[i % sellCols.length], null), sl.x, sl.z);
-        return { x: p.x, z: p.z, kind: s.kind, cost: s.cost, price: s.price, pitch: s.pitch, told: false };
-      });
-      K.setBeacon(st.stalls.map((s) => ({ x: s.x, z: s.z, color: K.KIT.uiGold, h: 2.2 })));
-    },
-    tick(h, st, def, K) {
-      if (K.dead()) return;
-      if (st.asking) return; // thoại đang mở: đồng hồ đứng
-      const P = def.params;
-      st.time -= h;
-      if (st.time <= 0) { st.time = 0; K.fail(); return; }
-      // Cạnh mép: vào sạp thì mở lời mời; ra khỏi bán kính thì cho vào lại được
-      let at = -1;
-      for (let i = 0; i < st.stalls.length; i++) {
-        if (K.dist(st.stalls[i].x, st.stalls[i].z) <= P.stallR) { at = i; break; }
-      }
-      if (at >= 0 && at !== st.at) {
-        st.at = at;
-        const s = st.stalls[at];
-        if (!s.told) {
-          s.told = true;
-          K.toast('Sạp ' + (at + 1) + ' — ' + s.price + ': ' + s.pitch,
-            'Stall ' + (at + 1) + ' — ' + s.price + ': ' + s.pitch, '#ffd166');
-        }
-        giftAsk(st, def, s, K);
-      } else if (at < 0) {
-        st.at = -1;
-      }
-    },
-    hud(st, def, en) {
-      const P = def.params;
-      const t = Math.max(0, Math.ceil(st.time));
-      const head = en
-        ? 'Gift for ' + st.target + ' · sulk ' + (st.sulk || 0) + '/' + P.sulkMax
-        : 'Quà cho ' + st.target + ' · dỗi ' + (st.sulk || 0) + '/' + P.sulkMax;
-      return { prog: head + ' · ' + t + 's', bar: Math.max(0, st.time / P.time) };
-    },
-    key(e, st, def, K) {
-      if (!st.asking) return false;
-      const n = e.code === 'Digit1' ? 0 : e.code === 'Digit2' ? 1 : e.code === 'Digit3' ? 2 : -1;
-      if (n < 0 || !st.optsNow || !st.optsNow[n]) return false;
-      giftPick(st, def, st.optsNow[n], K);
-      return true;
-    },
-    end(st, def, K) {
-      clearMine(st);
-    },
-  },
 
   // ---- 44. Mê cung trong ngõ — luật chơi nằm cả trong tro_mecung.js ----
   ch9_mecung: troMecung,
-
-  // ---- 45. Mất trắng — lô đất hóa ao cá; chạy cứu MỘT trong ba thứ ----
-  ch9_ruin: {
-    init(st, def, spot, K) {
-      const P = def.params;
-      st.mine = [];
-      st.time = P.time;
-      st.signTold = false;
-      st.gagT = -99;
-      // Ao cá nằm trên bãi cỏ trống phía bắc đường (786,436): cách mép đường ~7 m,
-      // không vật cản nào trong 18 m. Trước đây ao 48 m đặt đè lên lòng đường.
-      const lot = { x: spot.x + 6, z: spot.z - 24 };
-      st.lot = lot;
-      const pond = new K.THREE.Group(), D = P.pondR * 2;
-      const own = [];                                               // geometry riêng, end() dispose
-      const blob = (R, h, seed) => {                                // đĩa bờ cong không đều
-        const sh2 = new K.THREE.Shape();
-        for (let i = 0; i <= 56; i++) {
-          const a = i / 56 * Math.PI * 2, q = R + Math.sin(a * 3 + seed) * 0.7 + Math.sin(a * 5 + 1) * 0.35;
-          if (i) sh2.lineTo(Math.cos(a) * q, Math.sin(a) * q); else sh2.moveTo(Math.cos(a) * q, Math.sin(a) * q);
-        }
-        const g = new K.THREE.ExtrudeGeometry(sh2, { depth: h, bevelEnabled: false });
-        g.rotateX(-Math.PI / 2); own.push(g); return g;
-      };
-      const flat = (color, rough) => { const m = new K.THREE.MeshStandardMaterial({ color, roughness: rough }); own.push(m); return m; };
-      const bank = new K.THREE.Mesh(blob(D / 2 + 1.1, 0.2, 0), flat(0x6d5636, 1));
-      const water = new K.THREE.Mesh(blob(D / 2 - 0.2, 0.23, 0), flat(0x3d6b5c, 0.25));
-      bank.receiveShadow = water.receiveShadow = true;
-      pond.add(bank, water);
-      pond.add(cylM(K, 0x6d5636, 3.2, 0.5, 0, 0.25, 0));            // gò đất giữa ao
-      for (let i = 0; i < 9; i++) {                                 // lá sen
-        const a = i * 2.4, r = 4 + (i % 4) * 1.7;
-        pond.add(cylM(K, 0x4f9a45, 0.9 + (i % 3) * 0.25, 0.04, Math.cos(a) * r, 0.33, Math.sin(a) * r));
-      }
-      const blade = new K.THREE.ConeGeometry(0.06, 1, 4); blade.translate(0, 0.5, 0); own.push(blade);
-      const reeds = new K.THREE.InstancedMesh(blade, flat(0x6f9440, 1), 11 * 14); own.push(reeds);
-      const o3 = new K.THREE.Object3D();
-      for (let c = 0; c < 11; c++) {                                // 11 bụi cỏ lau, mỗi bụi 14 lá
-        const a = c * 0.571 + Math.sin(c * 7) * 0.2;
-        for (let i = 0; i < 14; i++) {
-          const w = i * 2.4, q = 0.08 + (i % 5) * 0.13;
-          o3.position.set(Math.cos(a) * (P.pondR + 0.3) + Math.cos(w) * q, 0.1, Math.sin(a) * (P.pondR + 0.3) + Math.sin(w) * q);
-          o3.rotation.set(Math.sin(w) * 0.28, w, Math.cos(w) * 0.28);
-          o3.scale.set(1, 0.9 + ((i * 5 + c) % 7) * 0.13, 1);
-          o3.updateMatrix(); reeds.setMatrixAt(c * 14 + i, o3.matrix);
-        }
-      }
-      pond.add(reeds);
-      pond.add(blk(K, 0x5a3a1b, 0.07, 3, 0.07, -1.3, 1.7, 0));      // hai cột biển
-      pond.add(blk(K, 0x5a3a1b, 0.07, 3, 0.07, 1.3, 1.7, 0));
-      pond.add(blk(K, 0x8c6a1a, 3.7, 1.5, 0.08, 0, 2.7, 0));        // khung biển
-      pond.add(sphM(K, 0xf4f4f0, 0.36, 1.2, 3.95, 0));              // con cò đậu trên biển
-      pond.add(blk(K, 0xf4f4f0, 0.07, 0.42, 0.07, 1.34, 4.2, 0));
-      pond.add(sphM(K, 0xf4f4f0, 0.16, 1.36, 4.42, 0));
-      pond.add(blk(K, 0xe08a1e, 0.22, 0.04, 0.04, 1.52, 4.41, 0));
-      pond.add(blk(K, 0x3a3a3a, 0.03, 0.36, 0.03, 1.2, 3.62, 0));
-      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 208;
-      const c2 = cv.getContext('2d');
-      c2.fillStyle = '#ffd23f'; c2.fillRect(0, 0, 512, 208);
-      c2.strokeStyle = '#b3261e'; c2.lineWidth = 10; c2.strokeRect(9, 9, 494, 190);
-      c2.fillStyle = '#b3261e'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
-      c2.font = 'bold 66px system-ui,sans-serif'; c2.fillText('SẮP CÓ METRO', 256, 80, 470);
-      c2.font = 'bold 34px system-ui,sans-serif'; c2.fillText('Lô góc, view hồ', 256, 152, 470);
-      const tex = new K.THREE.CanvasTexture(cv);
-      if ('colorSpace' in tex && K.THREE.SRGBColorSpace) tex.colorSpace = K.THREE.SRGBColorSpace;
-      const sg = new K.THREE.PlaneGeometry(3.5, 1.36), sm = new K.THREE.MeshBasicMaterial({ map: tex });
-      own.push(tex, sg, sm); st.own = own;
-      for (const k of [0, 1]) {
-        const m = new K.THREE.Mesh(sg, sm);
-        m.position.set(0, 2.7, k ? -0.06 : 0.06); m.rotation.y = k ? Math.PI : 0;
-        pond.add(m);
-      }
-      pond.position.set(lot.x, groundAt(K, lot.x, lot.z), lot.z);
-      placeMine(st, K, pond);
-      // Béo đứng trên lề phía ao, không đứng dưới lòng đường
-      st.beo = { x: spot.x + 2, z: spot.z - 6 };
-      K.addProp(K.makeNpc(0xffb84d, null, 'Béo'), st.beo.x, st.beo.z);
-      // Ba điểm cứu nằm ở BA GÓC PHỐ CỔ (tọa độ tuyệt đối, snap về nút đường) —
-      // cách lô đất từ vài trăm mét tới hơn km, 150 giây chỉ đủ cho MỘT điểm.
-      const plan = [
-        { kind: 'quan', label: 'quán nước Bà Tư', en: 'the drinks stand', x: 460, z: -300 },
-        { kind: 'xe', label: 'cái xe', en: 'the scooter', x: 640, z: -460 },
-        { kind: 'lan', label: 'tình bạn với Lan', en: 'your friendship with Lan', x: 754, z: -122 },
-      ];
-      st.targets = plan.map((m) => {
-        const p0 = K.snapPoint(m.x, m.z);
-        // VIEC 2026-12-29 (đồ đạc giữa lòng đường): quán nước và chiếc xe không
-        // nằm giữa tim đường — đẩy ra khoảnh trống gần nhất, hướng ra đường.
-        // Điểm Lan là người đứng (không phải đồ đạc) — giữ nguyên như cũ.
-        const cs = m.kind === 'lan' ? null : K.clearSpot(p0.x, p0.z, m.kind === 'quan' ? 2.4 : 1.4, 30);
-        const p = cs ? { x: cs.x, z: cs.z, fx: cs.fx, fz: cs.fz } : { x: p0.x, z: p0.z, fx: 0, fz: 1 };
-        if (m.kind === 'quan') {
-          const g = new K.THREE.Group();
-          g.add(blk(K, 0x8a5a2b, 1.6, 0.1, 0.9, 0, 0.75, 0));       // mặt bàn
-          g.add(blk(K, 0x5a3a1b, 0.12, 0.75, 0.8, -0.6, 0.38, 0));  // chân trái
-          g.add(blk(K, 0x5a3a1b, 0.12, 0.75, 0.8, 0.6, 0.38, 0));   // chân phải
-          g.add(blk(K, 0x5a3a1b, 0.09, 2.2, 0.09, 0, 1.1, 0));      // cột dù
-          g.add(blk(K, 0xd53a3a, 2.6, 0.08, 2.6, 0, 2.2, 0));       // ô dù đỏ
-          g.position.set(p.x, groundAt(K, p.x, p.z), p.z);
-          g.rotation.y = Math.atan2(p.fx, p.fz);   // mặt quán hướng ra đường
-          placeMine(st, K, g);
-          // chủ quán đứng chéo sau bàn (phía ngược đường) — cùng phép quay
-          K.addProp(K.makeNpc(0xe07b39, null), p.x + 1.3 * (p.fx + p.fz), p.z + 1.3 * (p.fz - p.fx)); // chủ quán
-        } else if (m.kind === 'xe') {
-          const sc = K.makeParkedScooter(0x3a7bd5);
-          K.addProp(sc, p.x, p.z);                            // chiếc xe thế chấp
-          sc.rotation.y = Math.atan2(p.fx, p.fz);             // đầu xe hướng ra đường
-        } else {
-          K.addProp(K.makeNpc(0xe75480, null, 'Lan'), p.x, p.z);            // Lan chờ
-        }
-        return { x: p.x, z: p.z, kind: m.kind, label: m.label, en: m.en };
-      });
-      K.setBeacon(st.targets.map((t) => ({ x: t.x, z: t.z, color: K.KIT.uiGold, h: 2.2, tag: { quan: 'Quán Bà Tư', xe: 'Cái xe', lan: 'Lan' }[t.kind], label: t.label })));
-      K.toast('Lô đất là MỘT CÁI AO CÁ! Có ba lá cờ vàng ở phố cổ: quán nước, cái xe, tình bạn với Lan. Chỉ kịp cứu MỘT, tới cờ nào là cứu được cái đó.',
-        'The plot is A FISH POND — with a "METRO COMING SOON" sign in the middle. Three golden flags spread across THREE corners of the Old Quarter: the drinks stand, the scooter, your friendship with Lan — there is time for only ONE. Reach one to save it.', '#ffd166');
-    },
-    tick(h, st, def, K) {
-      if (K.dead()) return;
-      const P = def.params;
-      st.time -= h;
-      if (st.time <= 0) {
-        st.time = 0;
-        K.fail();
-        return;
-      }
-      // Tới gần ao thì lộ diện tấm biển — một lần duy nhất
-      if (!st.signTold && K.dist(st.lot.x, st.lot.z) <= P.pondR + 6) {
-        st.signTold = true;
-        K.toast('Biển giữa ao: "SẮP CÓ METRO". Con cá nhìn Minh, Minh nhìn con cá.',
-          'The sign in the pond: "METRO COMING SOON". The fish pond stares at him; he stares back at the fish pond.', '#ffd166');
-      }
-      // Điện thoại reo liên tục — thuần minh họa, không ảnh hưởng luật
-      if (st.t - st.gagT > 14) {
-        st.gagT = st.t;
-        K.toast('📞 Điện thoại reo liên tục: Béo, Đại ca, Lan, chủ nợ... và một cuộc mời mua đất nền.',
-          '📞 The phone keeps ringing — Beo, Dai ca, Lan... but by the time he answers, who can he still save?', '#ffd166');
-      }
-      // Chạm điểm cứu nào => cứu điểm đó; hai điểm còn lại không cứu được
-      // (code158#45: không có phạt cơ chế nào — chỉ Lan giận ở ch10m46 — nên bỏ chữ "mất trắng")
-      for (const t of st.targets) {
-        if (K.dist(t.x, t.z) > P.reachR) continue;
-        K.save.ch9 = K.save.ch9 || {};
-        K.save.ch9.saved = t.kind;
-        K.persist();
-        const lost = st.targets.filter((o) => o !== t);
-        K.toast('CỨU được ' + t.label + '! Còn mất: ' + lost.map((o) => o.label).join(', ') + '.',
-          'SAVED ' + t.en + '! Lost: ' + lost.map((o) => o.en).join(', ') + '.', '#8aff6a');
-        K.succeed(rescuePre(t.kind));
-        return;
-      }
-    },
-    hud(st, def, en) {
-      const P = def.params;
-      const t = Math.max(0, Math.ceil(st.time));
-      return {
-        prog: en
-          ? 'The plot: fish pond · reach ONE flag to save · ' + t + 's'
-          : 'Tới MỘT lá cờ để cứu · ' + t + 's',
-        bar: Math.max(0, st.time / P.time),
-      };
-    },
-    end(st, def, K) {
-      clearMine(st);
-      for (const o of st.own || []) o.dispose();
-      st.own = null;
-    },
-  },
 };

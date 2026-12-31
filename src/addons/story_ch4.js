@@ -77,45 +77,6 @@ function groundAt(K, x, z) {
   try { if (K.ctx.city && K.ctx.city.groundY) y = K.ctx.city.groundY(x, z) || 0; } catch (e) { y = 0; }
   return y;
 }
-// Đường đi a→b theo mạng đường thật (city.roads): node gần nhất của mỗi đầu,
-// BFS theo edges, trả polyline các node ở giữa. Không roads / không tới được
-// => null — nơi gọi tự quyết định fallback (SUA_Q3_V1 muc 3).
-function roadRoute(K, a, b) {
-  const R = K.ctx.city && K.ctx.city.roads;
-  if (!R || !R.nodes || !R.nodes.length || !R.edges || !R.edges.length) return null;
-  let ia = -1, ib = -1, da = Infinity, db = Infinity;
-  for (let i = 0; i < R.nodes.length; i++) {
-    const n = R.nodes[i];
-    const na = dpt(a, n), nb = dpt(b, n);
-    if (na < da) { da = na; ia = i; }
-    if (nb < db) { db = nb; ib = i; }
-  }
-  if (ia < 0 || ib < 0 || ia === ib) return null;
-  const adj = new Map();
-  for (const e of R.edges) {
-    if (!adj.has(e.a)) adj.set(e.a, []);
-    if (!adj.has(e.b)) adj.set(e.b, []);
-    adj.get(e.a).push(e.b);
-    adj.get(e.b).push(e.a);
-  }
-  const prev = new Map();
-  const seen = new Set([ia]);
-  const q = [ia];
-  for (let qi = 0; qi < q.length; qi++) {
-    for (const nx of (adj.get(q[qi]) || [])) {
-      if (seen.has(nx)) continue;
-      seen.add(nx);
-      prev.set(nx, q[qi]);
-      if (nx === ib) {
-        const path = [];
-        for (let c = ib; c !== undefined; c = prev.get(c)) path.push({ x: R.nodes[c].x, z: R.nodes[c].z });
-        return path.reverse();
-      }
-      q.push(nx);
-    }
-  }
-  return null;
-}
 
 // ------------------------------------------------------------------ xe & hàng
 function vehOf(K) {
@@ -182,20 +143,6 @@ export const SPOTS = {
     if (ms) return { x: ms.x, z: ms.z, name: 'chợ Đồng Xuân' };
     const oq = LAYOUT.oq;
     return { x: oq.x0 + 30, z: (oq.z0 + oq.z1) / 2, name: 'chợ Đồng Xuân' };
-  },
-  hangbong: (city, LAYOUT) => {
-    const oqc = city && city.pois && city.pois.oqCenter;
-    const oq = LAYOUT.oq;
-    const cx = oqc ? oqc.x : (oq.x0 + oq.x1) / 2;
-    const cz = oqc ? oqc.z : (oq.z0 + oq.z1) / 2;
-    // dời lên đúng hàng Hàng Bông (z=-60 theo streetAt) — tên phố trong lời thoại khớp
-    return { x: cx + 30, z: cz + 279, name: 'phố Hàng Bông' };
-  },
-  // Nhà hàng tiệc cưới — bờ đông-nam hồ Gươm, gần khu phố cổ.
-  nhadahang: (city, LAYOUT) => {
-    const lake = LAYOUT.lake;
-    const a = -0.55;
-    return { x: lake.x + Math.cos(a) * lake.rx * 1.18, z: lake.z + Math.sin(a) * lake.rz * 1.18, name: 'nhà hàng tiệc cưới' };
   },
   // Nhà bà — đầu cầu Long Biên, phía này sông (cả nhà sang bên kia giúp con Lan bán hàng).
   nhalan: (city, LAYOUT) => {
@@ -418,148 +365,6 @@ function hudPigs(st, def, en) {
   };
 }
 
-// ==================================================================
-// 18. BÁNH CƯỚI BA TẦNG — ổ gà đặt làm prop trên đường; qua nhanh mất ổn định.
-// ==================================================================
-function initCake(st, def, spot, K) {
-  const P = def.params;
-  st.mine = []; st.stab = 1; st.tiers = 0;
-  // SUA_Q3_V1 muc 2: baseline = cú va cũ (nếu có) từ trước khi nhận nhiệm vụ —
-  // không được tính thành va chạm mới ngay tick đầu tiên (pattern bulky.js).
-  st.lastImp = (K.ctx.state && K.ctx.state.impact) ? K.ctx.state.impact.t : -1;
-  st.cleanT = 0; // SUA_Q3_V2 muc 38: đồng hồ chạy sạch —stab hồi sau regenT giây (xem tickCake)
-  st.start = { x: spot.x, z: spot.z };
-  const ds = SPOTS.nhadahang(K.ctx.city, K.LAYOUT);
-  const dd = K.dryPoint(ds.x, ds.z);
-  st.dest = K.snapPoint(dd.x, dd.z);
-  st.nhan = K.receiver ? K.receiver(st.dest, 'Chú rể', 0x23262e) : null;
-  // bánh: 3 tầng trắng + hoa hồng trên đỉnh
-  const cab = new K.THREE.Group();
-  const t1 = cylM(K, 0xfffdf5, 1.0, 0.34, 0, 0.17, 0);
-  const t2 = cylM(K, 0xfffdf5, 0.72, 0.3, 0, 0.49, 0);
-  const t3 = cylM(K, 0xfffdf5, 0.48, 0.26, 0, 0.77, 0);
-  cab.add(t1, t2, t3);
-  cab.add(sphM(K, 0xf2a7b3, 0.14, 0, 0.97, 0));
-  st.tierMeshes = [t1, t2, t3];
-  const p0 = K.dryPoint(spot.x + 4, spot.z + 2);
-  cab.position.set(p0.x, groundAt(K, p0.x, p0.z), p0.z);
-  K.ctx.scene.add(cab);
-  st.mine.push(cab);
-  st.cargo = cab;
-  st.parked = K.makeParkedScooter(K.KIT.scooter[2]);
-  K.addProp(st.parked, p0.x + 1.4, p0.z + 0.4);
-  // Ổ gà (SUA_Q3_V1 muc 3): đặt DỌC THEO ĐƯỜNG THẬT (city.roads) từ điểm
-  // nhận tới điểm đến, cùng một bên lề, cách nhau tối thiểu 12 m — luôn còn
-  // một làn tránh. KHÔNG snapPoint cho ổ gà: snap về node gần nhất làm mất
-  // offset ngang và dồn nhiều ổ chồng lên nhau (3 ổ cùng node = lose tức thì).
-  st.holes = [];
-  const MIN_GAP = 12; // mét — khoảng cách tối thiểu giữa hai ổ gà
-  let route = roadRoute(K, st.start, st.dest);
-  if (!route || route.length < 2) route = [st.start, { x: st.dest.x, z: st.dest.z }];
-  const segs = [];
-  let total = 0;
-  for (let i = 0; i < route.length - 1; i++) {
-    const a = route[i], b = route[i + 1];
-    const L = dpt(a, b);
-    if (L <= 0) continue;
-    segs.push({ ax: a.x, az: a.z, dx: (b.x - a.x) / L, dz: (b.z - a.z) / L, len: L, s0: total });
-    total += L;
-  }
-  const at = (s) => {
-    // điểm trên polyline tại cung s, lệch P.lat sang MỘT phía vuông góc đoạn chứa nó
-    let g = segs[segs.length - 1];
-    for (const sg of segs) { if (s < sg.s0 + sg.len) { g = sg; break; } }
-    const t = K.clamp(s - g.s0, 0, g.len);
-    return K.dryPoint(g.ax + g.dx * t - g.dz * P.lat, g.az + g.dz * t + g.dx * P.lat);
-  };
-  if (total > 0) {
-    for (let i = 0; i < P.holes; i++) {
-      const f = P.f0 + (P.f1 - P.f0) * (i / (P.holes - 1));
-      let s = total * f;
-      // đẩy dịch về phía trước tới khi cách MỌI ổ đã đặt >= MIN_GAP
-      let guard = 0;
-      while (s < total && guard++ < 800) {
-        const p = at(s);
-        if (st.holes.every((h) => dpt(p, h) >= MIN_GAP)) break;
-        s += 0.25;
-      }
-      const pt = at(Math.min(s, total));
-      // hết tuyến mà vẫn sát ổ trước: bỏ ổ này — thà ít ổ còn hơn chồng ổ
-      if (st.holes.some((h) => dpt(pt, h) < MIN_GAP)) continue;
-      const hole = cylM(K, 0x23262c, 2.4, 0.1, pt.x, groundAt(K, pt.x, pt.z) + 0.03, pt.z);
-      K.ctx.scene.add(hole);
-      st.mine.push(hole);
-      st.holes.push({ x: pt.x, z: pt.z, cool: 0 });
-    }
-  }
-  K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 22 }]);
-}
-function tickCake(h, st, def, K) {
-  if (st.giao) return;
-  const P = def.params;
-  if (K.ctx.state && K.ctx.state.paused) return; // đang hội thoại
-  ridePlace(K, st, st.cargo, 0, 0.5, -1.05);
-  const spd = Math.abs(K.speed());
-  for (const hole of st.holes) {
-    hole.cool -= h;
-    if (hole.cool <= 0 && spd > P.fastSpd && dpt({ x: K.px(), z: K.pz() }, hole) < P.hitR) {
-      hole.cool = P.cool;
-      st.stab = K.clamp(st.stab - P.loss, 0, 1);
-      st.tiers++;
-      st.cleanT = 0; // SUA_Q3_V2 muc 38: trúng ổ gà = không còn sạch, hồi lại từ đầu
-      K.toast('Xóc! Bánh nghiêng mất một tầng rồi!', 'Jolt! A cake tier slides along!', '#ff4d6d');
-    }
-  }
-  const imp = K.ctx.state && K.ctx.state.impact;
-  if (imp && imp.t !== st.lastImp) {
-    st.lastImp = imp.t; // luôn tiêu thụ kể cả va nhẹ — không thì cùng một sự kiện bị đếm lại mỗi tick
-    // SUA_Q3_V2 muc 38: chỉ va chạm >= minImp mới trừ stab (va nhẹ = tiếp xúc
-    // tự do); va mạnh thì cleanT về 0, giai đoạn sạch tính lại từ đầu.
-    if (imp.speed >= P.minImp) {
-      st.stab = K.clamp(st.stab - P.impactLoss, 0, 1);
-      st.tiers++;
-      st.cleanT = 0;
-    }
-  }
-  // bánh nghiêng dần theo mức stab
-  if (st.cargo && st.tierMeshes) {
-    const w = Math.sin(st.t * 7) * 0.06 * (1 - st.stab);
-    st.cargo.rotation.z = w + st.tiers * 0.1;
-    if (st.tierMeshes[2]) st.tierMeshes[2].position.x = st.tiers * 0.05;
-    if (st.tierMeshes[1]) st.tierMeshes[1].position.x = st.tiers * 0.03;
-  }
-  if (st.stab <= 0) {
-    if (st.tierMeshes) {
-      st.tierMeshes[1].position.y = 0.2; st.tierMeshes[2].position.y = 0.1;
-      st.tierMeshes[1].rotation.z = 0.5; st.tierMeshes[2].rotation.z = -0.6;
-    }
-    K.fail();
-    return;
-  }
-  // SUA_Q3_V2 muc 38: chạy sạch >= regenT(6) giây thì stab hồi chậm
-  // (regen 0.025 mỗi giây) — cứu va chạm lẻ tẻ, không cứu chuỗi ram bất
-  // cẩn (xem ghi chú params ch4_cake). Đặt SAU phép thử fail để cú sập tại
-  // 0 vẫn là fail tức thì, không được hồi cho sống lại.
-  st.cleanT += h;
-  if (st.cleanT >= P.regenT) st.stab = K.clamp(st.stab + P.regen * h, 0, 1);
-  const d = dpt({ x: K.px(), z: K.pz() }, st.dest);
-  if (K.onScooter() && d < P.arriveR) {
-    giveLoad(K, st, [
-      { sp: 'Chú rể', vi: 'Bánh tới rồi! Giờ còn mỗi cô dâu là chưa thấy đâu.' },
-      { sp: 'Minh', vi: 'Cái đấy thì em không nhận chở đâu ạ.' },
-    ], () => K.succeed());
-    return;
-  }
-}
-function hudCake(st, def, en) {
-  return {
-    prog: en
-      ? 'Wedding cake stability: ' + Math.round(st.stab * 100) + '%'
-      : 'Ổn định bánh cưới: ' + Math.round(st.stab * 100) + '%',
-    bar: st.stab,
-  };
-}
-
 
 // ------------------------------------------------------------------ end chung
 function endRide(st, def, K) {
@@ -574,7 +379,6 @@ function endRide(st, def, K) {
 export const TYPES = {
   ch4_fridge: { init: initFridge, tick: tickFridge, hud: hudFridge, key: () => false, end: endRide },
   ch4_pigs: { init: initPigs, tick: tickPigs, hud: hudPigs, key: () => false, end: endRide },
-  ch4_cake: { init: initCake, tick: tickCake, hud: hudCake, key: () => false, end: endRide },
   ch4_hungdo: troHungdo,
   ch4_matphuc: troMatphuc,
 };
@@ -651,45 +455,6 @@ export const CHAPTER = {
         CAP('Hôm nay bị một con lợn chỉ đường. Không biết nên buồn hay vui.', '@cho_longbien', 'con đấy năm nào cũng tự về 🐷'),
         CAP('Giao 2 con lợn. Tới nơi 1 con. Con kia về trước.', '@chu_hang_lon', 'trừ tiền 1 con nhé'),
         CAP('Bạn tôi ngồi sau xe kêu suốt đường. Lần này là lợn.', '@beo_tahien', 'ý mày là sao 😡'),
-      ],
-    },
-    {
-      id: 'ch4m18', num: 18, title: 'Bánh cưới ba tầng', type: 'ch4_cake', reward: 90000, needBike: true,
-      giver: {
-        name: 'Thợ bánh (phố Hàng Bông)', short: 'Thợ bánh',
-        where: { vi: 'Tiệm bánh, phía nam phố cổ', en: 'Bakery, south Old Quarter' },
-        spot: 'hangbong',
-        objVi: 'Tìm thợ bánh — phố Hàng Bông (Q để nói chuyện)',
-        objEn: 'Find the baker — Hang Bong street (Q to talk)',
-      },
-      intro: [
-        { sp: 'Thợ bánh', vi: 'Bánh cưới ba tầng, một tuần anh mới làm xong đấy. Em chở tới nhà hàng, tay đừng có run!' },
-        { sp: 'Thợ bánh', vi: 'Xóc một cái ổ gà thôi là ba tầng thành một tầng ngay.' },
-        { sp: 'Minh', vi: 'Em đi chậm tới mức cô dâu chú rể kịp có con luôn.' },
-      ],
-      objective: {
-        vi: 'Chở bánh cưới ba tầng tới nhà hàng tiệc cưới, chạy êm, đừng phóng nhanh qua ổ gà kẻo bánh lung lay. Thanh ổn định về 0 là bánh sập.',
-        en: 'Deliver the 3-tier wedding cake to the banquet hall, riding smoothly so it does not shake. Fast over a pothole and the cake loses stability — at zero it collapses.',
-      },
-      // SUA_Q3_V2 muc 38 (LOI): va chạm dưới minImp chỉ là tiếp xúc tự do
-      // (không trừ stab); chạy sạch regenT giây thì stab hồi chậm regen mỗi
-      // giây. Gốc lỗi R18 lượt 1: xe sau dồn ép, từng chạm 1.5-2.4 m/s đều
-      // trừ 0.15 mà stab không hồi → mất 75% rồi fail. Nhiệm vụ không có hạn
-      // giờ nên hồi chậm sau giai đoạn sạch là hợp lý cho cả hai bên chơi.
-      // Hiệu chỉnh regen 0.05/4s -> 0.025/6s: chạy ẩu liên tục (bằng chứng
-      // BAD gate: 9 lần ram >= minImp trong 45s, hp 18) được hồi ~+0.6 và
-      // sống sót đến đích với stab 0.25 — hồi phải cứu cho va chạm lẻ tẻ,
-      // không được absorb nguyên chuỗi ram bất cẩn. Với 0.025/6s: chuỗi ram
-      // dày (sự kiện < 6s một lần) gần như không được hồi -> sập; đi sạch
-      // thật thì mỗi quãng sạch >= 6s vẫn hồi +0.15 trở lên.
-      params: { holes: 7, f0: 0.16, f1: 0.88, lat: 2.6, hitR: 1.9, fastSpd: 7, loss: 0.34, impactLoss: 0.15, cool: 2.5, arriveR: 12, minImp: 1.5, regen: 0.025, regenT: 6 },
-      success: [{ sp: '', vi: 'Bánh tới nơi, đếm đi đếm lại vẫn đủ ba tầng.' }],
-      fail: [{ sp: '', vi: 'Tầng ba lăn xuống đường, hai tầng kia đi theo. Thử lại nhé: đi chậm, tránh ổ gà!' }],
-      joke: 'Cô dâu cắt bánh, dao kêu ken két: bánh trưng bày làm bằng xốp. Bánh thật nằm trong bếp nhà hàng từ sáng.',
-      captions: [
-        CAP('Chở bánh cưới cẩn thận như chở người yêu. Hóa ra là bánh xốp 🥲', '@codau_2026', 'em xin lỗi anh shipper ạ 😂'),
-        CAP('Chúc 2 bạn trăm năm hạnh phúc. Bánh của 2 bạn sống được trăm năm.', '@chure_2026', 'cảm ơn anh 🙏'),
-        CAP('Tôi vừa tránh 47 ổ gà để chở 1 cục xốp.', '@ai_hoi', 'ít nhất xốp không vỡ'),
       ],
     },
     {

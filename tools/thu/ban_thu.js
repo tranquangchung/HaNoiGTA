@@ -74,12 +74,12 @@ sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ
   }),
   btn('Đóng (F2)', () => open(false))]);
 { const c = document.createElement('div'); c.id = 'thuDem'; c.style.cssText = 'margin-top:12px;color:#7dffab;font-weight:700'; p.append(c); }
-// the list agreed on 30 Dec: 34 kept, the rest undecided. A rewrite moves from REDO to TRY when it ships.
+// the 37 missions of this branch. A rewrite moves from REDO to TRY when it ships.
 const TRY = [11, 40, 37, 44, 28, 19, 21, 34, 38, 42, 20, 36, 25, 24, 22, 23, 3, 4, 6, 7, 9, 10, 14, 39], REDO = [], KEEP = [...OK0, ...TRY, ...REDO];
 sec('🎮 Chơi thử rồi chấm giúp (' + TRY.length + ')', by(TRY));
 sec('✅ Đã duyệt (' + OK0.length + ')', by(OK0));
-sec('🔨 Đang làm lại, tạm thời vẫn là bản cũ (' + REDO.length + ')', by(REDO));
-sec('❓ Chưa quyết giữ hay bỏ (' + (M.length - KEEP.length) + ')', M.filter((m) => !KEEP.includes(m[0])).map(mb));
+if (REDO.length) sec('🔨 Đang làm lại, tạm thời vẫn là bản cũ (' + REDO.length + ')', by(REDO));
+if (M.length > KEEP.length) sec('❓ Chưa quyết giữ hay bỏ (' + (M.length - KEEP.length) + ')', M.filter((m) => !KEEP.includes(m[0])).map(mb));
 sec('Nhiệm vụ bí ẩn của "Số lạ" (bấm là tới nơi, F3 nhảy tới bước kế)', [['tau_dien', '☂️ Chiếc ô đỏ'], ['dep', '🩴 Chiếc dép tổ ong'], ['thung', '📦 Ba thùng xốp'],
   ['oto', '🐔 Bà cụ và con gà'], ['truc_thang', '🚁 Cụ Rùa từ trên trời']].map((q) => btn(q[1], () => {
   open(false); if (!G().state.started) window.ghStart();
@@ -105,7 +105,7 @@ if (n) {
     if (!G() || !G().story || !G().player || !window.ghStart) return;
     clearInterval(t);
     const m = M.find((x) => x[0] === n), done = M.filter((x) => x[0] < n).map((x) => x[1]);
-    G().story.debug.load({ introSeen: true, done, paid: done.slice(), cardSeen: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
+    G().story.debug.load({ introSeen: true, pick: m[1], done, paid: done.slice(), cardSeen: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
     const s = G().player.state; s.money = Math.max(s.money || 0, 5e6); s.health = 100; s.fed = 100;
     hour(m[3]); window.ghStart(); hour(m[3]);
     window.__thu = n;
