@@ -4,7 +4,7 @@
 // src/*.js không có package.json type:module nên không import trực tiếp được
 // trong node; tool này chép src/ ra thư mục tạm kèm package.json
 // {"type":"module"} rồi import story_data.js từ đó (waymark.js cần ../core).
-import { readFileSync, readdirSync, cpSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, cpSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
@@ -45,6 +45,10 @@ const tmp = mkdtempSync(path.join(os.tmpdir(), 'bai37-'));
 try {
   cpSync(path.join(root, 'src'), path.join(tmp, 'src'), { recursive: true });
   writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
+  // art files import 'three' by name: give node the same copy the game uses
+  const tm = path.join(tmp, 'node_modules', 'three');
+  cpSync(realpathSync(path.join(root, 'assets/three/build')), tm, { recursive: true });
+  writeFileSync(path.join(tm, 'package.json'), '{"type":"module","main":"three.module.js"}');
   const D = await import(path.join(tmp, 'src', 'addons', 'story_data.js'));
 
   // đúng 37 bài, đúng thứ tự nhóm + id trong từng nhóm, không trùng

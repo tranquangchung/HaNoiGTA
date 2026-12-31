@@ -3,6 +3,9 @@
 // a lid to swing the dép tổ ong down on it. 30 whacks = win; 10 chả stolen = lose.
 // One rule only, no extra keys. Rules are pure (node-testable); the scene contract
 // follows tro_dzo.js (own camera, DOM board, end() restores everything).
+// set pieces for the yard live in hinh_dapchuot.js so the rules below stay untouched
+import * as HD from './hinh_dapchuot.js';
+
 export const WIN = 30, CHA0 = 10;
 export const LANE_KEY = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -85,37 +88,18 @@ function sm(K, color) {
   return S.mats[color];
 }
 const bones = (g) => ({ ua: g && g.getObjectByName('UpperArmR'), la: g && g.getObjectByName('LowerArmR'), h: g && g.getObjectByName('HandR'), hd: g && g.getObjectByName('Head') });
-
-// Big fat funny sewer rat — rounded spheres/ellipsoids ONLY (no boxes): body, snout,
-// ears, tail, buck teeth. ~16 tiny meshes on shared geometry, cheap on a weak machine.
-function makeRat(K) {
-  const T = K.THREE, g = new T.Group();
-  const m = (c) => new T.Mesh(sg(K).sph, sm(K, c));
-  const body = m(0x5b4a3b); body.scale.set(0.52, 0.44, 0.6); body.position.y = 0.28; g.add(body);
-  const head = m(0x6b5847); head.scale.set(0.32, 0.3, 0.34); head.position.set(0, 0.38, 0.34); g.add(head);
-  const snout = m(0x8a7560); snout.scale.set(0.14, 0.12, 0.18); snout.position.set(0, 0.32, 0.5); g.add(snout);
-  const nose = m(0xd8688a); nose.scale.setScalar(0.05); nose.position.set(0, 0.32, 0.6); g.add(nose);
-  for (const s of [-1, 1]) {
-    const ear = m(0xc98f86); ear.scale.set(0.17, 0.17, 0.06); ear.position.set(s * 0.15, 0.56, 0.26); g.add(ear);
-    const eye = m(0x111111); eye.scale.setScalar(0.05); eye.position.set(s * 0.1, 0.44, 0.46); g.add(eye);
-    const tooth = m(0xf5f2e6); tooth.scale.set(0.05, 0.07, 0.05); tooth.position.set(s * 0.035, 0.24, 0.55); g.add(tooth);
-    const foot = m(0xc9a0a0); foot.scale.set(0.1, 0.06, 0.13); foot.position.set(s * 0.17, 0.05, 0.12); g.add(foot);
-  }
-  for (let i = 0; i < 3; i++) { const tl = m(0xc9a0a0); tl.scale.setScalar(0.08 - i * 0.02); tl.position.set(0, 0.2 - i * 0.05, -0.34 - i * 0.15); g.add(tl); }
-  g.userData = { body };
-  return g;
-}
+// placed people: evaluate the idle pose once here — cast.tick never runs inside this mission
+const stand0 = (g) => { const c0 = g && g.children && g.children[0]; const ch = c0 && c0.userData && c0.userData.char; if (ch && ch.update) { ch.setPose('stand', 0); for (let i = 0; i < 3; i++) ch.update(1 / 60); } };
 
 // ---------------------------------------------------------------- scene
-// Lanes in (u, c) units around Minh: camera looks from +c, screen right is +u,
-// so up = -c, down = +c, left = -u, right = +u. laneOpen slides a lid aside.
+// Lanes in (u, c) units around Minh: camera looks from +c straight down the axis
+// (no yaw), screen up = -c, so the ↑ key always points at the screen-up lid.
 const R = 2.35, BIG = 2.3;                 // cross size; how fat the rats are
-const LPOS = [[0, -R], [0, R], [-R, 0], [R, 0]];
-const LANE_OPEN = [[1.3, -0.2], [-1.3, 0.2], [-1.35, 0], [1.35, 0]];
+const LPOS = [[0, -R - 0.7], [0, R], [-R, 0], [R, 0]];   // the up lid sits a bit farther so Minh's head never hides its action
 
 export function init(st, def, spot, K) {
   st.mine = []; st.drops = []; st.G = newGame(); st.time = 0; st.bounce = 0; st.swing = 0; st.swingLane = 0; st.missT = 0;
-  st.vis = {}; st.shake = [0, 0, 0, 0];
+  st.vis = {}; st.shake = [0, 0, 0, 0]; st.chaShown = -1;
   const T = K.THREE, pl = K.ctx.player, s = pl && pl.state;
   if (s && !s.onFoot && s.vehicle && pl.detachVehicle) { try { pl.detachVehicle(); } catch (e) { /* fine */ } }
   // the yard stands on open ground by the lake: no house wall, no parked bikes in the way
@@ -128,93 +112,72 @@ export function init(st, def, spot, K) {
   const at = (u, c) => ({ x: p0.x + st.f.ux * u + cx * c, z: p0.z + st.f.uz * u + cz * c });
   const add = (g, u, c, ry, h) => { const p = at(u, c); g.position.set(p.x, y + (h || 0), p.z); g.rotation.order = 'YXZ'; g.rotation.y = ry || 0; K.ctx.scene.add(g); st.mine.push(g); return g; };
   const faceC = (u, c) => { const p = at(u, c); return Math.atan2(p0.x - p.x, p0.z - p.z); };
-  // a pale cement yard, so black holes and brown rats stand out at night
-  const face = Math.atan2(cx, cz), box = (w, h, d, col, u, c, yy) => add(new T.Mesh(new T.BoxGeometry(w, h, d), sm(K, col)), u, c, face, yy);
-  box(15, 0.08, 14, 0xa39a88, 0, 0.5, 0);
-  for (let i = -3; i <= 3; i++) { box(0.05, 0.012, 14, 0x857d6e, i * 2.1, 0.5, 0.045); box(15, 0.012, 0.05, 0x857d6e, 0, i * 2 + 0.5, 0.045); }
-  box(15, 2.6, 0.25, 0xe0b24a, 0, -6.4, 1.3); box(15.3, 0.16, 0.5, 0x9c3b2a, 0, -6.4, 2.65);        // back wall of the shop
-  box(1.5, 2.1, 0.1, 0x2f6b4f, 3.2, -6.24, 1.05); box(1.7, 0.95, 0.1, 0x2f6b4f, -2.4, -6.24, 1.6);  // door and window
-  for (const u of [-7.4, 7.4]) box(0.25, 1.1, 13, 0xd2a544, u, 0, 0.55);
-  // four manhole lids in a cross: dark hole + metal disk that flips aside when a rat pops
-  st.lids = []; st.lanePos = [];
+  // warm night bun cha yard: tiled floor, old lime walls, the sign, strings of bulbs
+  const face = Math.atan2(cx, cz);
+  const box = (w, h2, d, col, u, c, yy) => {
+    const m = new T.Mesh(new T.BoxGeometry(w, h2, d), sm(K, col)), p = at(u, c);
+    m.position.set(p.x, y + yy, p.z); m.rotation.y = face; K.ctx.scene.add(m); st.mine.push(m); return m;
+  };
+  add(HD.ground(K, 18, 16), 0, 0.5, face, 0.02);
+  add(HD.wallRun(K, 18, 2.9, 0.3), 0, -6.6, face);                       // back wall of the shop
+  add(HD.wallRun(K, 16, 2.2, 0.3), -8.8, 0.8, face + Math.PI / 2);       // side walls fill the frame
+  add(HD.wallRun(K, 16, 2.2, 0.3), 8.8, 0.8, face + Math.PI / 2);
+  add(HD.signBoard(K, 4.9), 0.2, -6.4, face, 1.45);
+  box(1.6, 2.1, 0.12, 0x2f6b4f, -3.6, -6.4, 1.05);                       // door and window
+  box(1.7, 0.95, 0.12, 0x2f6b4f, 4.4, -6.4, 1.6);
+  const la = at(-8.6, -6.3), lb = at(8.6, -6.3), lc = at(-8.6, -2.1), ld = at(8.6, -2.1);
+  for (const [a2, b2, yy, sag, n] of [[la, lb, 2.85, 0.65, 14], [lc, ld, 3.15, 0.5, 12]]) {
+    const sl = HD.stringLights(K, [a2.x, y + yy, a2.z], [b2.x, y + yy, b2.z], sag, n);
+    K.ctx.scene.add(sl); st.mine.push(sl);
+  }
+  // four big patterned cast-iron lids in a cross; they rattle and crack open before a rat pops
+  st.holes = []; st.lanePos = [];
   for (let i = 0; i < 4; i++) {
-    const hole = new T.Mesh(sg(K).cyl, sm(K, 0x0d0f13)); hole.scale.set(1.75, 0.04, 1.75); add(hole, LPOS[i][0], LPOS[i][1], 0, 0.06);
-    const rim = new T.Mesh(new T.TorusGeometry(0.9, 0.07, 6, 24), sm(K, 0x8d929c)); rim.rotation.x = -Math.PI / 2; add(rim, LPOS[i][0], LPOS[i][1], 0, 0.08); rim.rotation.x = -Math.PI / 2;
-    const lid = new T.Group();
-    const disk = new T.Mesh(sg(K).lid, sm(K, 0x596070)); disk.position.y = 0.04; disk.scale.set(1.5, 1, 1.5); lid.add(disk);
-    const grip = new T.Mesh(sg(K).sph, sm(K, 0x3c414d)); grip.scale.set(0.14, 0.07, 0.14); grip.position.y = 0.1; lid.add(grip);
-    add(lid, LPOS[i][0], LPOS[i][1], 0, 0);
-    st.lids.push(lid); st.lanePos.push(at(LPOS[i][0], LPOS[i][1]));
+    const mh = HD.manhole(K);
+    add(mh, LPOS[i][0], LPOS[i][1], face, 0);
+    st.holes.push(mh); st.lanePos.push(at(LPOS[i][0], LPOS[i][1]));
   }
-  st.laneHome = st.lanePos.map((p) => ({ x: p.x, z: p.z }));
-  // centre-ish table with the plate of 10 chả, Cô Hạnh watching over it
-  const table = new T.Group();
-  const top = new T.Mesh(sg(K).cyl, sm(K, 0x2f7fd0)); top.scale.set(1.15, 0.06, 1.15); top.position.y = 0.72; table.add(top);
-  const leg = new T.Mesh(sg(K).cyl, sm(K, 0x2566a8)); leg.scale.set(0.14, 0.7, 0.14); leg.position.y = 0.35; table.add(leg);
-  const plate = new T.Mesh(sg(K).cyl, sm(K, 0xf2efe4)); plate.scale.set(0.78, 0.05, 0.78); plate.position.y = 0.78; table.add(plate);
-  st.cha = [];
-  for (let i = 0; i < CHA0; i++) {
-    const c = new T.Mesh(sg(K).sph, sm(K, 0x8a4a26)); c.scale.set(0.21, 0.1, 0.21);
-    c.position.set(-0.24 + (i % 5) * 0.12, 0.85, i < 5 ? -0.1 : 0.1); table.add(c); st.cha.push(c);
-  }
-  table.scale.setScalar(1.35);
-  st.tablePos = at(-R - 2.2, -1.5);
-  add(table, -R - 2.2, -1.5, st.ry);
-  st.hanh = add((K.realPerson && K.realPerson(0xd8483c, 'Cô Hạnh')) || new T.Group(), -R - 1.0, -2.6, faceC(-R - 1.0, -2.6));
-  // the yellow cat: asleep nearby, belly heaving, never wakes up all game
-  const cat = new T.Group();
-  const cbody = new T.Mesh(sg(K).sph, sm(K, 0xd8a53c)); cbody.scale.set(0.42, 0.3, 0.62); cbody.position.y = 0.17; cat.add(cbody);
-  const chead = new T.Mesh(sg(K).sph, sm(K, 0xd8a53c)); chead.scale.setScalar(0.24); chead.position.set(0, 0.22, 0.34); cat.add(chead);
-  for (const sgn of [-1, 1]) { const ear = new T.Mesh(sg(K).sph, sm(K, 0xb8862c)); ear.scale.set(0.09, 0.1, 0.05); ear.position.set(sgn * 0.09, 0.36, 0.3); cat.add(ear); }
-  for (let i = 0; i < 3; i++) { const tl = new T.Mesh(sg(K).sph, sm(K, 0xc29234)); tl.scale.setScalar(0.09 - i * 0.02); tl.position.set(0.12 + i * 0.1, 0.08, -0.32 - i * 0.13); cat.add(tl); }
-  st.catBody = cbody;
-  cat.scale.setScalar(1.7); add(cat, R + 0.9, -R - 0.2, faceC(R + 0.9, -R - 0.2) + 0.7);
-  // charcoal stove with glowing coals + a rising smoke puff loop
-  const stove = new T.Group();
-  const bowl = new T.Mesh(sg(K).cyl, sm(K, 0x3a3d42)); bowl.scale.set(0.95, 0.55, 0.95); bowl.position.y = 0.28; stove.add(bowl);
-  for (let i = 0; i < 4; i++) { const co = new T.Mesh(sg(K).sph, sm(K, i % 2 ? 0xff6a2a : 0xd8481c)); co.scale.setScalar(0.17); co.position.set(Math.cos(i * 1.9) * 0.22, 0.55, Math.sin(i * 1.9) * 0.22); stove.add(co); }
-  const pot = new T.Mesh(sg(K).cyl, sm(K, 0x9aa2ad)); pot.scale.set(0.62, 0.24, 0.62); pot.position.y = 0.68; stove.add(pot);
-  const stoveG = add(stove, R + 2.7, -R + 0.4, 0);
+  // bun cha corner: glowing charcoal stove + sizzling grill, fan, basket, bowls on a crate
+  const stv = HD.stove(K); st.stoveG = stv.userData;
+  const stvP = add(stv, 4.6, -0.6, face + 0.35);
   st.smoke = [];
-  const smokeMat = new T.MeshLambertMaterial({ color: 0x9aa0a8, transparent: true, opacity: 0.38 });
+  const smokeMat = new T.MeshLambertMaterial({ color: 0xc7ccd2, transparent: true, opacity: 0.55 });
   for (let i = 0; i < 5; i++) {
     const m = new T.Mesh(sg(K).sph, smokeMat); m.userData.o = i / 5;
-    m.position.set(stoveG.position.x, y + 0.9, stoveG.position.z);
+    m.position.set(stvP.position.x, y + 1.0, stvP.position.z);
     K.ctx.scene.add(m); st.mine.push(m); st.smoke.push(m);
   }
-  // plastic tables + stools; three real customers sit eating, feet pulled up on the stools
+  add(HD.fan(K), -5.4, -5.6, face + 0.3);
+  add(HD.basket(K), 6.3, 1.6, 0);
+  box(0.7, 0.5, 0.7, 0x8a5a33, R + 2.4, -3.2, 0.25);
+  add(HD.bowls(K, 6), R + 2.4, -3.2, 0, 0.5);
+  // table with the plate of 10 chả (instanced, one hides per steal) + Cô Hạnh by the thớt
+  const tb = HD.tablePlate(K); st.tableG = tb.userData;
+  const bd = HD.board(K); bd.position.set(0.3, 0.79, 0.3); bd.rotation.y = 0.4; tb.add(bd);
+  add(tb, 4.2, 1.6, 0.2);
+  st.tablePos = at(4.2, 1.6);
+  st.hanh = add((K.realPerson && K.realPerson(0xd8483c, 'Cô Hạnh')) || new T.Group(), 3.6, 0.6, faceC(3.6, 0.6));
+  st.hanhB = bones(st.hanh); stand0(st.hanh);
+  // fat cat asleep on a stack of plastic chairs: belly heaves, nose bubble pumps, never wakes
+  const ch = HD.chairStack(K); ch.scale.setScalar(1.35); add(ch, -2.6, -4.8, 0.5);
+  const cat = HD.catOnChairs(K); cat.position.set(0.02, 1.07, 0.12); cat.rotation.y = 0.83; ch.add(cat);
+  st.cat = cat.userData; st.catPos = at(-2.6, -4.8);
+  // three customers standing around the yard, cheering every BỐP
   st.guests = [];
-  const stool = (g, x, rz) => {
-    const ch = new T.Group();
-    const seat = new T.Mesh(sg(K).cyl, sm(K, 0x7a4fb8)); seat.scale.set(0.42, 0.07, 0.42); seat.position.y = 0.44; ch.add(seat);
-    for (const lx of [-0.14, 0.14]) for (const lz of [-0.14, 0.14]) { const lg = new T.Mesh(sg(K).cyl, sm(K, 0x5d3d92)); lg.scale.set(0.05, 0.44, 0.05); lg.position.set(lx, 0.22, lz); ch.add(lg); }
-    const bk = new T.Mesh(sg(K).cyl, sm(K, 0x7a4fb8)); bk.scale.set(0.42, 0.55, 0.07); bk.position.set(0, 0.75, -0.2); ch.add(bk);
-    ch.position.set(x, 0, 0); ch.rotation.y = rz; g.add(ch);
-    return ch;
-  };
-  const guest = (u, c, ry, col, who, side) => {
-    const g = new T.Group();
-    const tp = new T.Mesh(sg(K).cyl, sm(K, 0x3f86c8)); tp.scale.set(0.95, 0.06, 0.95); tp.position.y = 0.68; g.add(tp);
-    const lg = new T.Mesh(sg(K).cyl, sm(K, 0x2c628f)); lg.scale.set(0.1, 0.66, 0.1); lg.position.y = 0.34; g.add(lg);
-    const bowl = new T.Mesh(sg(K).cyl, sm(K, 0xf2efe4)); bowl.scale.set(0.22, 0.09, 0.22); bowl.position.set(0, 0.75, 0.18); g.add(bowl);
-    stool(g, side * 0.95, side > 0 ? -Math.PI / 2 : Math.PI / 2);
-    const p = (K.realPerson && K.realPerson(col, who)) || new T.Group();
-    add(g, u, c, ry);
-    add(p, u * 0.86, c - 0.9, faceC(u * 0.86, c - 0.9)); st.guests.push(p);
-  };
-  guest(-R - 2.9, R + 0.2, 0.4, 0x4fa36b, '', 1);
-  guest(R + 2.9, R + 0.2, -0.5, 0x8a6fd1, '', -1);
-  guest(-0.6, -R - 2.6, 0.1, 0xd8843c, '', 1);
+  const guest = (u, c, col) => { const p = (K.realPerson && K.realPerson(col, '')) || new T.Group(); add(p, u, c, faceC(u, c)); stand0(p); st.guests.push(p); };
+  guest(-4.2, -4.4, 0x4fa36b);
+  guest(4.5, -2.0, 0x8a6fd1);
+  guest(3.5, -3.5, 0xd8843c);
   const lamp = new T.PointLight(0xffe6bd, 26, 22, 1.3); add(lamp, 0, 1.0, 0, 5.2);
-  // the dép tổ ong: a flat green ellipsoid, follows Minh's right hand
-  const dep = new T.Mesh(sg(K).sph, sm(K, 0x2e8b57)); dep.scale.set(0.36, 0.1, 0.62);
-  K.ctx.scene.add(dep); st.mine.push(dep); st.dep = dep;
-  // fixed camera: the cross of lids fills the middle of the screen
-  st.ry = Math.atan2(cx, cz);                 // Minh faces the camera
+  // the dép tổ ong: green honeycomb sole, follows Minh's right hand
+  st.dep = HD.depOng(K);
+  K.ctx.scene.add(st.dep); st.mine.push(st.dep);
+  // camera close and square to the cross: screen up is exactly the ↑ lane
+  st.ry = face;                                // Minh faces the camera
   st.stand = { x: p0.x, z: p0.z };
-  const cam = at(0, 6.1), look = at(0, 0.45);
-  st.camY = y + 6.4;
-  st.cam = { p: [cam.x, st.camY, cam.z], l: [look.x, y + 0.4, look.z], dapchuot: true };
+  const cam = at(0, 5.2), look = at(0, 0.2);
+  st.camY = y + 5.2;
+  st.cam = { p: [cam.x, st.camY, cam.z], l: [look.x, y + 0.25, look.z], dapchuot: true };
   K.ctx.freeCam = st.cam;
   K.setBeacon([]);
   st.off = keys(st, K);
@@ -240,12 +203,12 @@ function keys(st, K) {
 }
 
 // ---------------------------------------------------------------- events & fx
-function stars(st, K, lane) {   // "nổ đom đóm": little yellow sparks burst off the squashed rat
+function burst(st, K, lane, col, n, up) {   // sparks or dust puffs bursting off the lid
   const T = K.THREE, p = st.lanePos[lane], f = st.f;
-  for (let i = 0; i < 6; i++) {
-    const m = new T.Mesh(sg(K).sph, sm(K, 0xffe14a)); m.scale.setScalar(0.06);
-    m.position.set(p.x, f.y + 0.5, p.z);
-    const a = Math.random() * 6.28, v = 1.5 + Math.random() * 2;
+  for (let i = 0; i < n; i++) {
+    const m = new T.Mesh(sg(K).sph, sm(K, col)); m.scale.setScalar(0.06);
+    m.position.set(p.x, f.y + 0.4, p.z);
+    const a = Math.random() * 6.28, v = (up || 1.5) + Math.random() * 2;
     m.userData.v = [Math.cos(a) * v, 2 + Math.random() * 2, Math.sin(a) * v]; m.userData.t = 0.7;
     K.ctx.scene.add(m); st.drops.push(m);
   }
@@ -260,11 +223,21 @@ function word(st, K, text, p, h) {
 function onEv(e, st, K) {
   if (Array.isArray(e)) {
     if (e[0] === 'bop') {
-      word(st, K, 'BỐP', st.lanePos[e[1]], 1.3);
-      stars(st, K, e[1]); st.shake[e[1]] = 0.35; st.bounce = 0.22;
+      const T = K.THREE, lp = st.lanePos[e[1]];
+      word(st, K, 'BỐP', lp, 1.5);
+      burst(st, K, e[1], 0xffe14a, 6);          // fireflies
+      burst(st, K, e[1], 0xcfc6b2, 4, 0.8);     // dust puff off the lid
+      const ch = new T.Mesh(sg(K).sph, sm(K, 0x9a5a2a));   // the stolen-back chả flies off
+      ch.scale.set(0.16, 0.08, 0.2); ch.position.set(lp.x, st.f.y + 0.6, lp.z);
+      ch.userData = { v: [(Math.random() - 0.5) * 2, 2.4, (Math.random() - 0.5) * 2], t: 0.9 };
+      K.ctx.scene.add(ch); st.drops.push(ch);
+      st.shake[e[1]] = 0.35; st.bounce = 0.22;
       st.swing = 0.26; st.swingLane = e[1];
       snd(K, 220, 60, 0.14, 0.3, 'square'); snd(K, 900, 1400, 0.1, 0.08, 'triangle');
-    } else if (e[0] === 'soan') snd(K, 1200, 700, 0.12, 0.05, 'sawtooth');
+    } else if (e[0] === 'soan') {
+      word(st, K, 'hí hí', st.lanePos[e[1]], 1.7);   // the thief giggles as it runs off
+      snd(K, 1200, 700, 0.12, 0.05, 'sawtooth');
+    }
     return;
   }
   if (e === 'hut') { word(st, K, 'Hụt', st.stand, 2.1); st.missT = 0.25; snd(K, 500, 180, 0.15, 0.1, 'sine'); }
@@ -277,53 +250,90 @@ const V = {};
 function pose(st, K, h) {
   const T = K.THREE, G = st.G, f = st.f;
   if (!V.a) V.a = new T.Vector3();
+  // telegraph: 0.3s before a rat shows, its lid rattles, cracks open and two red eyes peek
+  const peek = [0, 0, 0, 0], up = [0, 0, 0, 0];
+  for (const r of G.rats) if (r.state === 'up') { if (r.t < 0.3) peek[r.lane] = 1; else up[r.lane] = 1; }
   // rats: one visual group per rule id, created lazily, removed when the rule drops it
   const seen = {};
   for (const r of G.rats) {
     seen[r.id] = 1;
     let g = st.vis[r.id];
-    if (!g) { g = makeRat(K); K.ctx.scene.add(g); st.vis[r.id] = g; }
-    const lp = st.lanePos[r.lane];
+    if (!g) { g = HD.makeRat(K, r.id % 3); K.ctx.scene.add(g); st.vis[r.id] = g; }
+    const lp = st.lanePos[r.lane], u = g.userData;
     if (r.state === 'up') {
-      const k = clamp01(r.t / 0.16);
-      g.position.set(lp.x, f.y - 1.7 + 1.55 * k + Math.sin(st.time * 7 + r.id) * 0.02, lp.z);
+      const k = clamp01((r.t - 0.3) / 0.16);
+      g.visible = k > 0;   // still hiding while the lid cracks
+      g.position.set(lp.x, f.y - 1.75 + 1.6 * k + Math.sin(st.time * 7 + r.id) * 0.02, lp.z);
       g.rotation.set(-0.5, st.ry, 0, 'YXZ');   // looks up at the player
       g.scale.setScalar(BIG);   // fat on purpose
+      u.tail.rotation.y = Math.sin(st.time * 9 + r.id) * 0.5;   // long tail wags
+      u.eyes[0].rotation.z = 0; u.eyes[1].rotation.z = 0;
     } else if (r.state === 'hit') {
       const k = clamp01(r.t / 0.12), sink = r.t > 0.45 ? clamp01((r.t - 0.45) / 0.3) : 0;
-      g.position.set(lp.x, f.y + 0.1 - 1.0 * sink, lp.z);
+      g.visible = true;
+      g.position.set(lp.x, f.y + 0.08 - 1.0 * sink, lp.z);
       g.rotation.set(0, Math.atan2(f.x - lp.x, f.z - lp.z), 0);
-      g.scale.set(BIG * (1 + 0.35 * k), BIG * Math.max(0.12, 1 - 0.88 * k), BIG * (1 + 0.35 * k));   // flattened
-    } else {   // steal: arc to the plate, grab a chả, arc back and dive
+      g.scale.set(BIG * (1 + 0.4 * k), BIG * Math.max(0.1, 1 - 0.9 * k), BIG * (1 + 0.4 * k));   // flattened like a pancake
+      u.eyes[0].rotation.z += 16 * h; u.eyes[1].rotation.z -= 16 * h;   // eyes spin
+      u.cha.visible = false;   // dropped its piece of cha (a drop mesh flies off in onEv)
+    } else {   // steal: sprint to the plate, grab a chả, sprint back and dive
       const t = r.t, tp = st.tablePos, out = t < 0.55;
       const k = out ? t / 0.55 : clamp01((t - 0.55) / 0.6);
       const from = out ? lp : tp, to = out ? tp : lp;
+      g.visible = true;
       g.position.set(from.x + (to.x - from.x) * k, f.y + 0.35 + 1.15 * Math.sin(Math.PI * k) - 0.9 * clamp01((t - 1.0) / 0.2), from.z + (to.z - from.z) * k);
       g.rotation.set(0, Math.atan2(to.x - from.x, to.z - from.z), out ? -0.3 : 0.3);
+      g.scale.setScalar(BIG);
+      u.tail.rotation.y = Math.sin(st.time * 15) * 0.7;   // tail wags hard while fleeing
+      u.cha.visible = !out || !!r.took;
     }
   }
   for (const id in st.vis) if (!seen[id]) { const g = st.vis[id]; if (g.parent) g.parent.remove(g); delete st.vis[id]; }
-  // lids: slide aside + tilt while a rat is out; shake right after a BỐP
-  const out = [false, false, false, false];
-  for (const r of G.rats) out[r.lane] = true;
+  // lids: crack open + rattle while a rat hides or shows; rattle harder right after a BỐP
   for (let i = 0; i < 4; i++) {
-    const lid = st.lids[i]; if (!lid) continue;
-    const home = st.laneHome[i], op = LANE_OPEN[i];
-    const tx = home.x + (st.f.ux * op[0] + st.f.cx * op[1]) * 0.9, tz = home.z + (st.f.uz * op[0] + st.f.cz * op[1]) * 0.9;
-    if (st.shake[i] > 0) { st.shake[i] -= h; lid.position.x += (Math.random() - 0.5) * 0.07; lid.position.z += (Math.random() - 0.5) * 0.07; }
-    else { lid.position.x += (tx - lid.position.x) * Math.min(1, 10 * h); lid.position.z += (tz - lid.position.z) * Math.min(1, 10 * h); }
-    lid.rotation.x += ((out[i] ? 0.55 : 0) - lid.rotation.x) * Math.min(1, 8 * h);
-    lid.position.y = f.y + (out[i] ? 0.1 : 0) + (st.shake[i] > 0 ? Math.random() * 0.05 : 0);
+    const mh = st.holes[i]; if (!mh) continue;
+    const u = mh.userData, open = !!(up[i] || peek[i]);
+    if (st.shake[i] > 0) st.shake[i] -= h;
+    const jitter = !!(peek[i] || st.shake[i] > 0);
+    u.lid.rotation.x += ((open ? 0.55 : 0) - u.lid.rotation.x) * Math.min(1, 8 * h);
+    u.lid.position.x = jitter ? (Math.random() - 0.5) * 0.07 : u.lid.position.x * 0.8;
+    u.lid.position.z = jitter ? (Math.random() - 0.5) * 0.07 : u.lid.position.z * 0.8;
+    u.lid.position.y = (open ? 0.05 : 0) + (jitter ? Math.random() * 0.04 : 0);
+    for (const e of u.eyes) e.visible = !!peek[i];
   }
-  // the cat keeps sleeping: belly heaves, never wakes
-  if (st.catBody) st.catBody.scale.y = 0.3 * (1 + 0.09 * Math.sin(st.time * 2.1));
+  // the cat keeps sleeping: belly heaves, nose bubble pumps, never wakes
+  if (st.cat) {
+    st.cat.body.scale.y = 0.32 * (1 + 0.1 * Math.sin(st.time * 2.1));
+    st.cat.bubble.scale.setScalar(0.04 + 0.045 * (1 + Math.sin(st.time * 2.1)));
+    st.cat.tails[0].rotation.y = Math.sin(st.time * 1.3) * 0.2;
+  }
   for (const m of st.smoke) {
     const k = (st.time * 0.22 + m.userData.o) % 1;
-    m.position.y = f.y + 0.9 + k * 2.4;
-    m.scale.setScalar(0.2 + k * 0.55);
+    m.position.y = f.y + 1.0 + k * 2.4;
+    m.scale.setScalar(0.26 + k * 0.7);
   }
-  // plate loses one chả per steal
-  for (let i = 0; i < st.cha.length; i++) st.cha[i].visible = i < G.cha;
+  // the charcoal stove glows and spits: coals pulse, sparks hop off the grill
+  if (st.stoveG) {
+    const S = st.stoveG;
+    for (let i = 0; i < S.coals.length; i++) S.coals[i].scale.setScalar(0.2 * (1 + 0.18 * Math.sin(st.time * 6 + i * 2)));
+    for (let i = 0; i < S.sparks.length; i++) {
+      const k = (st.time * 0.9 + i * 0.37) % 1;
+      S.sparks[i].position.set(Math.sin(i * 7) * 0.3, 0.78 + k * 0.5, Math.cos(i * 5) * 0.2);
+      S.sparks[i].scale.setScalar(0.04 * (1 - k));
+    }
+  }
+  // plate visibly loses one chả per steal (instanced matrices)
+  if (st.tableG && st.chaShown !== G.cha) {
+    st.chaShown = G.cha;
+    const M = V.m || (V.m = new T.Matrix4());
+    for (let i = 0; i < 10; i++) {
+      const p = st.tableG.chaPos[i];
+      if (i < G.cha) M.makeScale(0.17, 0.08, 0.17); else M.makeScale(0.0001, 0.0001, 0.0001);
+      M.setPosition(p[0], p[1], p[2]);
+      st.tableG.chaInst.setMatrixAt(i, M);
+    }
+    st.tableG.chaInst.instanceMatrix.needsUpdate = true;
+  }
   // the dép tổ ong swings down on the lid; a miss just bounces it
   const pg = K.ctx.player && K.ctx.player.group;
   const B = pg ? (st.pb || (st.pb = bones(pg))) : null;
@@ -334,7 +344,13 @@ function pose(st, K, h) {
       const k = 1 - clamp01(st.swing / 0.26), lp = st.lanePos[st.swingLane];
       st.dep.position.set(V.a.x + (lp.x - V.a.x) * Math.min(1, k * 1.5), V.a.y + (f.y + 0.45 - V.a.y) * Math.sin(Math.PI * Math.min(1, k * 1.2)), V.a.z + (lp.z - V.a.z) * Math.min(1, k * 1.5));
       st.dep.rotation.x = -1.1 * Math.sin(Math.PI * k);
-      if (B.ua) B.ua.rotation.x = -1.9 + 1.4 * k;
+      if (B.ua) B.ua.rotation.x = -2.3 + 1.9 * k;   // arm winds up high, then swings down
+      if (Math.random() < 0.6) {   // green swing trail ghost
+        const gm = new T.Mesh(sg(K).sph, sm(K, 0x2e8b57));
+        gm.scale.set(0.34, 0.09, 0.6); gm.position.copy(st.dep.position);
+        gm.userData = { v: [0, 0.4, 0], t: 0.15 };
+        K.ctx.scene.add(gm); st.drops.push(gm);
+      }
     } else if (st.missT > 0) {
       st.missT -= h;
       st.dep.position.set(V.a.x, V.a.y + 0.05 + Math.sin((0.25 - st.missT) / 0.25 * Math.PI) * 0.18, V.a.z);
@@ -342,11 +358,17 @@ function pose(st, K, h) {
     } else {
       st.dep.position.set(V.a.x, V.a.y - 0.02, V.a.z);
       st.dep.rotation.set(0, 0, 0);
-      if (B.ua) B.ua.rotation.x += (0 - B.ua.rotation.x) * Math.min(1, 6 * h);
+      if (B.ua) B.ua.rotation.x += (-0.55 - B.ua.rotation.x) * Math.min(1, 6 * h);   // dép held high, ready
     }
   }
   // the guests jump with every BỐP
   for (let i = 0; i < st.guests.length; i++) st.guests[i].position.y = f.y + 0.04 + (st.bounce > 0 ? Math.abs(Math.sin(st.time * 16 + i)) * 0.18 : 0);
+  // Cô Hạnh cheers by the thớt with every BỐP
+  if (st.hanhB && st.hanhB.ua) {
+    const wu = st.bounce > 0 ? -2.5 + Math.sin(st.time * 18) * 0.4 : 0;
+    st.hanhB.ua.rotation.x += (wu - st.hanhB.ua.rotation.x) * Math.min(1, 10 * h);
+    if (st.hanhB.la) { const wl = st.bounce > 0 ? -1.8 + Math.cos(st.time * 17) * 0.4 : 0; st.hanhB.la.rotation.x += (wl - st.hanhB.la.rotation.x) * Math.min(1, 10 * h); }
+  }
   // camera bounce on every BỐP, then still again
   st.cam.p[1] = st.camY + st.bounce;
   st.bounce = Math.max(0, st.bounce - h * 0.9);
@@ -380,7 +402,8 @@ export function end(st, def, K) {
   for (const m of [...(st.mine || []), ...(st.drops || [])]) if (m.parent) m.parent.remove(m);
   const ps = K.ctx.player && K.ctx.player.state;      // home to the shop, unless he has fainted or gone already
   if (st.back && ps && !ps.dead && st.stand && Math.hypot(ps.x - st.stand.x, ps.z - st.stand.z) < 3) { try { K.ctx.player.teleport(st.back.x, st.back.z, st.back.h); } catch (e) { /* headless */ } }
-  st.mine = []; st.drops = []; st.smoke = []; st.cha = []; st.guests = []; st.lids = [];
+  st.mine = []; st.drops = []; st.smoke = []; st.guests = []; st.holes = [];
+  st.stoveG = null; st.tableG = null; st.cat = null; st.hanhB = null; st.chaShown = -1;
   try { K.ctx.player.camera.snap = true; } catch (e) { /* headless */ }
 }
 export const troDapchuot = { init, tick, hud, key: () => false, end };
