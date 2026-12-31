@@ -2,7 +2,7 @@
 // A crane carries one floor left and right; Space lets it fall onto the house. Dead on = "KHÍT!",
 // a bit off = it stays where it landed and the house sways more, more than half off = it slides
 // off. The 4th slip brings the house down and building starts again at once. 12 floors win.
-// Phú Đào rides the crane hook all the way up, which is why nobody thought of the stairs.
+// Phế Lu rides the crane hook all the way up, which is why nobody thought of the stairs.
 export const FLOORS = 12, MISS_MAX = 3;
 const W = 4, D = 3, FH = 2.2, GAP = 3.4, FIT = 0.34, HALF = W / 2;   // floor size, drop height, how close is "KHÍT"
 const PAL = [0xe6d8b8, 0xd98f5a, 0x9fc4b0, 0xc9a3b5, 0x93b4d6, 0xdfc069];
@@ -138,10 +138,10 @@ export function init(st, def, spot, K) {
   root.add(blk(K, 0xd8b23a, 0.6, 44, 0.6, 8.6, 22, -1.2)); for (let i = 0; i < 22; i++) root.add(blk(K, 0x9c7d1e, 0.7, 0.08, 0.7, 8.6, 1 + i * 2, -1.2));
   const jib = st.jib = new T.Group(); root.add(jib);
   jib.add(blk(K, 0xd8b23a, 19, 0.4, 0.4, 1.2, 0, -1.2)); jib.add(blk(K, 0x555b60, 1.6, 1.2, 0.9, 10.4, -0.6, -1.2)); jib.add(blk(K, 0x555b60, 1.4, 1.5, 1.3, 8.6, -0.9, -0.6)); jib.add(blk(K, 0x9fd4ea, 1.1, 0.7, 0.1, 8.6, -0.7, 0.1));
-  // the hook: trolley, rope and Phú Đào holding on for dear life
+  // the hook: trolley, rope and Phế Lu holding on for dear life
   const hook = st.hook = new T.Group(); root.add(hook);
   hook.add(blk(K, 0x3c4247, 0.7, 0.35, 1.8, 0, ROPE, -0.6)); hook.add(blk(K, 0x2b2f33, 0.07, ROPE, 0.07, 0, ROPE / 2, 0)); hook.add(blk(K, 0xd8384a, 0.4, 0.22, 0.4, 0, 0.08, 0));
-  const qx = st.qx = (K.realPerson && K.realPerson(0x3ad5a0, 'Phú Đào')) || new T.Group(); qx.position.set(0.22, 0.05, 0.25); hook.add(qx);
+  const qx = st.qx = (K.realPerson && K.realPerson(0x3ad5a0, 'Phế Lu')) || new T.Group(); qx.position.set(0.22, 0.05, 0.25); hook.add(qx);
   st.qa = ['UpperArmL', 'UpperArmR'].map((n) => qx.getObjectByName && qx.getObjectByName(n));
   st.house = new T.Group(); root.add(st.house);
   st.top = 0; st.cam = { p: [0, 0, 0], l: [0, 0, 0], nhaong: true }; st.cy = 4.6; st.cd = DIST;
@@ -182,7 +182,7 @@ function onEv(st, K, e) {
   } else if (k === 'do') {
     for (const [i, m] of st.fl.entries()) { st.root.add(m); st.scrap.push({ m, vx: (i % 2 ? 1 : -1) * (1 + Math.random() * 4), vy: 2 + Math.random() * 4, vr: (Math.random() - 0.5) * 5, t: 2.1 }); }
     st.fl = []; st.shake = 1.2; for (let i = 0; i < 3; i++) dust(st, K, 0, 1 + i * 2, 12);
-    snd(K, 160, 35, 1.1, 0.3, 'sawtooth'); K.toast('Phú Đào: Đổ rồi! May là anh chưa dọn vào. Xây lại đi em!', 'Phu Dao: It fell! Good thing I had not moved in. Again!', '#ff9d5c');
+    snd(K, 160, 35, 1.1, 0.3, 'sawtooth'); K.toast('Phế Lu: Đổ rồi! May là anh chưa dọn vào. Xây lại đi em!', 'Phe Lu: It fell! Good thing I had not moved in. Again!', '#ff9d5c');
   } else if (k === 'win') {
     st.won = 0.01; const tk = cylM(K, 0xd8dde0, 1.4, 1.2, G.xs[G.n - 1] - 1, G.n * FH + 0.75, 0); st.house.add(tk);
     K.cue('XONG 12 TẦNG!', 'ALL 12 FLOORS!', '#ffe14a', 1.6, 0.8); snd(K, 520, 1040, 0.3, 0.15, 'triangle'); snd(K, 780, 1560, 0.5, 0.12, 'triangle');

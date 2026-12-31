@@ -26,6 +26,7 @@ function rushAgain(st, def, K) {
     after: () => {
       const ps = K.ctx.player && K.ctx.player.state; if (ps && ps.health < 70) ps.health = 70;
       st.mt = 0; st.quet = 0; st.impT = -99; st.panic = def.params.panic0; st.warn55 = st.warn85 = false;
+      st.scrapeT = 0; st.kerbAt = -99;   // VIEC ch3m11 b1: nhịp nhắc vỉa hè reset theo lượt chạy lại
       const a = st.pick || st.start, h = Math.atan2(st.dest.x - st.start.x, st.dest.z - st.start.z), pl = K.ctx.player;
       if (pl && pl.teleport) { pl.teleport(st.start.x + Math.sin(h) * 14 - Math.cos(h) * 2, st.start.z + Math.cos(h) * 14 + Math.sin(h) * 2, h); if (pl.camera) { pl.camera.yaw = h; pl.camera.snap = true; } }
       else if (a) K.toast('Quay lại điểm xuất phát nhé!', 'Back to the start!', '#ffd166');
@@ -47,6 +48,44 @@ function distSeg(px, pz, ax, az, bx, bz) {
   if (t < 0) t = 0; else if (t > 1) t = 1;
   const qx = ax + dx * t, qz = az + dz * t;
   return Math.hypot(px - qx, pz - qz);
+}
+
+// VIEC ch3m11 b1/b7: hành lang tuyến xe — lòng đường các cạnh chính dọc start→dest, mỗi
+// đoạn mang hệ trục CỦA CHÍNH NÓ (ax/az/ux/uz/len/hw) để phép kẹp đo ngang theo tim đường
+// thật. Vỉa hè, bãi cỏ, phố nhánh không phải đường đi; rẽ khỏi tuyến bị giữ ở mép ngã tư.
+// |null nếu thiếu dữ liệu đường (smoke test).
+function rushCor(K, a, b) {
+  const city = K.ctx.city, tr = K.ctx.traffic;
+  const nodes = (city && city.roads && city.roads.nodes) || [];
+  let edges = (tr && tr.dbgE) || null;
+  if (!edges) edges = ((city && city.roads && city.roads.edges) || []).map((e) => {
+    const A = nodes[e.a], B = nodes[e.b];
+    if (!A || !B) return null;
+    const dx = B.x - A.x, dz = B.z - A.z, len = Math.max(1e-3, Math.hypot(dx, dz));
+    return { a: e.a, b: e.b, kind: e.kind, w: e.w || 7, ax: A.x, az: A.z, ux: dx / len, uz: dz / len, len, rail: !!e.rail };
+  }).filter(Boolean);
+  if (!edges.length) return null;
+  const lx = b.x - a.x, lz = b.z - a.z, L = Math.hypot(lx, lz) || 1, ux = lx / L, uz = lz / L;
+  const nx = uz, nz = -ux;
+  const hwOf = (e) => (e.a < 100 && e.b < 100 ? (e.kind === 'lane' ? 1.3 : 3.5) : e.kind === 'arterial' && e.skip ? 8 : (e.w || 7) / 2);
+  const segs = [];
+  for (const e of edges) {
+    if (e.rail || e.len < 6) continue;
+    const mx = e.ax + e.ux * e.len / 2, mz = e.az + e.uz * e.len / 2;
+    const t = (mx - a.x) * ux + (mz - a.z) * uz;
+    if (Math.hypot(a.x + ux * t - mx, a.z + uz * t - mz) > 6 || Math.abs(e.ux * ux + e.uz * uz) < 0.86) continue;
+    let s0 = (e.ax - a.x) * ux + (e.az - a.z) * uz, s1 = s0 + e.len;
+    if (s0 > s1) { const q = s0; s0 = s1; s1 = q; }
+    // b7: mỗi đoạn giữ nguyên hệ trục của cạnh (ax/az/ux/uz/len/hw) — phép kẹp đo
+    // ngang theo TIM ĐƯỜNG CỦA TỪNG CẠNH, không theo đường thẳng start→dest.
+    segs.push({ s0: s0 - 2, s1: s1 + 2, hw: hwOf(e), ax: e.ax, az: e.az, ux: e.ux, uz: e.uz, len: e.len });
+  }
+  // b7: bỏ mở rộng "miệng ngã tư" (b1/b6) — nó chưa bao giờ có hiệu lực (hw bị ép
+  // min(cw+1.2, mxHw) <= mxHw) và phép kẹp theo cạnh bên dưới đã giữ xe trong lòng
+  // đường chính qua ngã tư: phố nhánh vuông góc với cạnh chính nên rẽ vào là quá
+  // hạn ngang thuần túy, bị đẩy ngược lại.
+  if (!segs.length) return null;
+  return { ax: a.x, az: a.z, ux, uz, nx, nz, L, segs };
 }
 
 // ---------------- Đạo cụ: khối three.js đơn giản, dùng chung geometry/material ----------------
@@ -768,6 +807,7 @@ export const TYPES = {
         K.setBeacon([{ x: dest.x, z: dest.z, color: K.KIT.uiGold, h: 26 }]);
       }
       try { st.dong = rushHour(K.ctx, st.start, st.dest); } catch (e) { st.dong = null; }
+      try { st.cor = rushCor(K, st.start, st.dest); } catch (e) { st.cor = null; }
       K.toast('8h sáng, đường đông nghẹt. Khách muộn họp rồi.',
         '8 AM rush hour — the client is already late.', '#ffd166');
     },
@@ -820,6 +860,47 @@ export const TYPES = {
       }
       if (!bikeGate(h, st, K)) return; // SUA mục 5: xuống xe là đóng băng
       const spd = K.speed();
+
+      // VIEC ch3m11 b1/b7: mặt đường là sân chơi duy nhất — vỉa hè, bãi cỏ, phố nhánh
+      // không leo được. Chạm mép thì trượt dọc mép: vận tốc hướng ra ngoài bị triệt,
+      // thêm ít lực cản cho chậm lại; không giật, không quay ngang, không ném xe.
+      // Không tính quẹt, không phạt. Đi bộ thì không giữ gì cả.
+      // b7: đo ngang theo TIM CỦA TỪNG Cạnh chính, không theo đường thẳng start→dest —
+      // điểm đón khách lệch khỏi tim đường gần 1 m ở đầu tây, nên giới hạn theo hệ
+      // trục tuyến cũ để xe leo lên mép vỉa hè phía nam tới ~0,8 m ngay đoạn đầu
+      // (YÊU CẦU 6: không vượt mép đường quá 0,3 m). Chọn đoạn cạnh gần xe nhất
+      // (t kẹp trong đoạn thật — miệng ngã tư vẫn thuộc lòng đường chính nó nối vào),
+      // giới hạn = hw của cạnh đó, đẩy ngược theo pháp tuyến ngang của chính cạnh đó.
+      const vst = K.ctx.player.state, v = vst.vehicle && vst.vehicle.state;
+      if (v && st.cor) {
+        let bg = null, bpx = 0, bpz = 0, bd = 1e18;
+        for (const g of st.cor.segs) {
+          let t = (v.x - g.ax) * g.ux + (v.z - g.az) * g.uz;
+          if (t < 0) t = 0; else if (t > g.len) t = g.len;
+          const px = v.x - (g.ax + g.ux * t), pz = v.z - (g.az + g.uz * t);
+          const d2 = px * px + pz * pz;
+          if (d2 < bd) { bd = d2; bg = g; bpx = px; bpz = pz; }
+        }
+        if (bg) {
+          const enx = bg.uz, enz = -bg.ux;               // đơn vị ngang của CHÍNH cạnh này
+          const lat = bpx * enx + bpz * enz;             // xe so với tim cạnh
+          const over = Math.abs(lat) - bg.hw;
+          if (over > 0) {
+            const sg = lat >= 0 ? 1 : -1, ox = enx * sg, oz = enz * sg;
+            v.x -= ox * (over + 0.02); v.z -= oz * (over + 0.02);
+            const out = v.vx * ox + v.vz * oz;
+            if (out > 0) { v.vx -= ox * out; v.vz -= oz * out; }
+            const dr = Math.max(0.5, 1 - 2 * h);   // trượt mép: chậm lại một chút
+            v.vx *= dr; v.vz *= dr;
+            st.scrapeT = (st.scrapeT || 0) + h;
+            if (st.scrapeT > 0.5 && st.t - (st.kerbAt === undefined ? -99 : st.kerbAt) >= 6) {
+              st.kerbAt = st.t;
+              K.toast('Vỉa hè của người đi bộ! Lách trong đường thôi.',
+                'The pavement is for pedestrians! Weave inside the road.', '#ffd166');
+            }
+          } else st.scrapeT = 0;
+        }
+      }
 
       // va chạm: ctx.state.impact.t đổi giá trị = một cú va chạm mới
       const imp = K.ctx.state && K.ctx.state.impact;
@@ -1558,8 +1639,8 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Dạ, anh bám chắc nhé. Đường này vắng nhất rồi đấy, còn nhìn thấy mặt đường.' },
       ],
       objective: {
-        vi: 'Chở khách tới công ty trước 8h30. Đường đông, lách cho khéo: quẹt xe quá 3 lần là phải chạy lại từ đầu.',
-        en: 'Get the client to the office before 8:30. The street is packed: more than 3 bumps and you start over.',
+        vi: 'Chở khách tới công ty trước 8h30. Lạng lách giữa dòng xe, không leo vỉa hè. Quẹt xe quá 3 lần là phải chạy lại từ đầu.',
+        en: 'Get the client to the office before 8:30. Weave through the traffic, kerbs are off-limits: more than 3 bumps and you start over.',
       },
       params: {
         // phải dừng hẳn sát đích, chạy ngang qua không tính

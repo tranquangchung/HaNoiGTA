@@ -198,7 +198,7 @@ function thamTalk(st, def, K) {
   st.talking = true;
   K.talk([
     { sp: 'Thắm', vi: 'Hoa của ai đấy anh?', on: () => { st.given = true; carryHoa(st, K); } },
-    { sp: 'Minh', vi: 'Của Đại ca anh.' },
+    { sp: 'Minh', vi: 'Của Đại ca Khá Giả.' },
     { sp: 'Trai làng', vi: 'Sao không nói sớm?' },
     { sp: 'Minh', vi: 'Em nói rồi, các anh bận tháo dép!' },
   ], {
@@ -259,7 +259,7 @@ function endLang(st) { st.talking = false; st.over = true; dropNem(st); }
 
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {
-  // Phố Cổ — điểm hẹn Phú Đào (khung tự snap về nút đường gần nhất).
+  // Phố Cổ — điểm hẹn Phế Lu (khung tự snap về nút đường gần nhất).
   oq: (city, LAYOUT) => {
     const p = city && city.pois && city.pois.oqCenter;
     let t = p && typeof p.x === 'number' ? p : null;
@@ -328,69 +328,69 @@ export const TYPES = {
 export const CHAPTER = {
   id: 8,
   title: 'Chương 8 — Giang hồ là bể thính',
-  quote: 'Anh em mình cứ phải sống tử tế, nhớ bấm theo dõi kênh anh. — Phú Đào',
+  quote: 'Anh em mình cứ phải sống tử tế, nhớ bấm theo dõi kênh anh. — Phế Lu',
   missions: [
     {
       id: 'ch8m36', num: 36, title: 'Kho báu Hồ Tây', type: 'ch8_khobau', reward: 70000,
       need: 60000, fee: 60000, feeVi: 'Thuê thuyền vịt', feeEn: 'Swan boat rental',
-      needLine: { sp: 'Phú Đào', vi: 'Thuê thuyền hết 60 nghìn, em trả hộ anh nhé. Ơ, em còn {M} thôi à?' },
+      needLine: { sp: 'Phế Lu', vi: 'Thuê thuyền hết 60 nghìn, em trả hộ anh nhé. Ơ, em còn {M} thôi à?' },
       giver: {
-        name: 'Phú Đào (giang hồ mạng)', short: 'Phú Đào',
+        name: 'Phế Lu (giang hồ mạng)', short: 'Phế Lu',
         where: { vi: 'Bờ Hồ Tây, gần bến thuyền vịt', en: 'West Lake shore, near the swan-boat dock' }, spot: 'benthuyen',
-        objVi: 'Tìm Phú Đào ở bến thuyền vịt Hồ Tây (Q để nói chuyện)',
-        objEn: 'Find Phu Dao at the West Lake swan-boat dock (Q to talk)',
+        objVi: 'Tìm Phế Lu ở bến thuyền vịt Hồ Tây (Q để nói chuyện)',
+        objEn: 'Find Phe Lu at the West Lake swan-boat dock (Q to talk)',
       },
       intro: [
-        { sp: 'Phú Đào', vi: 'Minh! Dưới hồ này có kho báu. Anh đọc trên mạng.' },
+        { sp: 'Phế Lu', vi: 'Minh! Dưới hồ này có kho báu. Anh đọc trên mạng.' },
         { sp: 'Minh', vi: 'Trên mạng còn bảo uống nước anh bán là mọc tóc.' },
-        { sp: 'Phú Đào', vi: 'Thì anh đang mọc đây này! Lên thuyền!' },
+        { sp: 'Phế Lu', vi: 'Thì anh đang mọc đây này! Lên thuyền!' },
       ],
       objective: {
-        vi: 'Móc câu đu qua đu lại, bấm Space để thả xuống. Đồ nặng kéo lâu, đồ quý được nhiều điểm. Đủ 1.000 điểm trước khi hết giờ là thắng.',
-        en: 'Swing the hook, press Space to drop it. Heavy junk pulls slow, rare loot scores big. Hit 1,000 points before time runs out.',
+        vi: 'Móc câu đu qua đu lại, bấm Space để thả xuống. Đồ nặng kéo lâu, đồ quý được nhiều điểm. Vớt đủ 1.200 điểm trong 60 giây, đủ rồi cứ vớt tiếp tới hết giờ.',
+        en: 'Swing the hook, press Space to drop it. Heavy junk pulls slow, rare loot scores big. Net 1,200 points in 60 seconds — once you hit it, keep netting till the buzzer.',
       },
       success: [
-        { sp: 'Phú Đào', vi: 'Mở két đi! Mở đi! Anh hồi hộp quá!' },
-        { sp: '', vi: 'Trong két có đúng một tờ giấy, ghi: Phú Đào nợ 200 nghìn tiền nước.' },
-        { sp: 'Phú Đào', vi: '...Thả nó xuống lại đi em.' },
+        { sp: 'Phế Lu', vi: 'Mở két đi! Mở đi! Anh hồi hộp quá!' },
+        { sp: '', vi: 'Trong két có đúng một tờ giấy, ghi: Phế Lu nợ 200 nghìn tiền nước.' },
+        { sp: 'Phế Lu', vi: '...Thả nó xuống lại đi em.' },
       ],
       fail: [
-        { sp: 'Phú Đào', vi: 'Hết giờ thuê thuyền rồi! Làm lại, lần này em ngắm cho kỹ vào.' },
+        { sp: 'Phế Lu', vi: 'Hết giờ thuê thuyền rồi! Làm lại, lần này em ngắm cho kỹ vào.' },
       ],
-      joke: 'Hôm sau Phú Đào nhắn tin: "Cái hồ kia còn két nào không em?"',
+      joke: 'Hôm sau Phế Lu nhắn tin: "Cái hồ kia còn két nào không em?"',
       captions: [
-        CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@phudao_official', 'Giấy đấy là giả'),
+        CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@phelu_official', 'Giấy đấy là giả'),
         CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@beo_doi_trua', 'Còn chiếc dép kia của tao đấy, trả đây'),
       ],
     },
     {
       id: 'ch8m37', num: 37, title: 'Flycam dây điện', type: 'ch8_flycam', reward: 90000,
       giver: {
-        name: 'Phú Đào (giang hồ mạng)', short: 'Phú Đào',
+        name: 'Phế Lu (giang hồ mạng)', short: 'Phế Lu',
         where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
-        objVi: 'Tìm Phú Đào ở Góc Phố Cổ (Q để nói chuyện)',
-        objEn: 'Find Phu Dao at the Old Quarter corner (Q to talk)',
+        objVi: 'Tìm Phế Lu ở Góc Phố Cổ (Q để nói chuyện)',
+        objEn: 'Find Phe Lu at the Old Quarter corner (Q to talk)',
       },
       intro: [
-        { sp: 'Phú Đào', vi: 'Minh! Con chim tha mất bộ tóc giả của anh rồi!' },
+        { sp: 'Phế Lu', vi: 'Minh! Con chim tha mất bộ tóc giả của anh rồi!' },
         { sp: 'Minh', vi: 'Ơ, em tưởng tóc anh mọc thật?' },
-        { sp: 'Phú Đào', vi: 'Nói bé thôi! Năm phút nữa anh lên sóng. Lấy flycam đuổi theo nó đi!' },
+        { sp: 'Phế Lu', vi: 'Nói bé thôi! Năm phút nữa anh lên sóng. Lấy flycam đuổi theo nó đi!' },
       ],
       objective: {
         vi: 'Bấm Space để flycam bay lên, thả ra thì nó rơi xuống. Lách qua 20 chỗ hở giữa đám dây điện để đuổi kịp con chim.',
         en: 'Tap Space to lift the flycam; let go and it drops. Weave through 20 gaps in the wires to catch up with the bird.',
       },
       success: [
-        { sp: 'Phú Đào', vi: 'Lấy được rồi à? Đội lên cho anh nhanh, lên sóng rồi!' },
-        { sp: '', vi: 'Phú Đào đội tóc lên. Con chim vẫn ngồi trong đó, nhất định không ra.' },
-        { sp: 'Phú Đào', vi: '...Cả nhà thả tim cho con chim giúp anh.' },
+        { sp: 'Phế Lu', vi: 'Lấy được rồi à? Đội lên cho anh nhanh, lên sóng rồi!' },
+        { sp: '', vi: 'Phế Lu đội tóc lên. Con chim vẫn ngồi trong đó, nhất định không ra.' },
+        { sp: 'Phế Lu', vi: '...Cả nhà thả tim cho con chim giúp anh.' },
       ],
       fail: [],
       joke: '',
       captions: [
         {
           text: 'Đuổi theo một bộ tóc giữa đám dây điện. Tóc về rồi, kèm một con chim.', comments: [
-            { user: '@phudao_official', text: 'Tóc thật nhé cả nhà!' },
+            { user: '@phelu_official', text: 'Tóc thật nhé cả nhà!' },
             { user: '@beo_doi_trua', text: 'Bao giờ nó đẻ hả anh?' },
           ],
         },
@@ -433,13 +433,13 @@ export const CHAPTER = {
     {
       id: 'ch8m39', num: 39, title: 'Trai phố về làng', type: 'ch8_lang', reward: 110000, needBike: true,
       giver: {
-        name: 'Đại ca Hàng Bạc', short: 'Đại ca',
+        name: 'Đại ca Khá Giả', short: 'Đại ca Khá Giả',
         where: { vi: 'số 5 Hàng Bạc, Phố Cổ', en: 'Hang Bac #5, Old Quarter' }, spot: 'hangbac',
-        objVi: 'Mang bó hoa của Đại ca về làng cho Thắm. Trai làng chặn cổng thì ném dép lại',
+        objVi: 'Mang bó hoa của Đại ca Khá Giả về làng cho Thắm. Trai làng chặn cổng thì ném dép lại',
         objEn: 'Take the boss\'s flowers to Tham in the village. If the lads block the gate, throw sandals back',
       },
       intro: [
-        { sp: 'Đại ca', vi: 'Mang bó hoa này về làng cho em Thắm hộ anh. Anh ngại, trai làng ở đấy dữ lắm.' },
+        { sp: 'Đại ca Khá Giả', vi: 'Mang bó hoa này về làng cho em Thắm hộ anh. Anh ngại, trai làng ở đấy dữ lắm.' },
       ],
       objective: {
         vi: 'Mang bó hoa về cổng làng cho Thắm. Trai làng chặn thì ném dép lại, hạ đủ bốn người là được vào.',
@@ -448,12 +448,12 @@ export const CHAPTER = {
       params: { goR: 14, gateD: 170 },
       success: [],
       fail: [
-        { sp: '', vi: 'Hoa chưa tới tay Thắm. Lên gặp Đại ca nhận lại nhé!' },
+        { sp: '', vi: 'Hoa chưa tới tay Thắm. Lên gặp Đại ca Khá Giả nhận lại nhé!' },
       ],
-      joke: 'Đại ca hỏi: "Thắm có thích hoa không?" Minh: "Có ạ. Trai làng thì thích ném dép."',
+      joke: 'Đại ca Khá Giả hỏi: "Thắm có thích hoa không?" Minh: "Có ạ. Trai làng thì thích ném dép."',
       captions: [
         { text: 'Đi giao một bó hoa, về được bốn đôi dép.', comments: [
-          { user: '@tham_langven', text: 'Hoa đẹp lắm, bảo Đại ca lần sau tự mang nhé' },
+          { user: '@tham_langven', text: 'Hoa đẹp lắm, bảo Đại ca Khá Giả lần sau tự mang nhé' },
           { user: '@trailang_so1', text: 'Cho bọn anh xin lại dép, đang đi chân đất đây' },
         ] },
       ],

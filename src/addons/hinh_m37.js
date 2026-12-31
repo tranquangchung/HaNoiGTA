@@ -1,5 +1,5 @@
 // hinh_m37.js — ch8m37 "Flycam dây điện": props for the new story (a bird stole the wig).
-// The fat wig-thief bird, the glossy black gel wig, the drone's grab hook, Phú Đào's
+// The fat wig-thief bird, the glossy black gel wig, the drone's grab hook, Phế Lu's
 // headgear (nón/rổ/mũ bảo hiểm), win-scene hearts, birds perched on the wires, district
 // loudspeakers, balcony laundry and the tangled diagonal wires. Shared caches, one
 // InstancedMesh per repeated prop, canvas texture 64px, no new lights.
@@ -87,7 +87,7 @@ export function moc(K) {
   g.visible = false; return g;
 }
 
-// ---------------------------------------------------------------- headgear for Phú Đào (metres, origin at the skull top)
+// ---------------------------------------------------------------- headgear for Phế Lu (metres, origin at the skull top)
 export function mut(K, kind) {
   const t = K.THREE, G = sg(K), g = new t.Group();
   const put = (geo, col, x, y, z, sx, sy, sz) => {

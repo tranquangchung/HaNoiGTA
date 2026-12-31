@@ -192,8 +192,8 @@ const CH1 = {
         { sp: 'Anh Phong', vi: 'Đội anh đang thiếu đối thủ kéo co. Thắng thì anh tha xe!' },
       ],
       objective: {
-        vi: 'Bấm ← → đều theo nhịp trống để kéo. Họ dồn thì giữ ↓ để trụ.',
-        en: 'Tap the arrow keys on the drum beat to pull. Hold the down key to brace when they surge.',
+        vi: 'Bấm ← → đổi qua đổi lại thật nhanh để kéo. Thắng 2 trong 3 hiệp.',
+        en: 'Tap ← → back and forth as fast as you can to pull. Win 2 of 3 rounds.',
       },
       // lần gặp đầu tiên với anh Phong — thắng thì được tha xe, thua thì đấu lại
       success: [

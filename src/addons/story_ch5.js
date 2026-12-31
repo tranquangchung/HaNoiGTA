@@ -205,13 +205,13 @@ export const CHAPTER = {
         objEn: 'Find the fans — Old Quarter corner (Q to talk)',
       },
       intro: [
-        { sp: 'Hội fan', vi: 'Bác Xa vô địch rồi! Đi bão thôi Minh ơi!' },
+        { sp: 'Hội fan', vi: '2-1! Thắng Thái Lan rồi! Việt Nam vô địch rồi! Đi bão thôi Minh ơi!' },
         { sp: 'Minh', vi: 'Khoan, đi đâu cơ?' },
         { sp: 'Hội fan', vi: 'Không ai biết! Mày cứ chạy trước, cả phố chạy theo!' },
       ],
       objective: {
-        vi: 'Dẫn đoàn đi bão: chạy gần nhóm fan thì bấm Space để bấm còi rủ họ theo. Gom đủ 20 xe rồi về góc Phố Cổ.',
-        en: 'Lead the victory ride: roll up near a fan group and press Space to honk them in. Gather 20 bikes, then ride back to the Old Quarter corner.',
+        vi: 'Chạy gần nhóm fan thì bấm Space để bấm còi rủ họ theo. Gom đủ 20 xe.',
+        en: 'Roll up near a fan group and press Space to honk them in. Gather 20 bikes.',
       },
       params: { goal: 20, pickR: 16, fastKmh: 60, idleT: 6, homeR: 24, sizes: [4, 4, 4, 4, 4, 4, 4, 4] },
       success: [
@@ -221,9 +221,9 @@ export const CHAPTER = {
       joke: '',
       captions: [
         {
-          text: 'Dẫn đầu 20 xe đi bão. Không ai biết đường, kể cả tôi.',
+          text: 'Việt Nam vô địch! Tôi dẫn đầu 20 xe đi bão. Không ai biết đường, kể cả tôi.',
           comments: [
-            { user: '@hoifan_bacxa', text: 'Mai Bác Xa đá tiếp, chuẩn bị nồi!' },
+            { user: '@hoifan_vietnam', text: '2-1! Mai nghỉ làm nhé các bạn!' },
             { user: '@baTu_nuocche', text: 'Trả nồi cho bà!' },
           ],
         },

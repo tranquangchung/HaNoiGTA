@@ -15,8 +15,8 @@ export const PAY_LINES = {
   ch4m20: 'Bà bán quà trả {P}, tay vẫn còn mùi cá.',
   ch7m31: 'Tiền thưởng về nhất: {P}. Tùng đưa mà tay không chịu buông.',
   ch7m34: 'Thợ Cường dán cho cái tem lên xe: "Xe này có bằng lái".',
-  ch8m36: 'Phú Đào trả {P}. Minh đếm ngay trên thuyền, không nói câu nào.',
-  ch8m39: 'Đại ca trả {P}: một nửa là tiền xe, một nửa là tiền công né dép.',
+  ch8m36: 'Phế Lu trả {P}. Minh đếm ngay trên thuyền, không nói câu nào.',
+  ch8m39: 'Đại ca Khá Giả trả {P}: một nửa là tiền xe, một nửa là tiền công né dép.',
 };
 
 // The hour the story says it is: [earliest, latest, hour to wait until]. Outside that window

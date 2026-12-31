@@ -1,11 +1,11 @@
 // tro_flycam.js — ch8m37 "Flycam dây điện": one-button drone flight.
-// A bird stole Phú Đào's gel wig and Minh chases it with the flycam: tap SPACE to
+// A bird stole Phế Lu's gel wig and Minh chases it with the flycam: tap SPACE to
 // lift, let go to drop, weave through 20 gaps between wire bundles on top and street
 // junk below (tôn, bồn nước, dây phơi, biển hiệu, cành cây). The fat bird threads the
 // gap centres 5-7 m ahead as a living guide, perches on the wires laughing after a
 // crash, and gives the wig back at gap 20 for a 4 s win scene (Enter skips).
 // Crash = big XẸT! + sparks, then respawn at the nearest checkpoint (gaps 0/5/10/15)
-// — the mission never fails. Bald Phú Đào sprints below, one hand on his head.
+// — the mission never fails. Bald Phế Lu sprints below, one hand on his head.
 import { chim, moc, mut, tim, chimDong, loa, phoi, dayChat } from './hinh_m37.js';
 
 export const GAPS = 20;
@@ -193,8 +193,8 @@ export function init(st, def, spot, K) {
   K.ctx.scene.add(B.g); st.mine.push(B.g);
   st.hearts = tim(K, 14); st.inst.push(st.hearts);                         // win-scene hearts
   K.ctx.scene.add(st.hearts); st.mine.push(st.hearts);
-  // Phú Đào: bald star sprinting under the flight line, head shielded, one arm up
-  st.qx = add((K.realPerson && K.realPerson(0x3ad5a0, 'Phú Đào')) || new T.Group(), -4.7, 1.7, Math.atan2(st.f.ux, st.f.uz));
+  // Phế Lu: bald star sprinting under the flight line, head shielded, one arm up
+  st.qx = add((K.realPerson && K.realPerson(0x3ad5a0, 'Phế Lu')) || new T.Group(), -4.7, 1.7, Math.atan2(st.f.ux, st.f.uz));
   st.qx.scale.setScalar(1.3);   // the story's focus: keep him ≥1/5 of screen height at chase distance
   st.qxB = bones(st.qx);
   // the cast mixer re-poses the arms/head every frame (jog clip) and runs AFTER the
@@ -356,7 +356,7 @@ function key37(e, st, def, K) {
   if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return false;
   st.winT = 4.0; return true;
 }
-// Phú Đào's run pose, re-applied after the cast mixer every frame: one hand shields
+// Phế Lu's run pose, re-applied after the cast mixer every frame: one hand shields
 // the bald head, the other points at the bird; faceplant on a crash, arms up on win
 function qxPose(st) {
   const G = st.G, b = st.qxB; if (!b || !G) return;
@@ -415,7 +415,7 @@ function qxPose(st) {
 function pose(st, K, h) {
   const G = st.G, f = st.f, y = f.y;
   // drone: flies along u at height G.y, noses up when climbing, tumbles after a crash;
-  // in the win scene it flies the 3-stage route (bird -> down to Phú Đào -> up again)
+  // in the win scene it flies the 3-stage route (bird -> down to Phế Lu -> up again)
   let tu = G.u, ty = G.y, tc = 0;
   if (G.over === 'win') {
     const t = st.winT;
@@ -432,7 +432,7 @@ function pose(st, K, h) {
   else { st.spinZ = 0; st.drone.rotation.z = clamp(G.vy * 0.085, -0.55, 0.55); }
   st.rotors.forEach((r, i) => { r.rotation.y += h * (30 + i * 4) * (i % 2 ? -1 : 1); });
   st.led.visible = ((st.time * 3) | 0) % 2 === 0;
-  // Phú Đào: sprints below, one hand shielding his bald head, the other pointing at
+  // Phế Lu: sprints below, one hand shielding his bald head, the other pointing at
   // the bird; faceplants on a crash; in the win scene he stops and throws his arms up
   const tgt = G.crashT > 0 || G.over === 'win' ? st.qxU : G.u + 2.6;
   st.qxU += (tgt - st.qxU) * Math.min(1, 6 * h);

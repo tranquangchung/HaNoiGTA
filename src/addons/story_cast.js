@@ -34,14 +34,15 @@ const CAST = {
   'Bà': { tpl: 6, shirt: 0x5b7f5a, pants: 0x1f1f24, hair: WHITE, add: ['bun'], sy: 0.9 },
   'Mẹ': { tpl: 6, shirt: 0x7fd8ff, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
   'Em bé': { tpl: 0, shirt: 0xf2b632, pants: 0x3b5b8a, hair: BLACK, sy: 0.62, wide: 0.8 },
-  'Hội fan': { tpl: 1, shirt: 0xd9342b, pants: 0x22304a, hair: BLACK, add: ['cap'], cap: 0xf6d32d },
+  'Hội fan': { tpl: 1, shirt: 0xd9342b, pants: 0x22304a, hair: BLACK, add: ['band', 'facestar'] },
+  'Dân đỏ': { pants: 0x22304a, hair: BLACK, add: ['band', 'facestar'] },   // no tpl/shirt: bodies vary, passed shirt wins
   'Ông sổ giải mơ': { tpl: 2, shirt: 0x7b6a58, pants: 0x3a3a3a, hair: GREY, add: ['glasses'] },
   'Ông cụ': { tpl: 2, shirt: 0xe8e2d2, pants: 0x4b4b52, hair: WHITE, sy: 0.93 },
   'Cụ già': { tpl: 2, shirt: 0x8a7a5c, pants: 0x4b4b52, hair: WHITE, sy: 0.92 },
   'Lan': { tpl: 6, shirt: 0xe75480, pants: 0x35527a, hair: 0x241612 },
   'Em trai Lan': { tpl: 0, shirt: 0x6a4fb3, pants: 0x2b2f38, hair: BLACK, sy: 0.84, wide: 0.9 },
   'Thợ Cường': { tpl: 0, shirt: 0x3b4e63, pants: 0x2a2d33, add: ['cap'], cap: 0xc0392b },
-  'Phú Đào': { tpl: 1, shirt: 0x3ad5a0, pants: 0x17171b, bald: true, skin: 0xd99a5b, add: ['shades', 'chain'], wide: 1.1 },
+  'Phế Lu': { tpl: 1, shirt: 0x3ad5a0, pants: 0x17171b, bald: true, skin: 0xd99a5b, add: ['shades', 'chain'], wide: 1.1 },
   'Trai làng': { skin: 0xcf9a6b, pants: 0x2f3440, hair: BLACK, tpl: 0, add: ['sandal'] },
   'Thắm': { tpl: 6, skin: 0xf0c49c, shirt: 0xf08fb0, pants: 0x2c2c34, hair: 0x241612 },
   'Cu Tí': { tpl: 0, skin: 0xd9a878, shirt: 0xf2b632, pants: 0x3b5b8a, hair: BLACK, sy: 0.72, wide: 0.8 },
@@ -49,7 +50,7 @@ const CAST = {
   'Con ông Ba': { tpl: 1, skin: 0xd9a878, shirt: 0x2c3e50, pants: 0x23262c, hair: BLACK },
   'Dân làng': { pants: 0x4a4036, add: ['sandal'] },
   'Chú Chiến': { tpl: 2, shirt: 0x6d4520, pants: 0x3a3a3a, hair: GREY },
-  'Đại ca': { tpl: 4, shirt: 0x15161b, pants: 0x15161b, hair: BLACK, add: ['shades'], sy: 1.05, wide: 1.06 },
+  'Đại ca Khá Giả': { tpl: 4, shirt: 0x15161b, pants: 0x15161b, hair: BLACK, add: ['shades'], sy: 1.05, wide: 1.06 },
   'Đàn em đỏ': { tpl: 4, shirt: 0x17171b, pants: 0x17171b, hair: BLACK, add: ['shades', 'tie'], tie: 0xd8283f, sy: 1.04, wide: 1.03 },
   'Đàn em xanh': { tpl: 4, shirt: 0x17171b, pants: 0x17171b, hair: BLACK, add: ['shades', 'tie'], tie: 0x2f5d9b, sy: 1.0 },
   'Đàn em vàng': { tpl: 4, shirt: 0x17171b, pants: 0x17171b, hair: BLACK, add: ['shades', 'tie'], tie: 0xe3b23c, sy: 1.06, wide: 1.02 },
@@ -64,6 +65,23 @@ export function lookOf(who) {
   const w = String(who || '');
   const k = NAMES.find((n) => w === n || w.startsWith(n + ' ') || w.startsWith(n + ',')) || NAMES.find((n) => n.length > 3 && w.includes(n));
   return k ? CAST[k] : null;
+}
+
+// texture sao vàng má — một canvas dùng chung mọi người, không dispose
+let CHEEK = null;
+function cheekTex(THREE) {
+  if (CHEEK || typeof document === 'undefined') return CHEEK;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const q = cv.getContext('2d');
+  q.fillStyle = '#ffff00'; q.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 11 : 29;
+    const x = 32 + Math.cos(a) * r, y = 32 + Math.sin(a) * r;
+    i ? q.lineTo(x, y) : q.moveTo(x, y);
+  }
+  q.closePath(); q.fill();
+  CHEEK = new THREE.CanvasTexture(cv); CHEEK.colorSpace = THREE.SRGBColorSpace;
+  return CHEEK;
 }
 
 // head / chest pieces, in metres; the bones carry a scale of 100
@@ -90,6 +108,19 @@ function piece(THREE, kind, L) {
   if (kind === 'chain') { const t = put(new THREE.TorusGeometry(0.105, 0.013, 8, 22), 0xe8b923, 0, 0.13, 0.075, true); t.rotation.x = 1.15; }
   if (kind === 'sandal') { put(new THREE.BoxGeometry(0.1, 0.28, 0.03), 0x2f6db5, 0, 0.12, 0.05); put(new THREE.BoxGeometry(0.1, 0.03, 0.05), 0xf0f0f0, 0, 0.17, 0.08); }
   if (kind === 'bag') put(new THREE.BoxGeometry(0.26, 0.3, 0.13), 0x7a5a33, 0, 0.02, -0.17);
+  // đi bão: băng đô đỏ + sao vàng dán hai bên má (texture dùng chung, tạo lười)
+  if (kind === 'band' || kind === 'facestar') {
+    if (kind === 'band') {
+      const t = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.026, 6, 18), new THREE.MeshLambertMaterial({ color: 0xda251d }));
+      t.rotation.x = Math.PI / 2; t.position.set(0, 0.115, 0); t.castShadow = true; g.add(t);
+    } else {
+      const tex = cheekTex(THREE);
+      if (tex) for (const x of [-0.07, 0.07]) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.05), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+        m.position.set(x, 0.045, 0.135); m.rotation.y = -Math.sign(x) * 0.4; g.add(m);
+      }
+    }
+  }
   if (kind === 'tie') {
     const c = L.tie || 0xd8283f;
     put(new THREE.BoxGeometry(0.05, 0.045, 0.022), c, 0, 0.145, 0.088);

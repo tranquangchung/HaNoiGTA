@@ -1,12 +1,21 @@
-// tro_dibao.js — ch5m22 "Đi bão": Bác Xa vô địch, dẫn đầu hội fan chạy bão quanh Phố Cổ.
-// 8 nhóm fan (4 xe/nhóm) rải quanh góc Phố Cổ, vẫy cờ gõ nồi. Chạy gần (<16m) bấm Space
-// bấm còi rủ → nhóm nổ máy chạy vây quanh Minh. Đâm mạnh rớt 2 xe,
-// xe rớt thành nhóm đứng tại chỗ, rủ lại được. Đủ 20 xe thì về góc Phố Cổ. Rules thuần ở đầu, test được bằng node.
+// tro_dibao.js — ch5m22 "Đi bão": Việt Nam thắng Thái Lan 2-1, cả phố đi bão.
+// Ba chặng: (0) gom 20 xe — Space bấm còi rủ nhóm fan, đâm mạnh rớt 2 xe;
+// (1) một vòng Hồ Gươm theo checkpoint đường thật; (2) chuyển hướng + một vòng
+// Hồ Tây; (3) màn kết tại điểm cuối: màn hình lớn, pháo hoa, vòng quanh máy quay.
+// Rules thuần ở đầu, test được bằng node.
 export const GOAL = 20;
 export const PICK_R = 16;                 // mét — dưới này bấm Space rủ được
 export const MILES = [5, 10, 15, 20];
-export const SHOUTS = ['BÁC XA', 'VÔ ĐỊCH', 'BÃO THÔI'];
+export const SHOUTS = ['VIỆT NAM', 'VÔ ĐỊCH', 'HAI MỘT', 'ĐI BÃO THÔI'];   // đúng danh sách tiếng hô VIEC
 export const SIZES = [4, 4, 4, 4, 4, 4, 4, 4];   // 8 nhóm, 32 xe — pool dư dả để rơi vài xe còn gom lại được
+export const OBJ0 = 'Chạy gần nhóm fan thì bấm Space để bấm còi rủ họ theo. Gom đủ 20 xe.';
+export const OBJ1 = 'Dẫn đoàn đi bão một vòng Hồ Gươm, theo lá cờ trên bản đồ.';
+export const OBJ2 = 'Lên Hồ Tây, bão thêm một vòng nữa!';
+const OBJ0E = 'Roll up near a fan group and press Space to honk them in. Gather 20 bikes.';
+const OBJ1E = 'Parade one lap of Hoan Kiem Lake — follow the flag on the map.';
+const OBJ2E = 'To West Lake — one more victory lap!';
+const CP_R = 30;                          // bán kính checkpoint (m) — rộng ("đi chệch chút vẫn tính"), không đồng hồ, không thất bại
+const RED = 0xda251d;
 const SCOOT = [0xc0392b, 0x1565c0, 0x2e7d32, 0xf9a825, 0x6a1b9a, 0x37474f];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -26,7 +35,7 @@ function dropN(G, n, why) {
   G.convoy -= k; G.had = true;
   for (let i = 0; i < k; i++) G.ev.push(['drop', why]);
 }
-// h = dt; info: {crashed (bool 1 lần)}
+// h = dt; info: {crashed (bool 1 lần)} — chỉ chặng 0 mới rớt xe khi đâm
 export function step(G, h, info) {
   if (G.over) return;
   if (info.crashed) dropN(G, 2, 'crash');
@@ -52,32 +61,89 @@ function horn(K) {
   snd(K, 660, 640, 0.1, 0.2, 'square');
   setTimeout(() => snd(K, 660, 620, 0.12, 0.2, 'square'), 150);
 }
-// tiếng nồi gõ "clang" — to dần theo mỗi mốc xe
+// tiếng nồi gõ "clang"
 function clang(K, v) { snd(K, 1250, 320, 0.22, v, 'triangle'); snd(K, 2100, 700, 0.14, v * 0.5, 'triangle'); }
+// trống đội hình "bum — bhum"
+function drum(K) {
+  snd(K, 120, 55, 0.16, 0.28, 'sine');
+  setTimeout(() => snd(K, 95, 48, 0.15, 0.2, 'sine'), 170);
+}
+
+// ---------------------------------------------------------------- cờ Việt Nam (dùng chung một texture)
+// Nền đỏ #da251d, sao vàng 5 cánh chính giữa, một cánh hướng lên. Tỷ lệ 3:2.
+// Mặt sau soi gương nhưng sao đối xứng nên nhìn vẫn đúng — không chữ, không logo.
+let VNTEX = null, STARTX = null;
+const SHARED = new Set();   // texture dùng chung giữa các lượt chơi — không dispose
+function vnTex(T) {
+  if (VNTEX || typeof document === 'undefined') return VNTEX;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 171;
+  const q = cv.getContext('2d');
+  q.fillStyle = '#da251d'; q.fillRect(0, 0, 256, 171);
+  q.fillStyle = '#ffff00'; q.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 20 : 52;
+    const x = 128 + Math.cos(a) * r, y = 85.5 + Math.sin(a) * r;
+    i ? q.lineTo(x, y) : q.moveTo(x, y);
+  }
+  q.closePath(); q.fill();
+  VNTEX = new T.CanvasTexture(cv); VNTEX.colorSpace = T.SRGBColorSpace;
+  SHARED.add(VNTEX);
+  return VNTEX;
+}
+// sao vàng dán má — texture chung cho band + facestar
+function starTex(T) {
+  if (STARTX || typeof document === 'undefined') return STARTX;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const q = cv.getContext('2d');
+  q.fillStyle = '#ffff00'; q.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 11 : 29;
+    const x = 32 + Math.cos(a) * r, y = 32 + Math.sin(a) * r;
+    i ? q.lineTo(x, y) : q.moveTo(x, y);
+  }
+  q.closePath(); q.fill();
+  STARTX = new T.CanvasTexture(cv); STARTX.colorSpace = T.SRGBColorSpace;
+  SHARED.add(STARTX);
+  return STARTX;
+}
+// băng đô đỏ + sao vàng dán má cho người cưỡi xe trong đoàn (xương Head, scale 100)
+function attachFan(T, g) {
+  const head = g.getObjectByName ? g.getObjectByName('Head') : null;
+  if (!head) return;
+  const gear = new T.Group(); gear.scale.setScalar(0.01);
+  const band = new T.Mesh(new T.TorusGeometry(0.165, 0.026, 6, 18), new T.MeshLambertMaterial({ color: RED }));
+  band.rotation.x = Math.PI / 2; band.position.y = 0.115; gear.add(band);
+  const tex = starTex(T);
+  if (tex) for (const sx of [-1, 1]) {
+    const st = new T.Mesh(new T.PlaneGeometry(0.05, 0.05),
+      new T.MeshBasicMaterial({ map: tex, transparent: true, side: T.DoubleSide, depthWrite: false }));
+    st.position.set(sx * 0.07, 0.045, 0.135); st.rotation.y = -sx * 0.4;
+    gear.add(st);
+  }
+  head.add(gear);
+}
 
 // ---------------------------------------------------------------- scene bits
-// Cờ to của Minh: nửa xanh 0x0a4595, nửa đỏ đô 0xa0123c — không logo không huy hiệu.
+// Cờ to của Minh: cán dài, một lá cờ VN vẫy theo đỉnh
 function bigFlag(K) {
   const T = K.THREE, g = new T.Group();
   const pole = new T.Mesh(new T.CylinderGeometry(0.022, 0.03, 2.7, 6), new T.MeshLambertMaterial({ color: 0x9a7a4a }));
   pole.position.y = 1.35; g.add(pole);
-  const halves = [];
-  const mk = (col, cx, off) => {
-    const geo = new T.PlaneGeometry(0.6, 0.75, 6, 2);
-    const m = new T.Mesh(geo, new T.MeshLambertMaterial({ color: col, side: T.DoubleSide }));
-    m.position.set(cx, 2.25, 0); g.add(m);
-    halves.push({ geo, base: geo.attributes.position.array.slice(), off });
-  };
-  mk(0x0a4595, 0.3, 0.3); mk(0xa0123c, 0.9, 0.9);
-  return { g, halves };
+  const geo = new T.PlaneGeometry(1.2, 0.8, 8, 3);
+  geo.translate(0.6, 0, 0);   // gốc đặt ở mép cán
+  const cloth = new T.Mesh(geo, new T.MeshLambertMaterial({ map: vnTex(T), side: T.DoubleSide }));
+  cloth.position.set(0.03, 2.25, 0); g.add(cloth);
+  return { g, cloths: [{ geo, base: geo.attributes.position.array.slice(), off: 0 }] };
 }
-// cờ nhỏ cầm tay cho fan / xe trong đoàn
-function smallFlag(K, col) {
+// cờ nhỏ cầm tay cho fan / xe trong đoàn — luôn treo cao, không kéo dưới đất
+function smallFlag(K) {
   const T = K.THREE, g = new T.Group();
   const pole = new T.Mesh(new T.CylinderGeometry(0.015, 0.018, 1.5, 5), new T.MeshLambertMaterial({ color: 0xb08a5a }));
   pole.position.y = 0.75; g.add(pole);
-  const cloth = new T.Mesh(new T.PlaneGeometry(0.42, 0.28), new T.MeshLambertMaterial({ color: col, side: T.DoubleSide }));
-  cloth.position.set(0.21, 1.32, 0); g.add(cloth);
+  const geo = new T.PlaneGeometry(0.45, 0.3);
+  geo.translate(0.225, 0, 0);
+  const cloth = new T.Mesh(geo, new T.MeshLambertMaterial({ map: vnTex(T), side: T.DoubleSide }));
+  cloth.position.set(0.02, 1.32, 0); g.add(cloth);
   g.userData.cloth = cloth;
   return g;
 }
@@ -90,31 +156,36 @@ function pot(K) {
   rim.rotation.x = Math.PI / 2; rim.position.y = 0.24; g.add(rim);
   return g;
 }
-// giấy màu bắn lên — InstancedMesh dùng chung geometry, 90 tờ
-function confetti(K, n) {
+// hệ hạt InstancedMesh dùng chung: giấy màu rơi (confetti) hay pháo hoa tự sáng (additive)
+function partSys(K, n, o) {
   const T = K.THREE;
-  const im = new T.InstancedMesh(new T.PlaneGeometry(0.13, 0.2), new T.MeshBasicMaterial({ side: T.DoubleSide }), n);
+  const mat = new T.MeshBasicMaterial({ side: T.DoubleSide });
+  if (o.add) { mat.blending = T.AdditiveBlending; mat.depthWrite = false; }
+  const im = new T.InstancedMesh(new T.PlaneGeometry(o.w, o.h), mat, n);
   im.instanceMatrix.setUsage(T.DynamicDrawUsage);
   im.frustumCulled = false;
-  const cols = [0x0a4595, 0xa0123c, 0xffd166, 0x2e7d32, 0xf9a825, 0xffffff];
   const c = new T.Color(), m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v3 = new T.Vector3(), one = new T.Vector3(1, 1, 1), zero = new T.Vector3(0, 0, 0);
   const data = [];
   for (let i = 0; i < n; i++) {
-    c.setHex(cols[i % cols.length]); im.setColorAt(i, c);
-    data.push({ p: new T.Vector3(), v: new T.Vector3(), t: 0, rx: Math.random() * 6, rz: Math.random() * 6, w: 3 + Math.random() * 5 });
+    c.setHex(o.cols[i % o.cols.length]); im.setColorAt(i, c);
+    data.push({ p: new T.Vector3(), v: new T.Vector3(), t: 0, rx: Math.random() * 6, rz: Math.random() * 6, w: 3 + Math.random() * 5, life: 1 });
     m4.compose(v3.set(0, -999, 0), q.identity(), zero); im.setMatrixAt(i, m4);
   }
   if (im.instanceColor) im.instanceColor.needsUpdate = true;
   return {
     im,
-    burst(x, y, z, k) {
+    burst(x, y, z, k, spd) {
       let put = 0;
       for (let i = 0; i < n && put < k; i++) {
         const d = data[i]; if (d.t > 0) continue;
         put++;
         d.p.set(x + (Math.random() - 0.5) * 1.5, y, z + (Math.random() - 0.5) * 1.5);
-        d.v.set((Math.random() - 0.5) * 5, 3.5 + Math.random() * 4.5, (Math.random() - 0.5) * 5);
-        d.t = 2.2 + Math.random() * 1.2;
+        if (o.add) {   // pháo hoa: văng đều mọi hướng, chậm lại rồi rơi
+          const a = Math.random() * 6.28, b = Math.acos(2 * Math.random() - 1), s = (spd || 10) * (0.55 + Math.random() * 0.6);
+          d.v.set(Math.sin(b) * Math.cos(a) * s, Math.cos(b) * s * 0.7 + 3, Math.sin(b) * Math.sin(a) * s);
+        } else d.v.set((Math.random() - 0.5) * 5, 3.5 + Math.random() * 4.5, (Math.random() - 0.5) * 5);
+        d.life = o.life[0] + Math.random() * (o.life[1] - o.life[0]);
+        d.t = d.life;
       }
     },
     update(h) {
@@ -122,11 +193,13 @@ function confetti(K, n) {
       for (let i = 0; i < n; i++) {
         const d = data[i]; if (d.t <= 0) continue;
         any = true; d.t -= h;
-        d.v.y -= 5.5 * h; d.p.addScaledVector(d.v, h);
-        if (d.p.y < 0.05) { d.p.y = 0.05; d.v.set(0, 0, 0); }
+        d.v.y -= o.grav * h;
+        if (o.add) d.v.multiplyScalar(1 - 0.9 * h);
+        d.p.addScaledVector(d.v, h);
+        if (o.floor && d.p.y < 0.05) { d.p.y = 0.05; d.v.set(0, 0, 0); }
         d.rx += d.w * h; d.rz += d.w * 0.7 * h;
         q.setFromEuler(e.set(d.rx, d.rx * 0.6, d.rz));
-        const s = d.t <= 0 ? 0 : 1;
+        const s = d.t <= 0 ? 0 : (o.add ? clamp(d.t / d.life, 0.2, 1) : 1);
         m4.compose(d.p, q, s ? one : zero); im.setMatrixAt(i, m4);
         if (d.t <= 0) { m4.compose(v3.set(0, -999, 0), q.identity(), zero); im.setMatrixAt(i, m4); }
       }
@@ -134,10 +207,240 @@ function confetti(K, n) {
     },
   };
 }
+// ---------------------------------------------------------------- vòng hồ theo đường thật
+// Vòng = các nút đường thuộc ring gần hồ nhất, sắp theo góc quanh tâm hồ,
+// điểm đầu gần anchor nhất (người chơi tới từ phía đó). Không arcs tự vẽ.
+function circuit(K, lake, anchor) {
+  const city = K.ctx.city || {}, R = city.roads || null;
+  let ring = null, bd = 1e9;
+  for (const r of (R && R.rings) || []) {
+    if (!r || r.x == null || r.r == null) continue;
+    const d = Math.hypot(r.x - lake.x, r.z - lake.z);
+    if (d < bd) { bd = d; ring = r; }
+  }
+  let pts = [];
+  if (ring && R && R.nodes) for (const n of R.nodes) {
+    if (!n || typeof n.x !== 'number') continue;
+    const d = Math.hypot(n.x - ring.x, n.z - ring.z);
+    if (Math.abs(d - ring.r) <= 40) pts.push({ x: n.x, z: n.z });
+  }
+  pts.sort((p, q) => Math.atan2(p.z - lake.z, p.x - lake.x) - Math.atan2(q.z - lake.z, q.x - lake.x));
+  const out = [];
+  for (const p of pts) {
+    let ok = true;
+    for (const q of out) if (Math.hypot(p.x - q.x, p.z - q.z) < 45) { ok = false; break; }
+    if (ok) out.push(p);
+  }
+  if (out.length < 8) {   // dự phòng: ellipse quanh hồ (hiếm khi cần — đường thật luôn có ring)
+    out.length = 0;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      out.push({ x: lake.x + Math.cos(a) * (lake.rx + 60), z: lake.z + Math.sin(a) * (lake.rz + 60) });
+    }
+  }
+  let bi = 0, best = 1e9;
+  for (let i = 0; i < out.length; i++) {
+    const d = anchor ? Math.hypot(anchor.x - out[i].x, anchor.z - out[i].z) : i;
+    if (d < best) { best = d; bi = i; }
+  }
+  return out.slice(bi).concat(out.slice(0, bi));
+}
+// Thu bớt cung vòng hồ: giữ đoạn liên tục từ cp[0] phủ tối đa `max` radian quanh tâm hồ.
+// Vòng đủ Hồ Gươm ~1.6km — kể cả chạy 70km/h vẫn quá mục tiêu 40–70s (VIEC §3), nên
+// thu còn ~2/3 vòng; vẫn nhìn ra là một vòng hồ, và ghi rõ trong báo cáo.
+function trimArc(pts, lake, max) {
+  if (!pts || pts.length < 10) return pts;
+  const ang = (p) => Math.atan2(p.z - lake.z, p.x - lake.x);
+  const a0 = ang(pts[0]);
+  let d1 = ang(pts[1]) - a0;
+  while (d1 > Math.PI) d1 -= 2 * Math.PI;
+  while (d1 < -Math.PI) d1 += 2 * Math.PI;
+  const dir = d1 >= 0 ? 1 : -1;
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    let d = ang(pts[i]) - a0;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    const along = dir * d;
+    if (along < -0.05 || along > max) break;
+    out.push(pts[i]);
+  }
+  return out.length >= 10 ? out : pts;
+}
+
+// ---------------------------------------------------------------- cờ trang trí (InstancedMesh — 2 draw call cho cả trăm lá)
+// Gắn lên tường phố Cổ, cột đèn bờ hồ Gươm, cột điện; ruy cờ vắt ngang phố;
+// cột cờ tự dựng quanh Hồ Tây + dọc tuyến chuyển từ Phố Cổ ra hồ.
+function flagDecor(K, st, spot, tayP) {
+  const T = K.THREE, city = K.ctx.city || {};
+  const pts = [];    // {x,y,z,ry,s} — cloth
+  const poles = [];  // {x,z} — cột tự dựng
+  const faces = city.oqFaces || [];
+  // cờ treo tường: mỗi face một lá, lệch ngẫu nhiên theo chiều rộng
+  for (let i = 0; i < faces.length && pts.length < 130; i += 2) {
+    const f = faces[i]; if (!f || f.x == null) continue;
+    pts.push({ x: f.x + (Math.random() - 0.5) * (f.w || 8) * 0.5, y: Math.min(5.5, (f.h || 6) * 0.62), z: f.z + (f.fs || 1) * 0.25, ry: (f.fs || 1) > 0 ? 0 : Math.PI, s: 1 });
+  }
+  // ruy cờ vắt ngang phố: cặp mặt tiền đối diện nhau, khoảng cách 7–18m
+  let strings = 0;
+  for (let i = 0; i < faces.length && strings < 18; i++) {
+    const A = faces[i]; if (!A || A.fs !== 1) continue;
+    for (let j = 0; j < faces.length; j++) {
+      const B = faces[j]; if (!B || B.fs !== -1) continue;
+      const dz = B.z - A.z;
+      if (Math.abs(B.x - A.x) < 5 && dz > 7 && dz < 18) {
+        strings++;
+        const z0 = A.z + 0.4, z1 = B.z - 0.4;
+        for (let k = 1; k < 5; k++) {
+          const t = k / 5;
+          pts.push({ x: A.x, y: 5.6 - Math.sin(t * Math.PI) * 0.9, z: z0 + (z1 - z0) * t, ry: 0, s: 0.55 });
+        }
+        break;
+      }
+    }
+  }
+  // cột đèn bờ hồ Gươm + cột điện trong phố
+  let wpN = 0;
+  for (const p of city.lightsPoles || []) {
+    if (!p || p.x == null) continue;
+    if (Math.hypot(p.x, p.z) < 300) pts.push({ x: p.x, y: 4.1, z: p.z, ry: Math.atan2(p.x, p.z), s: 0.9 });
+    else if (p.wp && wpN++ % 3 === 0) pts.push({ x: p.x, y: 4.6, z: p.z, ry: Math.random() * 6.28, s: 0.85 });
+  }
+  // cột cờ quanh Hồ Tây (bờ hồ không có sẵn cột đèn đủ dày)
+  const ring = (lx, lz, rx, rz, n, a0) => {
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + a0;
+      let x = lx + Math.cos(a) * (rx + 15), z = lz + Math.sin(a) * (rz + 15);
+      const dp = K.dryPoint && K.dryPoint(x, z); if (dp) { x = dp.x; z = dp.z; }
+      poles.push({ x, z });
+      pts.push({ x, y: 4.35, z, ry: a + Math.PI / 2, s: 1 });
+    }
+  };
+  if (tayP) ring(tayP.x, tayP.z, tayP.rx || 400, tayP.rz || 330, 24, 0.13);
+  // dọc tuyến chuyển Phố Cổ → Hồ Gươm: cột cờ mỗi ~60m
+  if (st.circ0) {
+    const c0 = st.circ0[0];
+    for (let k = 1; k <= 8; k++) {
+      const t = k / 9;
+      let x = spot.x + (c0.x - spot.x) * t, z = spot.z + (c0.z - spot.z) * t;
+      const dp = K.dryPoint && K.dryPoint(x, z); if (dp) { x = dp.x; z = dp.z; }
+      poles.push({ x, z });
+      pts.push({ x, y: 4.35, z, ry: Math.random() * 6.28, s: 0.95 });
+    }
+  }
+  if (!pts.length) return;
+  const cloth = new T.InstancedMesh(new T.PlaneGeometry(0.9, 0.6), new T.MeshLambertMaterial({ map: vnTex(T), side: T.DoubleSide }), pts.length);
+  cloth.geometry.translate(0.45, 0, 0);   // treo từ mép trái
+  cloth.frustumCulled = false;
+  const m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), one = new T.Vector3();
+  pts.forEach((p, i) => {
+    q.setFromEuler(e.set(0, p.ry, (Math.random() - 0.5) * 0.3));
+    m4.compose(v.set(p.x, p.y, p.z), q, one.setScalar(p.s || 1));
+    cloth.setMatrixAt(i, m4);
+  });
+  cloth.instanceMatrix.needsUpdate = true;
+  K.ctx.scene.add(cloth); st.mine.push(cloth); st.decor = [cloth];
+  if (poles.length) {
+    const pim = new T.InstancedMesh(new T.CylinderGeometry(0.05, 0.07, 5, 6), new T.MeshLambertMaterial({ color: 0x8a8f98 }), poles.length);
+    pim.frustumCulled = false;
+    poles.forEach((p, i) => {
+      q.identity();
+      m4.compose(v.set(p.x, groundAt(K, p.x, p.z) + 2.5, p.z), q, one.set(1, 1, 1));
+      pim.setMatrixAt(i, m4);
+    });
+    pim.instanceMatrix.needsUpdate = true;
+    K.ctx.scene.add(pim); st.mine.push(pim); st.decor.push(pim);
+  }
+}
+
+// ---------------------------------------------------------------- đám đông (~30 người thật, tối đa)
+function groundAt(K, x, z) { let y = 0; try { y = K.ctx.city.groundY(x, z) || 0; } catch (e) { /* headless */ } return y; }
+function crowdPerson(K, st, x, z, shirt, flag) {
+  const p = (K.realPerson && K.realPerson(shirt, 'Dân đỏ')) || null;
+  if (!p) return null;
+  const y = groundAt(K, x, z);
+  p.position.set(x, y, z);
+  K.ctx.scene.add(p); st.mine.push(p); st.noDisp.add(p);
+  const c = { g: p, ph: Math.random() * 6.28, base: y, flag: null };
+  if (flag) {
+    const f = smallFlag(K); f.scale.setScalar(0.9); f.position.set(0.32, 0, 0.15);
+    p.add(f); c.flag = f;
+  }
+  st.crowd.push(c);
+  return c;
+}
+// cluster 3–5 người sát lề, có người vẫy cờ
+function placeCluster(K, st, cx, cz, n, withFlag) {
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * 6.28, r = 1.2 + Math.random() * 2.4;
+    let x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+    const dp = K.dryPoint && K.dryPoint(x, z); if (dp) { x = dp.x; z = dp.z; }
+    const cs = K.clearSpot && K.clearSpot(x, z, 0.8, 8); if (cs) { x = cs.x; z = cs.z; }
+    crowdPerson(K, st, x, z, k % 4 === 3 ? 0xe9e9ea : 0xd9342b, withFlag && k % 2 === 0);
+  }
+}
+function makeCrowd(K, st, spot) {
+  // Phố Cổ: 3 cluster ngay gần điểm xuất phát
+  for (let k = 0; k < 3; k++) {
+    const a = Math.random() * 6.28, r = 28 + k * 20;
+    placeCluster(K, st, spot.x + Math.cos(a) * r, spot.z + Math.sin(a) * r, 3, k === 0);
+  }
+  // Hồ Gươm: 4 cluster trên bờ hồ — đông nhất
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + 0.7;
+    placeCluster(K, st, Math.cos(a) * 258, Math.sin(a) * 218, 3, true);
+  }
+  // Hồ Tây: 3 cluster trên dải bờ hồ
+  const TK = (K.ctx.city && K.ctx.city.pois && K.ctx.city.pois.tayLake) || { x: -560, z: -620, rx: 400, rz: 330 };
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + 2.1;
+    placeCluster(K, st, TK.x + Math.cos(a) * ((TK.rx || 400) + 15), TK.z + Math.sin(a) * ((TK.rz || 330) + 15), 3, false);
+  }
+  // 4 cái nồi đặt sẵn chỗ đông
+  for (let k = 0; k < 4; k++) {
+    const c = st.crowd[(k * 7) % st.crowd.length]; if (!c) continue;
+    const pt = pot(K); pt.position.set(c.g.position.x + 0.8, c.base, c.g.position.z + 0.4);
+    K.ctx.scene.add(pt); st.mine.push(pt);
+  }
+}
+// nhảy tại chỗ + vẫy cờ; biên độ theo chặng; người bị bỏ xa >65m dịch ra trước ≥70m
+function crowdTick(K, st, h, s) {
+  const amp = st.stage === 3 ? 0.24 : st.stage >= 1 ? 0.1 : 0.05;
+  const spd = st.stage === 3 ? 7 : 4.5;
+  for (const c of st.crowd) {
+    c.ph += h * spd;
+    c.g.position.y = c.base + Math.abs(Math.sin(c.ph)) * amp;
+    if (c.flag && c.flag.userData.cloth) c.flag.userData.cloth.rotation.y = Math.sin(c.ph * 1.7) * 0.7;
+  }
+  if (st.stage === 1 || st.stage === 2) {
+    st.recT = (st.recT || 0) - h;
+    if (st.recT <= 0 && st.circ && st.circ.length) {
+      st.recT = 0.5;
+      let moved = 0;
+      for (const c of st.crowd) {
+        if (moved >= 2) break;
+        if (Math.hypot(c.g.position.x - s.x, c.g.position.z - s.z) < 65) continue;
+        const cp = st.circ[(st.ci + 1 + ((Math.random() * 2) | 0)) % st.circ.length];
+        const a = Math.random() * 6.28, r = 4 + Math.random() * 5;
+        c.g.position.x = cp.x + Math.cos(a) * r; c.g.position.z = cp.z + Math.sin(a) * r;
+        c.base = groundAt(K, c.g.position.x, c.g.position.z); c.g.position.y = c.base;
+        moved++;
+      }
+    }
+  }
+  // còi + trống + nồi + khẩu hiệu — mật độ tăng theo chặng
+  st.sndT -= h;
+  if (st.sndT <= 0) {
+    st.sndT = st.stage === 3 ? 0.55 + Math.random() * 0.3 : st.stage === 2 ? 1.6 + Math.random() : st.stage === 1 ? 2.4 + Math.random() * 1.4 : 1e9;
+    if (st.stage >= 1) {
+      const r = Math.random();
+      if (r < 0.34) drum(K); else if (r < 0.67) clang(K, 0.12); else horn(K);
+      if (st.stage === 3 || Math.random() < 0.5) shout(st, K, SHOUTS[(Math.random() * SHOUTS.length) | 0], s.x + (Math.random() - 0.5) * 24, s.z + (Math.random() - 0.5) * 24);
+    }
+  }
+}
 
 // ---------------------------------------------------------------- groups & convoy
-function groundAt(K, x, z) { let y = 0; try { y = K.ctx.city.groundY(x, z) || 0; } catch (e) { /* headless */ } return y; }
-
 // one fan group: 1–2 real people, a banging pot, hand flags, parked scooters as stand-ins
 function makeGroup(K, st, x, z, n) {
   const T = K.THREE, y = groundAt(K, x, z);
@@ -150,11 +453,11 @@ function makeGroup(K, st, x, z, n) {
     if (!p) continue;
     const a = Math.random() * 6.28;
     p.position.set(Math.cos(a) * 1.2, 0, Math.sin(a) * 1.2);
-    grp.add(p);
+    grp.add(p); st.noDisp.add(p);   // char tự dispose sau 30s không parent — đừng dispose tay
   }
   const pt = pot(K); pt.position.set(0.35, 0, 0.5); grp.add(pt);
   for (let k = 0; k < Math.min(n, 3); k++) {
-    const f = smallFlag(K, k % 2 ? 0xd9342b : 0xf6d32d);
+    const f = smallFlag(K);
     const a = Math.random() * 6.28;
     f.position.set(Math.cos(a) * 1.0, 0, Math.sin(a) * 1.0);
     grp.add(f); g.flags.push(f);
@@ -171,8 +474,10 @@ function makeGroup(K, st, x, z, n) {
 }
 function removeGroup(K, st, gr) {
   const i = st.groups.indexOf(gr); if (i >= 0) st.groups.splice(i, 1);
+  detachPeople(st, gr.grp);   // người bay ra khỏi nhóm → cast.tick dispose sau 30s
   if (gr.grp && gr.grp.parent) gr.grp.parent.remove(gr.grp);
   const mi = st.mine.indexOf(gr.grp); if (mi >= 0) st.mine.splice(mi, 1);
+  disposeDeep(K, st, gr.grp);   // pot + cờ nhỏ trong nhóm dispose tay (người & proto đã được bỏ qua)
 }
 // a convoy member that drops out becomes a wait-group right where it stood
 function dropMember(K, st) {
@@ -183,23 +488,36 @@ function dropMember(K, st) {
   disposeDeep(K, st, g);
   st.groups.push(makeGroup(K, st, x, z, 1));
 }
-// dispose everything EXCEPT geometry/material shared with the scooter templates
+// người (cast.make) có geometry/material dùng chung — char.dispose tự lo sau 30s, đừng đụng vào
+function isPerson(st, o) {
+  if (!st.noDisp) return false;
+  for (let a = o; a; a = a.parent) if (st.noDisp.has(a)) return true;
+  return false;
+}
+// gỡ người khỏi root để cast.tick tự dispose sau 30s không parent
+function detachPeople(st, root) {
+  if (!root || !st.noDisp) return;
+  for (const c of root.children.slice()) if (st.noDisp.has(c)) root.remove(c);
+}
+// dispose everything EXCEPT geometry/material/texture shared with templates or other runs
 function disposeDeep(K, st, g) {
   g.traverse((o) => {
     if (!o.isMesh && !o.isSkinnedMesh) return;
+    if (isPerson(st, o)) return;
     if (st.protoSet && (st.protoSet.has(o.geometry) || st.protoSet.has(o.material))) return;
     if (o.geometry) o.geometry.dispose();
-    if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+    if (o.material) { if (o.material.map && !SHARED.has(o.material.map)) o.material.map.dispose(); o.material.dispose(); }
     if (o.skeleton && o.skeleton.dispose) { try { o.skeleton.dispose(); } catch (e) { /* fine */ } }
   });
 }
-// every member is a real rider with a flag: no empty scooters driving themselves
+// every member is a real rider: áo đỏ (thi thoảng trắng), băng đô, sao má, cờ VN
 function addFollower(K, st, px, pz, py) {
   const i = st.foll.length;
   let g = null;
-  if (K.biker) g = K.biker({ color: SCOOT[i % SCOOT.length], shirt: SCOOT[i % SCOOT.length], tpl: i % 3 });
+  if (K.biker) g = K.biker({ color: SCOOT[i % SCOOT.length], shirt: i % 4 === 3 ? 0xe9e9ea : RED, tpl: i % 3 });
   if (!g) g = st.protos[i % st.protos.length].clone();
-  const f = smallFlag(K, i % 2 ? 0xa0123c : 0x0a4595);
+  if (g && K.THREE) attachFan(K.THREE, g);
+  const f = smallFlag(K);
   f.scale.setScalar(0.85); f.position.set(0.32, 0.55, -0.75); g.add(f);
   g.position.set(px, py, pz);
   K.ctx.scene.add(g); st.mine.push(g);
@@ -242,7 +560,7 @@ function moveFollowers(K, st, h, s) {
   for (let i = 0; i < n; i++) {
     const f = st.foll[i], g = f.g;
     let tx, tz, th;
-    if (win) {                                        // victory: ring around Minh at the corner
+    if (win) {                                        // victory: ring around the finish point
       const a = i * 2.399963, r = 5.5 + (i % 3) * 1.8;
       tx = st.homeP.x + Math.cos(a) * r; tz = st.homeP.z + Math.sin(a) * r; th = a + Math.PI / 2;
     } else {
@@ -260,6 +578,7 @@ function moveFollowers(K, st, h, s) {
     g.rotation.y += da * Math.min(1, 5 * h);
     const y = groundAt(K, g.position.x, g.position.z);
     g.position.y += (y - g.position.y) * Math.min(1, 8 * h);
+    if (win) g.position.y += Math.abs(Math.sin(st.time * 6 + i)) * 0.09;   // đoàn nhảy chân sáo tại màn kết
     if (f.flag && f.flag.userData.cloth) f.flag.userData.cloth.rotation.y = Math.sin(st.time * 7 + i) * 0.55;
   }
 }
@@ -284,7 +603,7 @@ function flagTick(K, st, h, s) {
   else { g.position.set(s.x + fz * 0.55, y + 0.8, s.z - fx * 0.55); g.scale.setScalar(0.72); }
   g.rotation.y = hd + Math.sin(st.time * 2.2) * 0.06;
   const t = st.time;
-  for (const half of st.flagH) {
+  for (const half of st.flagC) {
     const pos = half.geo.attributes.position, base = half.base;
     for (let i = 0; i < pos.count; i++) {
       const x = base[i * 3];
@@ -312,16 +631,19 @@ function tagsTick(st, h) {
     }
   }
 }
-// map flag: nearest fan group; once the convoy is full — home to the Old Quarter corner
+// ---------------------------------------------------------------- beacon theo chặng
 function beaconTick(K, st, s) {
-  let target = null, bd = 1e9;
-  for (const gr of st.groups) { const d = Math.hypot(gr.x - s.x, gr.z - s.z); if (d < bd) { bd = d; target = gr; } }
   let key, info;
-  // full convoy: home beats any leftover fan group (the pool has spare bikes,
-  // so `target` would otherwise never go null and the home beacon never show)
-  if (st.G.convoy >= GOAL) { key = 'home'; info = [{ x: st.homeP.x, z: st.homeP.z, h: 14, label: 'Về Phố Cổ' }]; }
-  else if (target) { key = 'g' + target.id; info = [{ x: target.x, z: target.z, h: 10, label: 'Nhóm fan' }]; }
-  else { key = ''; info = []; }
+  if (st.stage === 0) {
+    let target = null, bd = 1e9;
+    for (const gr of st.groups) { const d = Math.hypot(gr.x - s.x, gr.z - s.z); if (d < bd) { bd = d; target = gr; } }
+    key = target ? 'g' + target.id : '';
+    info = target ? [{ x: target.x, z: target.z, color: K.KIT.uiGold, h: 10, label: 'Nhóm fan' }] : [];
+  } else if (st.stage === 1 || st.stage === 2) {
+    const cp = st.circ[st.ci];
+    key = st.stage + ':' + st.ci;
+    info = cp ? [{ x: cp.x, z: cp.z, color: K.KIT.uiGold, h: 16, label: st.stage === 1 ? 'Vòng Hồ Gươm' : 'Vòng Hồ Tây' }] : [];
+  } else { key = 'fin'; info = []; }
   if (key !== st.bkey) { st.bkey = key; K.setBeacon(info); }
 }
 function onEv(e, st, K, s) {
@@ -334,8 +656,99 @@ function onEv(e, st, K, s) {
     clang(K, 0.1 + m * 0.05);
   } else if (e[0] === 'drop') {
     dropMember(K, st);
-    st.lastDrop = e[1];   // debug: why the tail left (stretch/crash/idle)
+    st.lastDrop = e[1];   // debug: why the tail left (crash only, stage 0)
     clang(K, 0.16);
+  }
+}
+
+// ---------------------------------------------------------------- chuyển chặng
+// đủ 20 xe → vòng Hồ Gươm theo đường thật
+function startGiom(K, st, s) {
+  st.stage = 1; st.ci = 0;
+  const LK = { x: 0, z: 0, rx: 250, rz: 210 };
+  st.circ = trimArc(circuit(K, LK, { x: s.x, z: s.z }), LK, 4.2);
+  K.cue('ĐỦ 20 XE! RA HỒ GƯƠM!', '20 bikes aboard — to Hoan Kiem Lake!', '#ffd166', 3.2, 1.3);
+  horn(K); clang(K, 0.25);
+  st.conf.burst(s.x, groundAt(K, s.x, s.z) + 2.5, s.z, 50);
+}
+// hết vòng Hồ Gươm → chuyển ra Hồ Tây
+function startTay(K, st, s) {
+  st.stage = 2; st.ci = 0;
+  const TK = st.tayP;
+  // moi neo dat bo tang Tay-Bac (~108 deg): probe l9 cho thay duong on Pho Co -> Ho Tay
+  // luon di qua noi noi phia Tay (vach 500m khong duong o ~60 deg giua hanh trinh;
+  // duong thuc te: -503,-70 -> -735,-70 -> -711,-141 -> vach ho). Neo huong Pho Co
+  // (Dong-Bac) buoc vong 230m ve tay, ton ~60s — doan chuyen 134s o l9.
+  // Cung cat con 3.2 rad (~1.3km, ~52% vong) de tong doan <= 3 phut (VIEC §3 cho
+  // thu cung du khi van la mot vong ho — ghi ro trong bao cao).
+  st.circ = trimArc(circuit(K, TK, { x: TK.x - 130, z: TK.z + 385 }), TK, 3.2);
+  K.cue('LÊN HỒ TÂY!', 'To West Lake!', '#ffd166', 3, 1.3);
+  horn(K); clang(K, 0.25);
+  st.conf.burst(s.x, groundAt(K, s.x, s.z) + 2.5, s.z, 50);
+}
+// màn hình lớn "VIỆT NAM 2 – 1 THÁI LAN" — tự sáng (MeshBasic), không phụ thuộc đèn
+function bigScreen(K) {
+  const T = K.THREE;
+  if (typeof document === 'undefined') return null;
+  const g = new T.Group();
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 300;
+  const q = cv.getContext('2d');
+  q.fillStyle = '#8f1210'; q.fillRect(0, 0, 1024, 300);
+  q.strokeStyle = '#ffd400'; q.lineWidth = 10; q.strokeRect(8, 8, 1008, 284);
+  q.fillStyle = '#ffd400'; q.textAlign = 'center'; q.textBaseline = 'middle';
+  let fs = 96; q.font = '900 ' + fs + 'px system-ui, sans-serif';
+  const txt = 'VIỆT NAM 2 – 1 THÁI LAN';
+  while (q.measureText(txt).width > 940 && fs > 40) { fs -= 4; q.font = '900 ' + fs + 'px system-ui, sans-serif'; }
+  q.fillText(txt, 512, 155);
+  const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
+  const scr = new T.Mesh(new T.PlaneGeometry(11, 3.2), new T.MeshBasicMaterial({ map: tex }));
+  scr.position.y = 9.2; g.add(scr);   // cao hơn tán cây phố: l12 cho thấy màn ở 5.4 bị lá che
+  const pm = new T.MeshLambertMaterial({ color: 0x555a63 });
+  for (const sx of [-4.6, 4.6]) { const p = new T.Mesh(new T.CylinderGeometry(0.12, 0.15, 9.2, 8), pm); p.position.set(sx, 4.6, 0); g.add(p); }
+  return g;
+}
+// hết vòng Hồ Tây → finale tại điểm cuối: màn hình lớn, pháo hoa, máy quay vòng quanh
+function startFinale(K, st, s) {
+  st.stage = 3; st.winning = true; st.winT = 0; st.G.over = 'goal';
+  K.setBeacon([]); st.bkey = 'fin';
+  K.cue('VIỆT NAM VÔ ĐỊCH!', 'VIETNAM CHAMPION!', '#ffd166', 4, 1.5);
+  horn(K); drum(K); clang(K, 0.3);
+  // điểm kết = vị trí người chơi lúc chạm cp cuối, KHÔNG phải neo đầu vòng: cung Hồ Tây
+  // chỉ 3.2 rad nên hai điểm cách nhau ~1.3km — đặt màn hình ở neo sẽ để lại khoảng trống
+  const fp = { x: s.x, z: s.z };
+  st.homeP = fp;
+  const TK = st.tayP;
+  const dx = fp.x - TK.x, dz = fp.z - TK.z, L = Math.hypot(dx, dz) || 1;
+  const sx = fp.x + (dx / L) * 15, sz = fp.z + (dz / L) * 15;   // ra phía hồ 15m so với điểm cuối
+  // orbit 0.45 rad/s trong 7.5s = 3.4 rad: đặt finA để GIỮA cú lượn (sau 1.7 rad)
+  // camera ở phía đối diện hồ nhìn ra -> màn hình + đoàn + người dân cùng một khung
+  st.finA = Math.atan2(dz, dx) + Math.PI - 1.7;
+  st.screen = bigScreen(K);
+  if (st.screen) {
+    st.screen.position.set(sx, groundAt(K, sx, sz), sz);
+    st.screen.rotation.y = Math.atan2(-dx / L, -dz / L);        // hướng về điểm cuối
+    K.ctx.scene.add(st.screen); st.mine.push(st.screen);
+    // máy quay nhìn vào điểm giữa người chơi và màn hình: cả hai nằm trong khung suốt cú lượn
+    const mx = (fp.x + sx) / 2, mz = (fp.z + sz) / 2;
+    st.finM = { x: mx, y: groundAt(K, mx, mz) + 5, z: mz };   // giữa người (~1m) và màn (9.2m)
+  }
+  st.fw = partSys(K, 150, { w: 0.5, h: 0.5, cols: [0xffff00, 0xff6a3a, 0xffffff, RED, 0xffd166], grav: 2.4, life: [1.0, 1.7], add: true });
+  K.ctx.scene.add(st.fw.im); st.mine.push(st.fw.im);
+  st.conf.burst(fp.x, groundAt(K, fp.x, fp.z) + 3, fp.z, 70);
+  // kéo đám đông còn văng vãi ra quanh điểm kết: cluster bờ hồ cách ~1km, crowdTick
+  // không dịch người ở stage 3 nữa — không thì khung hình kết là lề đường trống trơn
+  for (const c of st.crowd) {
+    if (Math.hypot(c.g.position.x - fp.x, c.g.position.z - fp.z) < 55) continue;
+    for (let k = 0; k < 8; k++) {
+      const a = Math.random() * 6.28, r = 9 + Math.random() * 9;
+      let x = fp.x + Math.cos(a) * r, z = fp.z + Math.sin(a) * r;
+      const dp = K.dryPoint && K.dryPoint(x, z); if (dp) { x = dp.x; z = dp.z; }
+      const cs = K.clearSpot && K.clearSpot(x, z, 0.8, 8); if (cs) { x = cs.x; z = cs.z; }
+      if (Math.hypot(x - fp.x, z - fp.z) > 55) continue;
+      c.g.position.x = x; c.g.position.z = z;
+      c.base = groundAt(K, x, z); c.g.position.y = c.base;
+      break;
+    }
   }
 }
 
@@ -344,17 +757,21 @@ export function init(st, def, spot, K) {
   st.mine = []; st.G = newGame(); st.over = false; st.time = 0;
   st.groups = []; st.foll = []; st.pts = []; st.arc = 0; st.tags = []; st.gid = 0;
   st.winning = false; st.winT = 0; st.lastImpT = -1; st.bkey = ''; st.shoutT = 0; st.burstT = 0;
+  st.stage = 0; st.ci = 0; st.circ = null; st.crowd = []; st.noDisp = new Set(); st.decor = [];
+  st.recT = 0; st.sndT = 2; st.finA = 0; st.finM = null; st.lx = spot.x; st.lz = spot.z;
   st.homeP = { x: spot.x, z: spot.z };
-  // công an không phạt — đi bão là lễ hội (cleanupMission tự trả heatCap về 3)
+  st.tayP = (K.ctx.city && K.ctx.city.pois && K.ctx.city.pois.tayLake) || { x: -560, z: -620, rx: 400, rz: 330 };
+  // công an không phạt — đi bão là lễ hội (cleanupMission tự trả heatCap về 3); đâm người vẫn xử như thường
   const pol = K.ctx && K.ctx.police;
   if (pol) { pol.heatCap = 0; if (pol.clear) pol.clear(); }
   // scooter templates (shared geometry) + the do-not-dispose set
   st.protos = SCOOT.slice(0, 4).map((c) => K.makeParkedScooter(c));
   st.protoSet = new Set();
   for (const p of st.protos) p.traverse((o) => { if (o.isMesh) { st.protoSet.add(o.geometry); st.protoSet.add(o.material); } });
-  const bf = bigFlag(K); st.flagG = bf.g; st.flagH = bf.halves;
+  const bf = bigFlag(K); st.flagG = bf.g; st.flagC = bf.cloths;
   K.ctx.scene.add(bf.g); st.mine.push(bf.g);
-  st.conf = confetti(K, 90); K.ctx.scene.add(st.conf.im); st.mine.push(st.conf.im);
+  st.conf = partSys(K, 90, { w: 0.13, h: 0.2, cols: [RED, 0xffff00, 0xffd166, 0xffffff], grav: 5.5, life: [2.2, 3.4], floor: true });
+  K.ctx.scene.add(st.conf.im); st.mine.push(st.conf.im);
   // fan groups: #0 near the corner, the rest scattered 40–180m around it
   const sizes = (def.params && def.params.sizes) || SIZES;
   const a0 = Math.random() * 6.28;
@@ -385,14 +802,20 @@ export function init(st, def, spot, K) {
     st.groups.push(makeGroup(K, st, x, z, sizes[i]));
   }
   st.bkey = st.groups.length ? 'g' + st.groups[0].id : '';
-  K.setBeacon(st.groups.length ? [{ x: st.groups[0].x, z: st.groups[0].z, h: 10, label: 'Nhóm fan' }] : []);
+  K.setBeacon(st.groups.length ? [{ x: st.groups[0].x, z: st.groups[0].z, color: K.KIT.uiGold, h: 10, label: 'Nhóm fan' }] : []);
+  // đám đông + cờ trang trí (cần circ0 để biết tuyến chuyển ra Hồ Gươm)
+  makeCrowd(K, st, spot);
+  st.circ0 = circuit(K, { x: 0, z: 0, rx: 250, rz: 210 }, { x: spot.x, z: spot.z });
+  flagDecor(K, st, spot, st.tayP);
 }
 export function tick(h, st, def, K) {
   if (st.over) return;
   if (K.dead() || (K.ctx.state && K.ctx.state.paused)) return;
   const s = K.ctx.player && K.ctx.player.state; if (!s) return;
-  st.time += h;
-  // hard crash: ctx.state.impact (gig.js pattern), dedupe by t
+  st.time += h; st.lx = s.x; st.lz = s.z;
+  // camera đủ xa để thấy 2–3 hàng xe sau lưng Minh
+  try { const cam = K.ctx.player.camera; if (cam && cam.dist && st.foll.length) cam.dist = Math.max(cam.dist, 9); } catch (e) { /* headless */ }
+  // hard crash: ctx.state.impact (gig.js pattern), dedupe by t — chỉ chặng gom xe mới rớt
   let crashed = false;
   const gs = K.ctx.state, imp = gs && gs.impact;
   if (imp && imp.t !== st.lastImpT) {
@@ -412,32 +835,54 @@ export function tick(h, st, def, K) {
     const d = Math.hypot(s.x - lp.x, s.z - lp.z);
     if (d > 0.7) { st.arc += d; st.pts.push({ x: s.x, z: s.z, a: st.arc }); if (st.pts.length > 900) st.pts.shift(); }
   }
-  step(st.G, h, { crashed });
+  step(st.G, h, { crashed: st.stage === 0 && crashed });
   for (const e of st.G.ev.splice(0)) onEv(e, st, K, s);
   if (st.over) return;
+  // đủ 20 xe là chuyển chặng — kiểm tra ở đây vì mile counter đã qua 20,
+  // rớt rồi gom lại không phát sự kiện 'mile' lần nữa
+  if (st.stage === 0 && st.G.convoy >= GOAL) startGiom(K, st, s);
   moveFollowers(K, st, h, s);
   groupsTick(K, st, h, s);
+  crowdTick(K, st, h, s);
   flagTick(K, st, h, s);
   st.conf.update(h);
   tagsTick(st, h);
   beaconTick(K, st, s);
-  // win: 20 bikes AND back at the Old Quarter corner — the convoy rings round Minh
-  if (!st.winning && st.G.convoy >= GOAL && Math.hypot(s.x - st.homeP.x, s.z - st.homeP.z) < 24) {
-    st.winning = true; st.winT = 0; st.G.over = 'goal';
-    horn(K); clang(K, 0.3);
-    st.conf.burst(s.x, groundAt(K, s.x, s.z) + 2.5, s.z, 60);
+  // vòng hồ: chạm checkpoint (bán kính rộng 22m) thì tiến; hết danh sách → chuyển chặng
+  if ((st.stage === 1 || st.stage === 2) && st.circ) {
+    const cp = st.circ[st.ci];
+    if (cp && Math.hypot(s.x - cp.x, s.z - cp.z) < CP_R) {
+      st.ci++;
+      horn(K);
+      if (st.ci >= st.circ.length) { if (st.stage === 1) startTay(K, st, s); else startFinale(K, st, s); }
+    }
   }
-  if (st.winning) {
+  // finale: máy quay orbit, pháo hoa, hô hiệu — 7.5s rồi kết nhiệm vụ (Enter/Space bỏ qua)
+  if (st.stage === 3) {
     st.winT += h;
-    st.shoutT -= h; st.burstT -= h;
-    if (st.shoutT <= 0) { st.shoutT = 0.9; shout(st, K, SHOUTS[(Math.random() * SHOUTS.length) | 0], st.homeP.x, st.homeP.z); }
-    if (st.burstT <= 0) { st.burstT = 0.7; st.conf.burst(st.homeP.x + (Math.random() - 0.5) * 8, groundAt(K, st.homeP.x, st.homeP.z) + 3, st.homeP.z + (Math.random() - 0.5) * 8, 26); }
-    if (st.winT > 4.6) { st.over = true; K.succeed(); }
+    const fp = st.homeP, fy = groundAt(K, fp.x, fp.z);
+    st.finA += h * 0.45;
+    const py = groundAt(K, s.x, s.z) + 1.6;
+    const fm = st.finM;   // null khi headless (khong co screen): nhìn thẳng vào người chơi
+    K.ctx.freeCam = { p: [fp.x + Math.cos(st.finA) * 17, fy + 7.5, fp.z + Math.sin(st.finA) * 17], l: fm ? [fm.x, fm.y, fm.z] : [s.x, py, s.z] };
+    st.burstT -= h;
+    if (st.burstT <= 0) {
+      st.burstT = 0.55 + Math.random() * 0.3;
+      if (st.fw) st.fw.burst(fp.x + (Math.random() - 0.5) * 80, fy + 15 + Math.random() * 12, fp.z + (Math.random() - 0.5) * 80, 45, 11);
+      st.conf.burst(fp.x + (Math.random() - 0.5) * 10, fy + 3, fp.z + (Math.random() - 0.5) * 10, 24);
+    }
+    if (st.fw) st.fw.update(h);
+    if (st.winT > 7.5) { st.over = true; K.ctx.freeCam = null; K.succeed(); }
   }
 }
 export function key(e, st, def, K) {
-  if (!e || e.repeat || e.code !== 'Space') return false;
-  if (st.over || st.winning) return false;
+  if (!e || e.repeat) return false;
+  if (st.over) return false;
+  if (st.stage === 3) {   // màn kết: Enter/Space bỏ qua
+    if (e.code === 'Space' || e.code === 'Enter') { st.winT = 99; return true; }
+    return false;
+  }
+  if (st.stage !== 0 || e.code !== 'Space') return false;
   const s = K.ctx.player && K.ctx.player.state; if (!s) return false;
   let best = null, bd = PICK_R;
   for (const gr of st.groups) { const d = Math.hypot(gr.x - s.x, gr.z - s.z); if (d < bd) { bd = d; best = gr; } }
@@ -448,7 +893,8 @@ export function key(e, st, def, K) {
   if (k > 0) {
     for (let i = 0; i < k; i++) addFollower(K, st, best.x, best.z, gy);
     if (k >= best.n) removeGroup(K, st, best); else best.n -= k;
-    for (const t of SHOUTS) shout(st, K, t, best.x, best.z);
+    shout(st, K, SHOUTS[0], best.x, best.z);
+    shout(st, K, SHOUTS[3], best.x + 3, best.z + 3);   // 2 khẩu hiệu/lần còi: 4 chữ chồng lên nhau thành nhiễu
     st.conf.burst(best.x, gy + 1.6, best.z, 22);
     snd(K, 70, 190, 0.5, 0.16, 'sawtooth');      // nhóm nổ máy nối đuôi
   } else {
@@ -460,16 +906,50 @@ export function key(e, st, def, K) {
 }
 export function hud(st, def, en) {
   const G = st.G || { convoy: 0 };
-  return en
-    ? { prog: 'Convoy ' + G.convoy + '/' + GOAL + ' bikes', bar: G.convoy / GOAL }
-    : { prog: 'Đoàn ' + G.convoy + '/' + GOAL + ' xe', bar: G.convoy / GOAL };
+  if (st.stage === 1 || st.stage === 2) {
+    const n = (st.circ && st.circ.length) || 1, frac = clamp(st.ci / n, 0, 1);
+    const name = st.stage === 1 ? (en ? 'Hoan Kiem ' : 'Hồ Gươm ') : (en ? 'West Lake ' : 'Hồ Tây ');
+    return { obj: st.stage === 1 ? (en ? OBJ1E : OBJ1) : (en ? OBJ2E : OBJ2), prog: name + Math.round(frac * 100) + '%', bar: frac };
+  }
+  if (st.stage === 3) return { obj: en ? OBJ2E : OBJ2, prog: en ? 'VIETNAM CHAMPION!' : 'VIỆT NAM VÔ ĐỊCH!', bar: 1 };
+  let near = -1;
+  for (const gr of st.groups || []) {
+    const d = Math.hypot(gr.x - st.lx, gr.z - st.lz);
+    if (near < 0 || d < near) near = d;
+  }
+  const base = en ? 'Convoy ' + G.convoy + '/' + GOAL + ' bikes' : 'Đoàn ' + G.convoy + '/' + GOAL + ' xe';
+  const suf = near >= 0 ? (en ? ' · nearest ' + Math.round(near) + ' m' : ' · nhóm gần nhất ' + Math.round(near) + ' m') : '';
+  return { obj: en ? OBJ0E : OBJ0, prog: base + suf, bar: G.convoy / GOAL };
+}
+// dọn sạch: gỡ hết khỏi scene, dispose phần tự tạo (giữ geometry/material dùng chung)
+function disposeMine(K, st) {
+  for (const m of st.mine || []) {
+    if (!m) continue;
+    if (st.noDisp && st.noDisp.has(m)) continue;   // người: char.dispose tự lo sau 30s
+    m.traverse((o) => {
+      if (!o.isMesh && !o.isSkinnedMesh) return;
+      if (isPerson(st, o)) return;
+      if (st.protoSet && (st.protoSet.has(o.geometry) || st.protoSet.has(o.material))) return;
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) { if (o.material.map && !SHARED.has(o.material.map)) o.material.map.dispose(); o.material.dispose(); }
+      if (o.skeleton && o.skeleton.dispose) { try { o.skeleton.dispose(); } catch (e) { /* fine */ } }
+    });
+  }
 }
 export function end(st, def, K) {
   st.over = true;
   K.setBeacon([]);   // like the other tro_* addons: no stray flag left on the map after the mission
+  try { K.ctx.freeCam = null; } catch (e) { /* headless */ }
+  for (const c of st.crowd || []) {   // cờ của người: dispose tay, người để char.dispose tự lo
+    if (c.flag) disposeDeep(K, st, c.flag);
+    if (c.g && c.g.parent) c.g.parent.remove(c.g);
+  }
+  for (const gr of st.groups || []) detachPeople(st, gr.grp);   // gỡ người nhóm fan khỏi scene graph
+  disposeMine(K, st);
   for (const m of st.mine || []) if (m && m.parent) m.parent.remove(m);
   st.mine = []; st.foll = []; st.groups = []; st.tags = []; st.protos = []; st.protoSet = null;
-  st.flagG = null; st.flagH = null; st.conf = null;
+  st.crowd = []; st.noDisp = new Set(); st.decor = []; st.circ = null; st.circ0 = null;
+  st.flagG = null; st.flagC = null; st.conf = null; st.fw = null; st.screen = null; st.winning = false; st.stage = 0;
   try { K.ctx.player.camera.snap = true; } catch (e) { /* headless */ }
 }
 export const troDibao = { init, tick, hud, key, end };
