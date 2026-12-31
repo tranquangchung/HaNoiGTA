@@ -7,6 +7,7 @@
 // and that cop's cell is now visible. Reach the back gate (row 0) to win. No losing.
 // The board is generated VERIFIED: the start cell is 0 and a no-guess path to the back
 // gate always exists (the logic solver below proves it — rules are pure, node-testable).
+import { HINH20 } from './hinh_m20.js';
 export const COLS = 8, ROWS = 9, MINES = 12, CELL = 1.7;
 export const START_R = ROWS - 1, START_C = 3;
 const N8 = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
@@ -230,33 +231,7 @@ function snd(K, f0, f1, t, v, type) {
   } catch (e) { /* no audio */ }
 }
 // ---------------------------------------------------------------- scene helpers
-const NUMC = { 1: '#3ddc6a', 2: '#ffd23e', 3: '#ff5252' };
-const NUMM = {};
-function numMat(T, n) {                                   // big painted floor number, cached
-  const k = String(n);
-  if (NUMM[k]) return NUMM[k];
-  if (typeof document === 'undefined' || !document.createElement) return null;
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
-  const g2 = cv.getContext('2d');
-  g2.font = 'bold 108px system-ui, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
-  g2.lineWidth = 14; g2.strokeStyle = '#1a1e26'; g2.strokeText(k, 64, 70);
-  g2.fillStyle = NUMC[k] || '#ff5252'; g2.fillText(k, 64, 70);
-  NUMM[k] = new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, depthWrite: false });
-  return NUMM[k];
-}
-const SIGNS = {};
-function signMat(T, text) {
-  if (SIGNS[text]) return SIGNS[text];
-  if (typeof document === 'undefined' || !document.createElement) return null;
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 112;
-  const g2 = cv.getContext('2d');
-  g2.fillStyle = 'rgba(26,30,40,.92)'; g2.fillRect(0, 0, 512, 112);
-  g2.strokeStyle = '#d8cfae'; g2.lineWidth = 8; g2.strokeRect(4, 4, 504, 104);
-  g2.font = 'bold 62px system-ui, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
-  g2.fillStyle = '#fff'; g2.fillText(text, 256, 60);
-  SIGNS[text] = new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true });
-  return SIGNS[text];
-}
+// floor numbers, gate signs, market scenery and footprints live in hinh_m20.js (visual layer)
 const cellX = (st, c) => st.sx + (c - (COLS - 1) / 2) * CELL;
 const cellZ = (st, r) => st.sz + (r - (ROWS - 1) / 2) * CELL;
 export function init(st, def, spot, K) {
@@ -269,7 +244,7 @@ export function init(st, def, spot, K) {
   spot = { x: lake.x + Math.cos(0.25) * 318, z: lake.z + Math.sin(0.25) * 318 };
   let y = 0; try { y = K.ctx.city.groundY(spot.x, spot.z) || 0; } catch (e) { y = 0; }
   st.y = y; st.sx = spot.x; st.sz = spot.z;
-  const rnd = st.G.rnd, W = COLS * CELL, D = ROWS * CELL, add = (g) => { K.ctx.scene.add(g); st.mine.push(g); return g; };
+  const rnd = st.G.rnd, W = COLS * CELL, D = ROWS * CELL, add = (g) => { K.ctx.scene.add(g); st.mine.push(g); if (st.tag20) g.userData.h20 = 1; return g; };
   const yard = new T.Mesh(new T.BoxGeometry(27, 0.3, 28), new T.MeshLambertMaterial({ color: 0x8d8578 })); yard.position.set(spot.x, y - 0.13, spot.z); add(yard);
   // chalk grid: thin quads so the lines survive from the high camera
   const gw = 0.055, pos = [];
@@ -286,7 +261,7 @@ export function init(st, def, spot, K) {
   const coverDefs = [
     [new T.CylinderGeometry(0.68, 0.55, 0.2, 14), 0xc09254, 0.10],  // thúng
     [new T.CylinderGeometry(0.5, 0.4, 0.55, 12), 0x7d9a58, 0.275],  // sọt rau
-    [new T.BoxGeometry(0.78, 0.62, 0.56), 0xcbbfa2, 0.31],          // bao tải
+    [(() => { const g = new T.SphereGeometry(0.4, 10, 8); g.scale(1.05, 0.78, 0.82); return g; })(), 0xcbbfa2, 0.31],  // bao tải (bulged sack, not a box)
     [new T.CylinderGeometry(0.6, 0.46, 0.34, 14), 0x607d8b, 0.17],  // chậu cá úp
   ];
   const counts = [0, 0, 0, 0], kinds = new Uint8Array(COLS * ROWS);
@@ -298,54 +273,34 @@ export function init(st, def, spot, K) {
   };
   st.setI = setI;
   const covMesh = coverDefs.map((d, t) => {
-    const mesh = new T.InstancedMesh(d[0], new T.MeshLambertMaterial({ color: d[1] }), Math.max(1, counts[t]));
+    const mesh = new T.InstancedMesh(d[0], HINH20.coverMat(T, t), Math.max(1, counts[t]));
     mesh.position.set(spot.x, y, spot.z); add(mesh); mesh.userData.h = d[2]; return mesh;
   });
   const slotOf = [0, 0, 0, 0]; st.cov = [];
   for (let i = 0; i < COLS * ROWS; i++) {
     const t = kinds[i], mesh = covMesh[t], sl = slotOf[t]++;
     const rx = cellX(st, COL(i)) - spot.x, rz = cellZ(st, ROW(i)) - spot.z;
-    setI(mesh, sl, rx, mesh.userData.h, rz, rnd() * 6.28, 0.92 + rnd() * 0.16);
-    st.cov.push({ m: mesh, s: sl });
+    const ry0 = rnd() * 6.28, sc0 = 0.92 + rnd() * 0.16;
+    setI(mesh, sl, rx, mesh.userData.h, rz, ry0, sc0);
+    st.cov.push({ m: mesh, s: sl, t, x: rx, z: rz, h: mesh.userData.h, ry: ry0, sc: sc0 });
   }
-  // opened floor tiles (shown as cells open)
+  st.tag20 = true;                                // tag my visual layer for perf A/B
+  HINH20.contents(st, K, add, spot, y, T, rnd);   // produce heaped on sọt/chậu covers
+  // opened floor tiles (shown as cells open): swept-worn concrete, not black holes
   const tileGeo = new T.PlaneGeometry(CELL - 0.1, CELL - 0.1); tileGeo.rotateX(-Math.PI / 2);
-  st.tiles = new T.InstancedMesh(tileGeo, new T.MeshLambertMaterial({ color: 0x3a352c, transparent: true, opacity: 0.78, depthWrite: false }), COLS * ROWS);
+  st.tiles = new T.InstancedMesh(tileGeo, HINH20.wornMat(T), COLS * ROWS);
   st.tiles.position.set(spot.x, y + 0.045, spot.z); add(st.tiles);
   for (let i = 0; i < COLS * ROWS; i++) setI(st.tiles, i, cellX(st, COL(i)) - spot.x, 0, cellZ(st, ROW(i)) - spot.z, 0, 0);
-  st.decalG = new T.PlaneGeometry(1.15, 1.15); st.decalG.rotateX(-Math.PI / 2);
-  // gates
-  const gate = (z, text) => {
-    for (const sx2 of [-1.5, 1.5]) {
-      const p2 = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 1.7, 8), new T.MeshLambertMaterial({ color: 0x6b4a2a }));
-      p2.position.set(spot.x + sx2, y + 0.85, spot.z + z); add(p2);
-    }
-    const sm = signMat(T, text);
-    if (sm) { const sg = new T.Mesh(new T.PlaneGeometry(2.9, 0.62), sm); sg.position.set(spot.x, y + 1.75, spot.z + z); add(sg); }
-  };
-  gate(-D / 2 - 0.55, 'CỔNG SAU'); gate(D / 2 + 0.55, 'CỔNG TRƯỚC');
-  // stalls ringing the yard + vendors watching
-  const AWN = [0xc0392b, 0x2980b9, 0x27ae60, 0xf39c12, 0x8e44ad, 0x16a085];
-  const stall = (x, z, ci) => {
-    const g = new T.Group();
-    const base = new T.Mesh(new T.BoxGeometry(2.6, 0.85, 1.3), new T.MeshLambertMaterial({ color: 0x8a6238 }));
-    base.position.y = 0.425; g.add(base);
-    const aw = new T.Mesh(new T.BoxGeometry(2.9, 0.08, 1.75), new T.MeshLambertMaterial({ color: AWN[ci % 6] }));
-    aw.position.y = 1.9; g.add(aw);
-    g.position.set(x, y, z); g.rotation.y = Math.atan2(spot.x - x, spot.z - z); add(g);
-  };
-  for (let i = 0; i < 4; i++) { stall(spot.x - (W / 2 + 2.3), spot.z - 5.1 + i * 3.4, i); stall(spot.x + (W / 2 + 2.3), spot.z - 5.1 + i * 3.4, i + 2); }
-  for (const dx2 of [-5.4, -1.8, 1.8, 5.4]) stall(spot.x + dx2, spot.z - (D / 2 + 2.3), dx2 > 0 ? 1 : 4);
-  const VS = [0xb5523b, 0x4fa36b, 0x8a6fd1, 0xd8a13a, 0x3b8fd8, 0xc05a8a];
-  const ven = [[-(W / 2 + 1.1), -3.4], [-(W / 2 + 1.1), 1.0], [W / 2 + 1.1, -3.4], [W / 2 + 1.1, 1.0], [-3.4, -(D / 2 + 1.1)], [3.4, -(D / 2 + 1.1)]];
-  ven.forEach((v, i2) => {
-    const g = (K.realPerson && K.realPerson(VS[i2], '')) || new T.Group();
-    g.position.set(spot.x + v[0], y, spot.z + v[1]); g.rotation.y = Math.atan2(-v[0], -v[1]); add(g);
-  });
+  st.decalG = new T.PlaneGeometry(1.5, 1.5); st.decalG.rotateX(-Math.PI / 2);
+  HINH20.footInit(st, K, add, T);                 // footprint decals on opened cells
+  HINH20.gates(st, K, add, spot, y, D, T);        // posts, beam, signs, tarp roofs
+  HINH20.ring(st, K, add, spot, y, W, D, T, rnd); // market ring: stalls, houses, vendors, cat, flags
+  st.tag20 = false;
   // the twelve: real policemen, sunk under their covers until somebody finds them
   st.cops = new Map();
   for (let i = 0; i < COLS * ROWS; i++) if (st.G.mines[i]) {
     const g = (K.realPerson && K.realPerson(0xc9a227, 'anh Phong')) || new T.Group();
+    HINH20.stand0(g);
     g.visible = false; g.position.set(cellX(st, COL(i)), y - 1.9, cellZ(st, ROW(i))); add(g); st.cops.set(i, { g, up: 0, on: false });
   }
   // the basket of fish on Minh's head
@@ -353,8 +308,9 @@ export function init(st, def, spot, K) {
   bm(new T.CylinderGeometry(0.36, 0.27, 0.2, 14), 0xb9823f, 0, 0, 0);
   for (let i = 0; i < 4; i++) { const f = bm(new T.SphereGeometry(0.12, 8, 6), 0xaebfcc, (i - 1.5) * 0.14, 0.13, (i % 2) * 0.1 - 0.05); f.scale.set(0.6, 0.6, 2); f.rotation.y = i; }
   add(bk);
-  // high oblique camera over the whole yard (front gate near, back gate far)
-  st.camB = { p: [spot.x, y + 16, spot.z + 10.5], l: [spot.x, y, spot.z + 0.6] };
+  // oblique camera over the yard, easing toward the player row so Minh reads ~1/8 of screen
+  st.camB = { p: [spot.x, y + 7.0, spot.z + 10.1], l: [spot.x, y + 0.3, spot.z] };
+  st.camZ = st.camB.p[2]; st.rowCur = ROWS - 1;
   st.cam = { p: st.camB.p.slice(), l: st.camB.l.slice(), matphuc: true };
   K.ctx.freeCam = st.cam;
   K.setBeacon([]);
@@ -363,12 +319,13 @@ export function init(st, def, spot, K) {
   place(st, K);
 }
 function showOpen(st, K, j) {
-  const T = K.THREE, c = st.cov[j];
-  if (c && c.m) st.setI(c.m, c.s, cellX(st, COL(j)) - st.sx, c.m.userData.h, cellZ(st, ROW(j)) - st.sz, 0, 0);
+  const T = K.THREE;
+  HINH20.coverOpen(st, j);
   if (st.tiles) st.setI(st.tiles, j, cellX(st, COL(j)) - st.sx, 0, cellZ(st, ROW(j)) - st.sz, 0, 1);
+  HINH20.footSet(st, j, cellX(st, COL(j)), cellZ(st, ROW(j)));
   const n = st.G.num[j];
   if (n > 0 && st.decalG) {
-    const mat = numMat(T, n);
+    const mat = HINH20.chalkMat(T, n);
     if (mat) { const d = new T.Mesh(st.decalG, mat); d.position.set(cellX(st, COL(j)), st.y + 0.075, cellZ(st, ROW(j))); d.renderOrder = 3; K.ctx.scene.add(d); st.mine.push(d); }
   }
 }
@@ -403,6 +360,7 @@ function keys(st, K) {
 export function tick(h, st, def, K) {
   if (st.over || K.dead() || (K.ctx.state && K.ctx.state.paused)) return;
   st.time += h;
+  HINH20.ambient(st, K, h);
   if (K.ctx.freeCam !== st.cam) K.ctx.freeCam = st.cam;
   const G = st.G;
   // player hop animation (also carries the startled hop back to the front gate)
@@ -445,6 +403,12 @@ export function tick(h, st, def, K) {
       snd(K, 520, 1040, 0.3, 0.15, 'triangle');
     }
   }
+  // ease the camera toward the player row so Minh reads ~1/8 of the screen at every row
+  st.rowCur += (ROW(G.pos) - st.rowCur) * Math.min(1, h * 3);
+  const pz = st.sz + (st.rowCur - (ROWS - 1) / 2) * CELL;
+  const cz = pz + 10.1;                                   // fixed 10.1 m behind the row: Minh >= 1/9 screen
+  st.camZ += (cz - st.camZ) * Math.min(1, h * 3);
+  st.camB.p[2] = st.camZ; st.camB.l[2] = st.camZ - 10.1;  // fixed pitch ~34deg, follows the row
   st.shake = Math.max(0, st.shake - h * 1.5);
   const sh = st.shake * 0.13;
   st.cam.p[0] = st.camB.p[0] + Math.sin(st.time * 47) * sh; st.cam.p[1] = st.camB.p[1] + Math.sin(st.time * 39) * sh * 0.6; st.cam.p[2] = st.camB.p[2];
@@ -460,6 +424,7 @@ export function end(st, def, K) {
   st.over = true; if (st.off) st.off(); st.off = () => {};
   if (K.ctx.freeCam && K.ctx.freeCam.matphuc) K.ctx.freeCam = null;
   for (const m of [...(st.mine || [])]) if (m.parent) m.parent.remove(m);
+  HINH20.dispose(st, K);
   st.mine = []; st.anim = null; st.cops = new Map();
   const ps = K.ctx.player && K.ctx.player.state;
   if (ps && !ps.dead && st.back && Math.hypot(ps.x - st.sx, ps.z - st.sz) < 14) { try { K.ctx.player.teleport(st.back.x, st.back.z, st.back.h); } catch (e) { /* headless */ } }

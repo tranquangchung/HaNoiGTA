@@ -321,10 +321,10 @@ export const CHAPTER = {
         { sp: 'Phế Lu', vi: 'Ở lên trời! Em xây cho anh mười hai tầng!' },
       ],
       objective: {
-        vi: 'Tầng nhà đu qua đu lại, bấm Space để thả cho khớp tầng dưới. Thả lệch thì nhà nghiêng, trượt quá 3 tầng là xây lại.',
-        en: 'The floor swings back and forth — press Space to drop it onto the one below. A sloppy drop tilts the house; slip more than 3 times and you rebuild.',
+        vi: 'Tầng nhà đu qua đu lại, bấm Space để thả cho khớp tầng dưới. Thả lệch thì nhà nghiêng, trượt quá 2 tầng là xây lại.',
+        en: 'The floor swings back and forth — press Space to drop it onto the one below. A sloppy drop tilts the house; slip more than 2 times and you rebuild.',
       },
-      params: { floors: 12, missMax: 3 },
+      params: { floors: 12, missMax: 2 },
       success: [
         { sp: 'Phế Lu', vi: 'Đẹp quá! Mười hai tầng! Cả phố không ai cao bằng!' },
         { sp: 'Minh', vi: 'Mà cầu thang đâu hả anh?' },

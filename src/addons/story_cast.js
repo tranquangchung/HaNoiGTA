@@ -20,6 +20,7 @@ const CAST = {
   'Lớp trưởng': { tpl: 4, shirt: 0x2f5d9b, pants: 0x20262f, hair: BLACK },
   'Anh khách': { tpl: 4, shirt: 0x3a4454, pants: 0x20262f, hair: BLACK, add: ['bag'] },
   'Anh shipper': { tpl: 0, shirt: 0x2fa866, pants: 0x2b2f38, add: ['helmet'], cap: 0x2fa866 },
+  'Thợ cần cẩu': { tpl: 5, shirt: 0xf2a03a, pants: 0x2b3a4a },   // tpl 5 wears a hard hat
   'Tùng': { tpl: 3, shirt: 0x3fa34d, pants: 0x1b1e26, hair: 0xe04b3a },
   'Cô ấy': { tpl: 7, shirt: 0xf7a8c4, pants: 0xf5f0ea, hair: 0x2a1a14 },
   'Cô bán hàng': { tpl: 6, shirt: 0x2f9e8f, pants: 0x2c2c34, hair: BLACK },

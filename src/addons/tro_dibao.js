@@ -3,6 +3,7 @@
 // (1) một vòng Hồ Gươm theo checkpoint đường thật; (2) chuyển hướng + một vòng
 // Hồ Tây; (3) màn kết tại điểm cuối: màn hình lớn, pháo hoa, vòng quanh máy quay.
 // Rules thuần ở đầu, test được bằng node.
+import { garlands, banners, tayDecor } from './hinh_m22.js';
 export const GOAL = 20;
 export const PICK_R = 16;                 // mét — dưới này bấm Space rủ được
 export const MILES = [5, 10, 15, 20];
@@ -385,27 +386,53 @@ function makeCrowd(K, st, spot) {
     const a = Math.random() * 6.28, r = 28 + k * 20;
     placeCluster(K, st, spot.x + Math.cos(a) * r, spot.z + Math.sin(a) * r, 3, k === 0);
   }
-  // Hồ Gươm: 4 cluster trên bờ hồ — đông nhất
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * Math.PI * 2 + 0.7;
+  // Hồ Gươm: 6 cluster trên bờ hồ — đông nhất (VIEC r2 §1: ≥12 người sát hai lề đường)
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.7;
     placeCluster(K, st, Math.cos(a) * 258, Math.sin(a) * 218, 3, true);
   }
-  // Hồ Tây: 3 cluster trên dải bờ hồ
+  // Hồ Tây: 5 cluster trên dải bờ hồ — tổng 42 người thật
   const TK = (K.ctx.city && K.ctx.city.pois && K.ctx.city.pois.tayLake) || { x: -560, z: -620, rx: 400, rz: 330 };
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * Math.PI * 2 + 2.1;
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2 + 2.1;
     placeCluster(K, st, TK.x + Math.cos(a) * ((TK.rx || 400) + 15), TK.z + Math.sin(a) * ((TK.rz || 330) + 15), 3, false);
   }
-  // 4 cái nồi đặt sẵn chỗ đông
-  for (let k = 0; k < 4; k++) {
-    const c = st.crowd[(k * 7) % st.crowd.length]; if (!c) continue;
+  // 6 cái nồi gắn với 6 người trong đám đông — dời cùng nhau khi đám đông dịch ra trước
+  st.pots = [];
+  for (let k = 0; k < 6; k++) {
+    const ci = (k * 7) % st.crowd.length;
+    const c = st.crowd[ci]; if (!c) continue;
     const pt = pot(K); pt.position.set(c.g.position.x + 0.8, c.base, c.g.position.z + 0.4);
-    K.ctx.scene.add(pt); st.mine.push(pt);
+    K.ctx.scene.add(pt); st.mine.push(pt); st.pots.push({ pt, ci });
   }
 }
-// nhảy tại chỗ + vẫy cờ; biên độ theo chặng; người bị bỏ xa >65m dịch ra trước ≥70m
+// VIEC r2 §1: trải đám đông dọc tuyến phía trước — so le hai lề, cách tim đường
+// 5.5–8m (đoàn xe rộng nhất 2.2m nên không ai đứng vào làn xe chạy).
+function curtainPlace(K, st, c, ci, ahead) {
+  const P = st.circ; if (!P || !P.length) return;
+  const m = P.length;
+  const i0 = (st.ci + ahead) % m;
+  const node = P[i0], nxt = P[(i0 + 1) % m];
+  let dx = nxt.x - node.x, dz = nxt.z - node.z;
+  const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+  const side = c.side || 1;
+  const lat = 5.5 + Math.random() * 2.5;
+  const along = (Math.random() - 0.5) * 7;
+  let x = node.x - dz * side * lat + dx * along;
+  let z = node.z + dx * side * lat + dz * along;
+  const dp = K.dryPoint && K.dryPoint(x, z); if (dp) { x = dp.x; z = dp.z; }
+  const cs = K.clearSpot && K.clearSpot(x, z, 0.8, 12); if (cs) { x = cs.x; z = cs.z; }
+  c.g.position.x = x; c.g.position.z = z;
+  c.base = groundAt(K, x, z); c.g.position.y = c.base;
+  c.g.rotation.y = Math.atan2(node.x - x, node.z - z);   // nhìn ra đường — cast tự đánh dấu own
+  for (const p of st.pots || []) if (p.ci === ci) p.pt.position.set(x + 0.7, c.base, z + 0.35);
+}
+function curtainCrowd(K, st) {
+  st.crowd.forEach((c, i) => { c.side = i % 2 ? 1 : -1; curtainPlace(K, st, c, i, i % 7); });
+}
+// nhảy tại chỗ + vẫy cờ; biên độ theo chặng; người bị bỏ xa >75m dịch ra trước (VIEC r2 §1)
 function crowdTick(K, st, h, s) {
-  const amp = st.stage === 3 ? 0.24 : st.stage >= 1 ? 0.1 : 0.05;
+  const amp = st.stage === 3 ? 0.24 : st.stage >= 1 ? 0.14 : 0.05;
   const spd = st.stage === 3 ? 7 : 4.5;
   for (const c of st.crowd) {
     c.ph += h * spd;
@@ -415,17 +442,14 @@ function crowdTick(K, st, h, s) {
   if (st.stage === 1 || st.stage === 2) {
     st.recT = (st.recT || 0) - h;
     if (st.recT <= 0 && st.circ && st.circ.length) {
-      st.recT = 0.5;
+      st.recT = 0.45;
       let moved = 0;
-      for (const c of st.crowd) {
-        if (moved >= 2) break;
-        if (Math.hypot(c.g.position.x - s.x, c.g.position.z - s.z) < 65) continue;
-        const cp = st.circ[(st.ci + 1 + ((Math.random() * 2) | 0)) % st.circ.length];
-        const a = Math.random() * 6.28, r = 4 + Math.random() * 5;
-        c.g.position.x = cp.x + Math.cos(a) * r; c.g.position.z = cp.z + Math.sin(a) * r;
-        c.base = groundAt(K, c.g.position.x, c.g.position.z); c.g.position.y = c.base;
+      st.crowd.forEach((c, ci) => {
+        if (moved >= 3) return;
+        if (Math.hypot(c.g.position.x - s.x, c.g.position.z - s.z) < 75) return;
+        curtainPlace(K, st, c, ci, (Math.random() * 6) | 0);
         moved++;
-      }
+      });
     }
   }
   // còi + trống + nồi + khẩu hiệu — mật độ tăng theo chặng
@@ -527,8 +551,10 @@ function addFollower(K, st, px, pz, py) {
 // sees them, the others fill rows of three close behind. back < 0 = ahead of him.
 export function seat(i) {
   if (i < 6) return { back: -[1.5, 1.5, 5, 5, 8.5, 8.5][i], lat: (i % 2 ? 1 : -1) * [2.1, 2.1, 1.5, 1.5, 2.2, 2.2][i] };
-  const k = i - 6, row = Math.floor(k / 3);
-  return { back: 3.2 + row * 2.9 + (k % 3 === 1 ? 0.9 : 0), lat: (k % 3 - 1) * 1.7 };
+  // VIEC r2 §6: đoàn sau đi hai hàng so le (±1.7m hai bên tim, hàng sau lệch 1.2m) —
+  // không ai đè lên ai, không cắt ngang nhau
+  const k = i - 6, col = k % 2, row = (k / 2) | 0;
+  return { back: 3.0 + row * 2.4 + (col ? 1.2 : 0), lat: (col ? 1 : -1) * 1.7 };
 }
 // point on the trail `lat` metres to the side, at cumulative arc a0
 function slotAt(st, a0, lat) {
@@ -667,6 +693,11 @@ function startGiom(K, st, s) {
   st.stage = 1; st.ci = 0;
   const LK = { x: 0, z: 0, rx: 250, rz: 210 };
   st.circ = trimArc(circuit(K, LK, { x: s.x, z: s.z }), LK, 4.2);
+  // VIEC r2 §2: dây cờ + dây đèn + băng rôn vắt ngang đường; §1: trải dân hai lề
+  garlands(K, st, st.circ, { gap: 27 });
+  banners(K, st, st.circ, [0.28, 0.52, 0.78]);
+  st.lakeP = LK;
+  curtainCrowd(K, st);
   K.cue('ĐỦ 20 XE! RA HỒ GƯƠM!', '20 bikes aboard — to Hoan Kiem Lake!', '#ffd166', 3.2, 1.3);
   horn(K); clang(K, 0.25);
   st.conf.burst(s.x, groundAt(K, s.x, s.z) + 2.5, s.z, 50);
@@ -682,6 +713,11 @@ function startTay(K, st, s) {
   // Cung cat con 3.2 rad (~1.3km, ~52% vong) de tong doan <= 3 phut (VIEC §3 cho
   // thu cung du khi van la mot vong ho — ghi ro trong bao cao).
   st.circ = trimArc(circuit(K, TK, { x: TK.x - 130, z: TK.z + 385 }), TK, 3.2);
+  // VIEC r2 §2+§3: dây cờ/dây đèn trên tuyến Hồ Tây + quán nước, xe máy, nhà có cửa sổ sáng
+  garlands(K, st, st.circ, { gap: 28 });
+  tayDecor(K, st, st.circ, TK);
+  st.lakeP = TK;
+  curtainCrowd(K, st);
   K.cue('LÊN HỒ TÂY!', 'To West Lake!', '#ffd166', 3, 1.3);
   horn(K); clang(K, 0.25);
   st.conf.burst(s.x, groundAt(K, s.x, s.z) + 2.5, s.z, 50);
@@ -719,36 +755,53 @@ function startFinale(K, st, s) {
   st.homeP = fp;
   const TK = st.tayP;
   const dx = fp.x - TK.x, dz = fp.z - TK.z, L = Math.hypot(dx, dz) || 1;
-  const sx = fp.x + (dx / L) * 15, sz = fp.z + (dz / L) * 15;   // ra phía hồ 15m so với điểm cuối
-  // orbit 0.45 rad/s trong 7.5s = 3.4 rad: đặt finA để GIỮA cú lượn (sau 1.7 rad)
-  // camera ở phía đối diện hồ nhìn ra -> màn hình + đoàn + người dân cùng một khung
-  st.finA = Math.atan2(dz, dx) + Math.PI - 1.7;
+  // VIEC r2 §4: tìm chỗ MỞ — màn hình đặt nơi không tán cây che, máy quay đứng được
+  // phía đối diện; thử 16 hướng quanh điểm cuối, không đạt thì dùng phương án cũ (ra hồ 15m)
+  let sc = null;
+  for (let k = 0; k < 16 && !sc; k++) {
+    const a = (k / 16) * 6.2832 + 0.21, r = 17 + (k % 3) * 4;
+    let x = fp.x + Math.cos(a) * r, z = fp.z + Math.sin(a) * r;
+    const dp = K.dryPoint && K.dryPoint(x, z); if (dp) { x = dp.x; z = dp.z; }
+    if (Math.hypot(x - fp.x, z - fp.z) > r + 6) continue;          // dryPoint kéo ra quá xa → bỏ
+    if (K.clearSpot && !K.clearSpot(x, z, 9, 34)) continue;        // rộng 9m không cây/collider
+    const cx = fp.x - Math.cos(a) * 17, cz = fp.z - Math.sin(a) * 17;   // chỗ máy quay
+    const cd = K.dryPoint && K.dryPoint(cx, cz);
+    if (cd && Math.hypot(cd.x - cx, cd.z - cz) > 6) continue;
+    if (K.clearSpot && !K.clearSpot(cx, cz, 3, 12)) continue;
+    sc = { x, z, a };
+  }
+  if (!sc) sc = { x: fp.x + (dx / L) * 15, z: fp.z + (dz / L) * 15, a: Math.atan2(dz, dx) };
+  // orbit 0.45 rad/s trong 7.5s = 3.4 rad: finA bắt đầu phía đối diện màn (sau 1.7 rad)
+  // camera nhìn ra -> màn hình + đoàn + người dân cùng một khung, không tán cây che
+  st.finA = sc.a + Math.PI - 1.7;
   st.screen = bigScreen(K);
   if (st.screen) {
-    st.screen.position.set(sx, groundAt(K, sx, sz), sz);
-    st.screen.rotation.y = Math.atan2(-dx / L, -dz / L);        // hướng về điểm cuối
+    st.screen.scale.setScalar(1.5);   // VIEC r2 §4: to hơn 1.5 lần
+    st.screen.position.set(sc.x, groundAt(K, sc.x, sc.z), sc.z);
+    st.screen.rotation.y = Math.atan2(fp.x - sc.x, fp.z - sc.z);       // hướng về điểm cuối
     K.ctx.scene.add(st.screen); st.mine.push(st.screen);
     // máy quay nhìn vào điểm giữa người chơi và màn hình: cả hai nằm trong khung suốt cú lượn
-    const mx = (fp.x + sx) / 2, mz = (fp.z + sz) / 2;
-    st.finM = { x: mx, y: groundAt(K, mx, mz) + 5, z: mz };   // giữa người (~1m) và màn (9.2m)
+    const mx = (fp.x + sc.x) / 2, mz = (fp.z + sc.z) / 2;
+    st.finM = { x: mx, y: groundAt(K, mx, mz) + 7, z: mz };   // giữa người (~1m) và tâm màn (13.8m)
   }
   st.fw = partSys(K, 150, { w: 0.5, h: 0.5, cols: [0xffff00, 0xff6a3a, 0xffffff, RED, 0xffd166], grav: 2.4, life: [1.0, 1.7], add: true });
   K.ctx.scene.add(st.fw.im); st.mine.push(st.fw.im);
   st.conf.burst(fp.x, groundAt(K, fp.x, fp.z) + 3, fp.z, 70);
-  // kéo đám đông còn văng vãi ra quanh điểm kết: cluster bờ hồ cách ~1km, crowdTick
-  // không dịch người ở stage 3 nữa — không thì khung hình kết là lề đường trống trơn
-  for (const c of st.crowd) {
-    if (Math.hypot(c.g.position.x - fp.x, c.g.position.z - fp.z) < 55) continue;
-    for (let k = 0; k < 8; k++) {
-      const a = Math.random() * 6.28, r = 9 + Math.random() * 9;
-      let x = fp.x + Math.cos(a) * r, z = fp.z + Math.sin(a) * r;
-      const dp = K.dryPoint && K.dryPoint(x, z); if (dp) { x = dp.x; z = dp.z; }
-      const cs = K.clearSpot && K.clearSpot(x, z, 0.8, 8); if (cs) { x = cs.x; z = cs.z; }
-      if (Math.hypot(x - fp.x, z - fp.z) > 55) continue;
-      c.g.position.x = x; c.g.position.z = z;
-      c.base = groundAt(K, x, z); c.g.position.y = c.base;
-      break;
-    }
+  // VIEC r2 §4: xếp TOÀN BỘ đám đông (42 người) thành 5 hàng trước màn hình,
+  // quay lưng về máy quay nhìn vào màn — khung kết không còn lề đường trống
+  const sa = Math.atan2(sc.x - fp.x, sc.z - fp.z);
+  st.crowd.forEach((c, i) => {
+    const row = (i / 10) | 0, k2 = i % 10, dS = 6 + row * 3.2;
+    let x = sc.x - Math.sin(sa) * dS + Math.cos(sa) * (k2 - 4.5) * 2.3 + (Math.random() - 0.5) * 1.2;
+    let z = sc.z - Math.cos(sa) * dS - Math.sin(sa) * (k2 - 4.5) * 2.3 + (Math.random() - 0.5) * 1.2;
+    const dp = K.dryPoint && K.dryPoint(x, z); if (dp) { x = dp.x; z = dp.z; }
+    c.g.position.x = x; c.g.position.z = z;
+    c.base = groundAt(K, x, z); c.g.position.y = c.base;
+    c.g.rotation.y = sa;   // nhìn vào màn hình
+  });
+  for (const p of st.pots || []) {
+    const c = st.crowd[p.ci];
+    if (c) p.pt.position.set(c.g.position.x + 0.7, c.base, c.g.position.z + 0.35);
   }
 }
 
@@ -772,6 +825,23 @@ export function init(st, def, spot, K) {
   K.ctx.scene.add(bf.g); st.mine.push(bf.g);
   st.conf = partSys(K, 90, { w: 0.13, h: 0.2, cols: [RED, 0xffff00, 0xffd166, 0xffffff], grav: 5.5, life: [2.2, 3.4], floor: true });
   K.ctx.scene.add(st.conf.im); st.mine.push(st.conf.im);
+  // VIEC r2 §2: pháo hoa nổ trên mặt hồ trong các chặng vòng hồ (tự sáng, additive)
+  st.fwLake = partSys(K, 110, { w: 0.55, h: 0.55, cols: [0xffff00, 0xff6a3a, 0xffffff, RED, 0xffd166], grav: 2.2, life: [1.1, 1.9], add: true });
+  K.ctx.scene.add(st.fwLake.im); st.mine.push(st.fwLake.im);
+  st.fwT = 1.2; st.paperT = 1.0; st.lakeP = null;
+  // VIEC r2 §5: toàn màn hình đỏ là lớp gfx (#gfx-hurt CSS + post uHurt) khi máu hụt
+  // do va chạm xe trong phố. Đi bão không đổ máu: ẩn lớp CSS + ghim uHurt = 0.
+  try {
+    st.hurtEl = document.getElementById('gfx-hurt');
+    if (st.hurtEl) st.hurtEl.style.display = 'none';
+  } catch (e) { /* headless */ }
+  try {
+    const u = K.ctx.post && K.ctx.post.grade && K.ctx.post.grade.material.uniforms.uHurt;
+    if (u) {
+      st.uHurt = u; st.uHurt0 = u.value;
+      Object.defineProperty(u, 'value', { get: () => 0, set: () => { }, configurable: true });
+    }
+  } catch (e) { /* headless */ }
   // fan groups: #0 near the corner, the rest scattered 40–180m around it
   const sizes = (def.params && def.params.sizes) || SIZES;
   const a0 = Math.random() * 6.28;
@@ -846,6 +916,27 @@ export function tick(h, st, def, K) {
   crowdTick(K, st, h, s);
   flagTick(K, st, h, s);
   st.conf.update(h);
+  // VIEC r2 §2: pháo hoa trên mặt hồ + giấy đỏ vàng bay quanh đoàn ở chặng vòng hồ
+  if (st.stage === 1 || st.stage === 2) {
+    st.fwT -= h;
+    if (st.fwT <= 0 && st.lakeP && st.fwLake) {
+      st.fwT = 1.8 + Math.random() * 1.6;
+      const LP = st.lakeP, a = Math.random() * 6.28, r = Math.random() * 0.6;
+      const fx = LP.x + Math.cos(a) * (LP.rx || 200) * r, fz = LP.z + Math.sin(a) * (LP.rz || 160) * r;
+      st.fwLake.burst(fx, groundAt(K, fx, fz) + 22 + Math.random() * 14, fz, 40, 10);
+    }
+    st.paperT -= h;
+    if (st.paperT <= 0) {
+      st.paperT = 1.6 + Math.random() * 1.4;
+      st.conf.burst(s.x + (Math.random() - 0.5) * 26, groundAt(K, s.x, s.z) + 4.5 + Math.random() * 3, s.z + (Math.random() - 0.5) * 26, 16);
+    }
+    if (st.fwLake) st.fwLake.update(h);
+  }
+  // VIEC r2 §5: đoàn đi bão không đổ máu — hồi máu ngay, chặn lớp đỏ gfx
+  if (st.stage >= 1 && s.health < 100) s.health = Math.min(100, s.health + 9 * h);
+  if (!st.hurtEl) {   // gfx có thể tạo div sau init — thử lại đến khi thấy
+    try { st.hurtEl = document.getElementById('gfx-hurt'); if (st.hurtEl) st.hurtEl.style.display = 'none'; } catch (e) { /* headless */ }
+  }
   tagsTick(st, h);
   beaconTick(K, st, s);
   // vòng hồ: chạm checkpoint (bán kính rộng 22m) thì tiến; hết danh sách → chuyển chặng
@@ -950,6 +1041,16 @@ export function end(st, def, K) {
   st.mine = []; st.foll = []; st.groups = []; st.tags = []; st.protos = []; st.protoSet = null;
   st.crowd = []; st.noDisp = new Set(); st.decor = []; st.circ = null; st.circ0 = null;
   st.flagG = null; st.flagC = null; st.conf = null; st.fw = null; st.screen = null; st.winning = false; st.stage = 0;
+  st.fwLake = null; st.lakeP = null; st.pots = []; st.fwT = 1.2; st.paperT = 1.0;
+  // VIEC r2 §5: trả lại lớp đỏ cho các nhiệm vụ khác — hết mission thì gfx tự lo lại
+  try {
+    if (st.hurtEl) { st.hurtEl.style.display = ''; st.hurtEl = null; }
+    if (st.uHurt) {
+      const u = st.uHurt, v0 = st.uHurt0;
+      Object.defineProperty(u, 'value', { value: v0, writable: true, configurable: true });
+      st.uHurt = null; st.uHurt0 = null;
+    }
+  } catch (e) { /* headless */ }
   try { K.ctx.player.camera.snap = true; } catch (e) { /* headless */ }
 }
 export const troDibao = { init, tick, hud, key, end };

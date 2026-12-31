@@ -6,7 +6,7 @@
 // crash, and gives the wig back at gap 20 for a 4 s win scene (Enter skips).
 // Crash = big XẸT! + sparks, then respawn at the nearest checkpoint (gaps 0/5/10/15)
 // — the mission never fails. Bald Phế Lu sprints below, one hand on his head.
-import { chim, moc, mut, tim, chimDong, loa, phoi, dayChat } from './hinh_m37.js';
+import { chim, moc, mut, tim, chimDong, loa, phoi, dayChat, cot37, boDay37, cuon37, hopDen37, vien37, vatCan37, mat37, nhaGan37, nhaXa37, vest37, dienThoai } from './hinh_m37.js';
 
 export const GAPS = 20;
 const SPACING = 7, SPEED = 5.6, GRAV = -9.2, FLAP = 4.0, VYMIN = -6.5, RAD = 0.24, HW = 0.55;   // HW: half width of a gate, what you see is what you hit
@@ -122,58 +122,16 @@ export function init(st, def, spot, K) {
   const bx = (par, col, w, h, d, x, yy, z, rx, rz) => mk(par, G.b, col, w, h, d, x, yy, z, rx, rz);
   const cy = (par, col, w, h, d, x, yy, z, rx, rz) => mk(par, G.c, col, w, h, d, x, yy, z, rx, rz);
   const sp = (par, col, w, h, d, x, yy, z) => mk(par, G.s, col, w, h, d, x, yy, z);
-  // the yard: brick-dust ground + low walls (the near one sits behind the camera)
-  const ground = new T.Group(); add(ground, 80, 0, st.face);
-  // slab top sits well ABOVE the city ground so the yard reads as its own space;
-  // it runs past the last gate so the street never ends in a void
-  bx(ground, 0xa89272, 210, 0.5, 19, 0, 0.1, 0);
-  bx(ground, 0x9a8464, 210, 0.04, 2.4, 0, 0.36, 0);
-  const wall = new T.Group(); add(wall, 80, 0, st.face);
-  bx(wall, 0xd2a544, 210, 1.1, 0.3, 0, 0.55, -8.7); bx(wall, 0x9c3b2a, 210.3, 0.16, 0.52, 0, 1.16, -8.7);
-  bx(wall, 0xd2a544, 210, 1.1, 0.3, 0, 0.55, 8.7);
-  // 20 gates: a pole with a wire bundle above the gap, street junk filling below it
-  st.G.gaps.forEach((g, i) => {
-    const o = new T.Group(); add(o, g.u, 0, st.face);
-    const top = g.y + g.h / 2, bot = g.y - g.h / 2;
-    cy(o, 0x7d766c, 0.17, 11.5, 0.17, 0, 5.75, -3.2);                       // pole
-    bx(o, 0x5d564e, 0.14, 0.14, 1.6, 0, 10.75, -3.2);                       // cross arm
-    const H = 11.2 - top;                                                   // the tangle hangs from the lines down to the gap
-    // thin strands at slightly different depths and tilts: reads as wire, not a black blob
-    const TQ = [[-0.4, 0.1, -0.07, 0x23262c, 0.06], [-0.2, 0.12, 0.04, 0x1b1d22, -0.04], [0, 0.13, -0.02, 0x2b2e36, 0.02], [0.2, 0.12, 0.06, 0x20232a, 0.05], [0.4, 0.1, -0.05, 0x2b2e36, -0.06]];
-    for (const q of TQ) cy(o, q[3], q[1], H - 0.3, q[1], q[0], top + 0.3 + (H - 0.3) / 2, q[2], 0, q[4]);
-    for (let q = 0; q < 2; q++) bx(o, 0x3a3f49, 1.0, 0.07, 0.5, 0, top + 0.5 + q * Math.min(1.1, H / 3), 0);   // binding bands: reads as one bundled wall
-    for (let q = 0; q < 3; q++) { const t = new T.Mesh(G.t, sm(K, 0x2b2e36)); t.scale.setScalar(0.8); t.position.set((q - 1) * 0.3, top + 0.5 + q * Math.min(0.75, H / 4), 0.3); t.rotation.x = 0.5 + q * 0.4; o.add(t); }
-    bx(o, 0xe84a3a, HW * 2, 0.1, 0.9, 0, top + 0.05, 0);                    // red tape: bottom edge of the tangle
-    bx(o, 0xf2d24a, HW * 2, 0.1, 0.9, 0, bot - 0.05, 0.35);                 // yellow edge: top of what stands below
-    const k = i % 5;
-    if (k === 0) {                                                          // mái tôn: a shack with a tilted tin roof
-      bx(o, 0x8a6a4a, 1.0, bot - 0.3, 1.7, 0, (bot - 0.3) / 2, 0);
-      bx(o, 0x9c4a3a, 1.2, 0.14, 2.1, 0, bot - 0.17, 0);
-    } else if (k === 1) {                                                   // bồn nước: tank on a stand
-      bx(o, 0x5d646e, 0.34, bot - 1.3, 0.34, 0, (bot - 1.3) / 2, 0);
-      cy(o, 0x2f6fd0, 0.55, 1.3, 0.55, 0, bot - 0.68, 0);
-      cy(o, 0x9fb2c8, 0.2, 0.14, 0.2, 0, bot - 0.05, 0);
-    } else if (k === 2) {                                                   // dây phơi: clothes over a low wall
-      bx(o, 0xb0704f, 1.0, bot - 0.95, 0.45, 0, (bot - 0.95) / 2, 0);
-      cy(o, 0x6b6258, 0.07, bot - 0.1, 0.07, -0.5, (bot - 0.1) / 2, 0);
-      cy(o, 0x6b6258, 0.07, bot - 0.1, 0.07, 0.5, (bot - 0.1) / 2, 0);
-            [0xe86a8a, 0x5ab4e8, 0xf2d24a].forEach((c, j) => bx(o, c, 0.32, 0.62, 0.05, -0.35 + j * 0.35, bot - 0.46, 0.3));
-    } else if (k === 3) {                                                   // biển hiệu: signboard on two posts
-      bx(o, 0x555b63, 0.12, bot - 1.0, 0.12, -0.42, (bot - 1.0) / 2, 0);
-      bx(o, 0x555b63, 0.12, bot - 1.0, 0.12, 0.42, (bot - 1.0) / 2, 0);
-      bx(o, 0xe8b23a, 1.1, 1.0, 0.14, 0, bot - 0.55, 0);
-      bx(o, 0xf5efe0, 0.85, 0.22, 0.17, 0, bot - 0.55, 0);
-    } else {                                                                // cành cây: a small tree
-      cy(o, 0x6b4a2f, 0.17, bot * 0.72, 0.17, 0, bot * 0.36, 0);
-      sp(o, 0x4f8a3c, 0.6, 0.85, 0.6, 0, bot - 0.9, 0);
-      sp(o, 0x5c9c44, 0.55, 0.5, 0.55, -0.35, bot - 1.4, 0.22);
-      sp(o, 0x5c9c44, 0.5, 0.45, 0.5, 0.35, bot - 1.5, -0.24);
-    }
-  });
-  // the main lines strung pole to pole: the "mạng nhện" the whole street hangs under
-  const web = new T.Group(); add(web, 80, 0, st.face);
-  cy(web, 0x24262b, 0.035, 210, 0.035, 0, 10.9, -3.2, 0, Math.PI / 2);
-  cy(web, 0x24262b, 0.03, 210, 0.03, 0, 10.5, -1.6, 0, Math.PI / 2);
+  // the street floor: asphalt road (top at 0.35 = GND), tiled sidewalks, curbs, parked
+  // motorbikes, plastic stools, ice-tea tables, vendor carts, trash bins — one call per family
+  const MT = mat37(K); add(MT.g, 0, 0, st.face); st.inst.push(...MT.inst);
+  // 20 gates: concrete poles with crossarms, sagging wire bundles curving down to each gap
+  // top, hanging coils, grey electric boxes, street lamps, thin pale-red hit edge, and
+  // real street junk below (phở cart, cây bàng, đèn đường, biển NHÀ TRỌ, ô dù quà)
+  for (const b of [cot37(K, st.G.gaps), boDay37(K, st.G.gaps), cuon37(K, st.G.gaps),
+    hopDen37(K, st.G.gaps), vien37(K, st.G.gaps, HW), vatCan37(K, st.G.gaps)]) {
+    add(b.g, 0, 0, st.face); st.inst.push(...b.inst);
+  }
   // the flycam: chunky quad, lens looking forward along the flight, blinking LED
   const dr = new T.Group();
   bx(dr, 0xe6e1d8, 0.55, 0.18, 0.8, 0, 0, 0);                                  // white body: pops against wires and sky
@@ -195,7 +153,7 @@ export function init(st, def, spot, K) {
   K.ctx.scene.add(st.hearts); st.mine.push(st.hearts);
   // Phế Lu: bald star sprinting under the flight line, head shielded, one arm up
   st.qx = add((K.realPerson && K.realPerson(0x3ad5a0, 'Phế Lu')) || new T.Group(), -4.7, 1.7, Math.atan2(st.f.ux, st.f.uz));
-  st.qx.scale.setScalar(1.3);   // the story's focus: keep him ≥1/5 of screen height at chase distance
+  st.qx.scale.setScalar(1.95);  // the story's focus, 1.5x bigger than round 1: reads at chase distance
   st.qxB = bones(st.qx);
   // the cast mixer re-poses the arms/head every frame (jog clip) and runs AFTER the
   // mission tick — re-apply the run pose on top of it by wrapping char.update
@@ -218,9 +176,18 @@ export function init(st, def, spot, K) {
   // headgear wrapper in bone space (bones are 100x): one hat per flight segment
   st.hatW = new T.Group(); st.hatW.scale.setScalar(0.01); st.hatW.position.set(0, 0.00105, 0);   // bone units ×100 = metres: 0.00105 = 10.5 cm above the skull
   if (st.qxB.hd) st.qxB.hd.add(st.hatW);
-  st.hats = ['non', 'ro', 'mu', 'mu'].map((k) => { const m = mut(K, k); m.visible = false; st.hatW.add(m); return m; });
-  const gl = new T.Mesh(G.s, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 }));
-  gl.scale.set(0.04, 0.022, 0.032); gl.position.set(0.02, 0.05, 0.08); st.hatW.add(gl);   // shaved-head shine
+  st.hats = ['non', 'ro', 'mu', 'noi'].map((k) => { const m = mut(K, k); m.visible = false; st.hatW.add(m); return m; });
+  const gl = new T.Mesh(G.s, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }));
+  gl.scale.set(0.055, 0.03, 0.045); gl.position.set(0.02, 0.05, 0.075); st.hatW.add(gl);   // shiny bald-head glare
+  // floral vest + big gold chain: local props on the Chest bone (story_cast.js untouched),
+  // wrapper in bone space like hatW — bone units ×100 ×0.01 ≈ metres
+  const chest = st.qx.getObjectByName('Chest');
+  if (chest) {
+    const vw = new T.Group(); vw.scale.setScalar(0.0072);      // hugs the torso: 0.37 bone units ≈ 0.52 m across at qx 1.95
+    chest.add(vw); vw.add(vest37(K)); st.vestW = vw; st.mine.push(vw);
+  }
+  // phone livestreaming the win scene: hidden until the close-up, screen faces the camera
+  st.phone = dienThoai(K); K.ctx.scene.add(st.phone); st.mine.push(st.phone);
   // pigeons on the ground: they scatter when the flycam gets close, then settle back
   st.pigs = [];
   for (let i = 0; i < 6; i++) {
@@ -232,20 +199,16 @@ export function init(st, def, spot, K) {
     p.position.y = 0.35;
     st.pigs.push({ g: p, u, fly: 0, t: 0, dir: i % 2 ? 1 : -1, hw: { x: p.position.x, z: p.position.z } });
   }
-  // two tube-house facades with balcony onlookers — decoration only
-  st.watch = []; st.watchF = []; st.watchU = [];
+  // two layers of Hanoi tube houses: the near detailed row (peeling walls, iron balconies,
+  // shop signs) and a hazy far row that drifts at 0.45x the camera speed (parallax)
+  st.watch = []; st.watchF = []; st.watchU = []; st.farG = null;
   {
-    const COL = [0xd9b26a, 0xb9c4a0, 0xd08a6a, 0xa9bccb, 0xe0cf9a, 0xc79a9a], street = new T.Group(); add(street, 0, -11, st.face);
-    for (let u = -24, i = 0; u < 172; i++) {
-      const w = 4.4 + (i * 37 % 10) * 0.22, hh = 6.2 + (i * 53 % 9) * 0.75;
-      bx(street, COL[i % 6], w - 0.12, hh, 4, u + w / 2, hh / 2, 0); bx(street, 0x8a4a3a, w + 0.1, 0.24, 4.3, u + w / 2, hh + 0.1, 0);
-      for (let q = 0; q * 2.7 + 3.2 < hh - 0.8; q++) for (const d of [-0.95, 0.95]) bx(street, (i + q) % 3 ? 0x4a6a8a : 0x5b4a3a, 0.8, 1.25, 0.1, u + w / 2 + d, q * 2.7 + 3.9, 2.02);
-      bx(street, 0x5d646e, w * 0.62, 2.1, 0.1, u + w / 2, 1.35, 2.02);
-      u += w;
-    }
+    const NG = nhaGan37(K); add(NG.g, 0, -13.5, st.face); st.inst.push(...NG.inst);
+    const NX = nhaXa37(K); st.farG = NX.g; add(NX.g, 0, -34, st.face); st.inst.push(...NX.inst);
+    st.far0 = { x: NX.g.position.x, z: NX.g.position.z };
   }
   [[45, 0xc9b489, 0xd8843c], [108, 0x9db3c4, 0x4fa36b]].forEach((w, j) => {
-    const fa = new T.Group(); add(fa, w[0], -6.3, st.face);
+    const fa = new T.Group(); add(fa, w[0], -13.6, st.face);
     bx(fa, w[1], 7.5, 9.5, 3.6, 0, 4.75, 0);
     bx(fa, 0x8a4a3a, 7.9, 0.25, 4.0, 0, 9.6, 0);
     bx(fa, 0xb9b2a4, 3.6, 0.16, 1.3, 0, 5.0, 2.35);
@@ -262,22 +225,22 @@ export function init(st, def, spot, K) {
     const perch = [];
     for (let i = 0; i < 10; i++) {
       const u = 12 + i * 14, up = i % 2;
-      perch.push({ x: u - 80, y: up ? 10.55 : 10.95, z: up ? -1.6 : -3.2, ry: 0.4 + (i * 0.7) % 1.6, col: i % 3 ? 0x8a8272 : 0x6e675c });
+      perch.push({ x: u, y: up ? 10.85 : 11.25, z: up ? -1.6 : -3.2, ry: 0.4 + (i * 0.7) % 1.6, col: i % 3 ? 0x8a8272 : 0x6e675c });
     }
-    const pg = chimDong(K, perch); add(pg, 80, 0, st.face); st.inst.push(...pg.children);
+    const pg = chimDong(K, perch); add(pg, 0, 0, st.face); st.inst.push(...pg.children);
     const lp = [];
-    for (let i = 0; i < 4; i++) lp.push({ x: 20 + i * 38 - 80, y: 0.95, z: -5.6, ry: (i % 2) - 0.5 });
-    const lg = loa(K, lp); add(lg, 80, 0, st.face); st.inst.push(...lg.children);
+    for (let i = 0; i < 4; i++) lp.push({ x: 20 + i * 38, y: 1.45, z: -10.8, ry: (i % 2) - 0.5 });
+    const lg = loa(K, lp); add(lg, 0, 0, st.face); st.inst.push(...lg.children);
     const cl = [0xe86a8a, 0x5ab4e8, 0xf2d24a, 0x7dc97f, 0xf5efe0, 0xc79a9a];
     const pl = [];
-    for (let i = 0; i < 18; i++) pl.push({ x: 16 + i * 7 - 80, y: 8.75 - (i % 3) * 0.12, z: i % 2 ? -4.6 : -5.1, ry: 0.2 * ((i % 3) - 1), col: cl[i % 6], w: 0.3 + (i % 3) * 0.06, h: 0.46 + (i % 2) * 0.14 });
-    const pg2 = phoi(K, pl); add(pg2, 80, 0, st.face); st.inst.push(...pg2.children);
+    for (let i = 0; i < 18; i++) pl.push({ x: 16 + i * 7, y: 8.75 - (i % 3) * 0.12, z: i % 2 ? -4.6 : -5.1, ry: 0.2 * ((i % 3) - 1), col: cl[i % 6], w: 0.3 + (i % 3) * 0.06, h: 0.46 + (i % 2) * 0.14 });
+    const pg2 = phoi(K, pl); add(pg2, 0, 0, st.face); st.inst.push(...pg2.children);
     const sg2 = [];
     for (let i = 0; i < 10; i++) {
-      const x0 = -90 + i * 21, up = i % 2;
-      sg2.push({ a: [x0, up ? 11.3 : 10.45, up ? -3.2 : -1.6], b: [x0 + 14, up ? 10.45 : 11.3, up ? -1.6 : -3.2] });
+      const x0 = -10 + i * 21, up = i % 2;
+      sg2.push({ a: [x0, up ? 11.35 : 10.95, up ? -3.2 : -1.6], b: [x0 + 14, up ? 10.95 : 11.35, up ? -1.6 : -3.2] });
     }
-    const dg = dayChat(K, sg2); add(dg, 80, 0, st.face); st.inst.push(...dg.children);
+    const dg = dayChat(K, sg2); add(dg, 0, 0, st.face); st.inst.push(...dg.children);
   }
   // chase camera, softly following the drone from behind-right
   st.stand = at(-5.4, 1.2); st.ry = Math.atan2(st.f.ux, st.f.uz);   // off the chase-cam axis
@@ -344,6 +307,11 @@ export function tick(h, st, def, K) {
   if (K.ctx.freeCam !== st.cam) K.ctx.freeCam = st.cam;
   step(G, h);
   for (const e of G.ev.splice(0)) onEv(e, st, K);
+  if (st.farG) {                                             // far house row drifts at 0.45x the camera: parallax layer
+    const d = (G.u + 3) * 0.45;
+    st.farG.position.x = st.far0.x + st.f.ux * d;
+    st.farG.position.z = st.far0.z + st.f.uz * d;
+  }
   pose(st, K, h);
   if (G.over === 'win') {
     st.winT += h;
@@ -421,7 +389,7 @@ function pose(st, K, h) {
     const t = st.winT;
     if (t < 1.2) { tu = G.u + 5.0; tc = 0.5; ty = G.gaps[GAPS - 1].y + 1.0; }
     else if (t < 2.6) { tu = st.qxU + 0.8; tc = 1.2; ty = 3.0; }
-    else { tu = st.qxU + 1.6; tc = 2.2; ty = 4.3; }
+    else { tu = st.qxU - 0.9; tc = 5.6; ty = 5.4; }                    // parks behind/above the close-up cam: out of frame
   }
   const k3 = G.over === 'win' ? Math.min(1, 3 * h) : 1;
   const dp = atW(st, tu, tc);
@@ -480,7 +448,7 @@ function pose(st, K, h) {
       B.head.rotation.x = 0;
     } else if (st.chimS === 'perch') {
       const pp = atW(st, st.perchU, -1.6);
-      tx = pp.x; ty2 = y + 10.8; tz = pp.z;
+      tx = pp.x; ty2 = y + 11.5; tz = pp.z;                  // feet (0.72 below origin) grip the line at 10.8
       st.laughT += h;
       B.head.rotation.x = Math.sin(st.laughT * 16) * 0.22;                        // laughing fit up on the wire
       B.head.rotation.y = 0;
@@ -521,10 +489,11 @@ function pose(st, K, h) {
           wig.rotation.z = Math.sin(st.time * 3) * 0.12;
         } else {
           st.wigOn = true; st.chimS = 'wig';
-          const hw = new T3.Group(); hw.scale.setScalar(0.01); hw.position.set(0, 0.00105, 0); hw.rotation.set(-0.12, 0, 0.34);   // bone units: 10.5 cm up
+          const hw = new T3.Group(); hw.scale.setScalar(0.01); hw.position.set(0, 0.0021, 0); hw.rotation.set(-0.18, 0, 0.22);   // bone units: sits on the skull, face clear below
           st.qxB.hd.add(hw); st.mine.push(hw);
-          hw.add(wig); wig.position.set(0, 0, 0); wig.rotation.set(0, 0, 0);
-          hw.add(B.g); B.g.position.set(0, 0.02, 0); B.g.scale.setScalar(0.5); B.g.rotation.set(0, -Math.PI / 2, 0.1);
+          hw.add(wig); wig.position.set(0, 0.16, 0); wig.rotation.set(0, 0, 0); wig.scale.setScalar(0.30);   // caps the skull, face clear below
+          // the bird shrinks down onto the tilted wig, sitting in the hair and peeking out
+          hw.add(B.g); B.g.position.set(0.1, 0.30, 0.03); B.g.scale.setScalar(0.15); B.g.rotation.set(0, -Math.PI / 2, 0.1);
           B.wingL.rotation.x = 0; B.wingR.rotation.x = 0; B.head.rotation.set(0.15, 0, 0);
           if (st.hats[st.hatI]) st.hats[st.hatI].visible = false;
           st.hearts.visible = true;
@@ -568,13 +537,36 @@ function pose(st, K, h) {
       if (p.t > 2.8) { p.fly = 0; p.g.position.set(p.hw.x, y + 0.35, p.hw.z); p.g.rotation.x = 0; }
     }
   }
-  // side camera slides along with the flycam
-  const tp = atW(st, G.u + CU, CD), tl = atW(st, G.u + CU, 0);
-  const k = st.snap ? 1 : Math.min(1, 9 * h), j = G.crashT > 0.75 ? (Math.random() - 0.5) * 0.25 : 0; st.snap = false;
-  if (Math.abs(tp.x - st.cam.p[0]) + Math.abs(tp.z - st.cam.p[2]) > 9 && G.wait) st.snap = true;
-  st.cam.p[0] += (tp.x - st.cam.p[0]) * k; st.cam.p[2] += (tp.z - st.cam.p[2]) * k;
-  st.cam.l[0] += (tl.x - st.cam.l[0]) * k; st.cam.l[2] += (tl.z - st.cam.l[2]) * k;
-  st.cam.p[1] = y + CH + j; st.cam.l[1] = y + CH + j;
+  // side camera slides along with the flycam; once the wig is on his head it leans in close to the face
+  if (st.wigOn) {
+    const TV = st.TV || (st.TV = new K.THREE.Vector3());
+    st.qxB.hd.getWorldPosition(TV);
+    const fp = atW(st, st.qxU + 1.6, -1.2);                          // close 3/4 from the raised-arm side's opposite: face + wig + bird all in one read
+    const kc = Math.min(1, 12 * h), kl = Math.min(1, 14 * h);   // quick swoop in: settled well before the story cuts to post
+    st.cam.p[0] += (fp.x - st.cam.p[0]) * kc; st.cam.p[2] += (fp.z - st.cam.p[2]) * kc;
+    st.cam.p[1] += (TV.y + 0.70 - st.cam.p[1]) * kc;
+    st.cam.l[0] += (TV.x - st.cam.l[0]) * kl; st.cam.l[2] += (TV.z - st.cam.l[2]) * kl;
+    st.cam.l[1] += (TV.y + 0.50 - st.cam.l[1]) * kl;
+    if (st.phone) {                                                            // livestream rig: held up in front of the face, screen to the camera
+      st.phone.visible = true;
+      const cam = K.ctx.camera;
+      if (cam) {
+        const cd = st.vP || (st.vP = new K.THREE.Vector3());
+        cd.copy(cam.position).sub(TV); cd.y = 0;
+        if (cd.lengthSq() > 0.001) cd.normalize(); else cd.set(0, 0, 1);
+        st.phone.position.set(TV.x + cd.x * 0.62, TV.y + 0.10, TV.z + cd.z * 0.62);
+        st.phone.quaternion.copy(cam.quaternion);
+      }
+    }
+  } else {
+    const tp = atW(st, G.u + CU, CD), tl = atW(st, G.u + CU, 0);
+    const k = st.snap ? 1 : Math.min(1, 9 * h), j = G.crashT > 0.75 ? (Math.random() - 0.5) * 0.25 : 0; st.snap = false;
+    if (Math.abs(tp.x - st.cam.p[0]) + Math.abs(tp.z - st.cam.p[2]) > 9 && G.wait) st.snap = true;
+    st.cam.p[0] += (tp.x - st.cam.p[0]) * k; st.cam.p[2] += (tp.z - st.cam.p[2]) * k;
+    st.cam.l[0] += (tl.x - st.cam.l[0]) * k; st.cam.l[2] += (tl.z - st.cam.l[2]) * k;
+    st.cam.p[1] = y + CH + j; st.cam.l[1] = y + CH + j;
+    if (st.phone && st.phone.visible) st.phone.visible = false;
+  }
   // XẸT! words float up and fade; sparks fall and die
   for (let i = st.tags.length - 1; i >= 0; i--) {
     const g = st.tags[i]; g.t += h;

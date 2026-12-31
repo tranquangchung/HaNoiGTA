@@ -423,14 +423,18 @@ export function mount(K, opts) {
     banG.add(f);
   }
 
+  // sân kéo co theo trục cục bộ: dài phủ 2 đội + 2m, ngang từ máy quay ra
+  // sau khán giả — mọi xe (đỗ hay chạy) đều không được nằm trong ô này lúc đá
+  const SY = 4.3 * k + 2.0, LY0 = -3.2, LY1 = 7.6 * Math.max(k, 0.8);
+
   // xe máy công an + xe của Minh đỗ chắn sân: quét cảnh quanh sân, chuyển các
   // prop nhỏ (xe máy cỡ đó) ra sau máy quay; ghi vị trí cũ để dispose trả về
   const parked = [];
-  let frameT = 0, bikeT1 = 0, bikeT2 = 0;
+  let frameT = 0, bikeT0 = 0, bikeT1 = 0, bikeT2 = 0;
   const parkBikes = () => {
     const zone = new T.Box3();
-    for (const la of [-1.8, 2.4]) for (const s of [-7.0, 5.4]) {
-      const w = wlat(la, s * k);
+    for (const la of [LY0, LY1]) for (const s of [-SY, SY]) {
+      const w = wlat(la, s);
       zone.expandByPoint(new T.Vector3(w.x, rootY - 0.3, w.z));
       zone.expandByPoint(new T.Vector3(w.x, rootY + 1.9, w.z));
     }
@@ -460,32 +464,101 @@ export function mount(K, opts) {
 
   // xe máy instanced quanh sân (dressing_scooter/helmet/nearbike): không chuyển
   // cả group được (dùng chung cả thành phố), dịch từng instance trong sân ra
-  // sau máy quay; ghi ma trận cũ để dispose trả về
-  const parkedInst = [];
-  const parkInsts = () => {
-    const m4 = new T.Matrix4(), pos = new T.Vector3(), quat = new T.Quaternion(), scl = new T.Vector3();
-    ctx.scene.traverse((o) => {
-      if (!o.isInstancedMesh) return;
-      const nm = o.name || '';
-      if (nm.indexOf('scooter') < 0 && nm.indexOf('nearbike') < 0 && nm.indexOf('helmet') < 0) return;
-      let moved = 0;
-      for (let i = 0; i < o.count; i++) {
-        if (parkedInst.some((q) => q.o === o && q.i === i)) continue;
-        o.getMatrixAt(i, m4);
-        m4.decompose(pos, quat, scl);
-        const wp = pos.clone().applyMatrix4(o.matrixWorld);
-        const la = (wp.x - O.x) * uz - (wp.z - O.z) * ux;
-        const sv = (wp.x - O.x) * ux + (wp.z - O.z) * uz;
-        if (la < -5 || la > 5 || sv < -8 || sv > 7) continue;   // chỉ prop quanh sân
-        const dest = wlat(9.4 + (parkedInst.length % 3) * 0.9, (parkedInst.length % 2 ? 6.5 : -6.5) * k);
-        const lp = o.worldToLocal(new T.Vector3(dest.x, wp.y, dest.z));
-        parkedInst.push({ o, i, m: m4.clone(), fc: o.frustumCulled });
-        m4.setPosition(lp);
-        o.setMatrixAt(i, m4);
-        moved++;
+  // sau máy quay. Layer LOD của dressing repack ma trận instance từ cache riêng
+  // mỗi lần máy quay nhảy qua chunk -> ghi nhớ theo slot luôn bị đè; quét theo
+  // vị trí (stateless): instance nào nằm trong sân là dịch sang ô đỗ, khoá theo
+  // toạ độ nguồn, dispose trả về theo khoá đó. Hook onBeforeRender để lần sửa
+  // sau cùng rơi xuống trước khi vẽ, sau cả repack.
+  const instFix = [];
+  const instMeshes = [];
+  const fixM4 = new T.Matrix4();
+  const fixInstOne = (o) => {
+    const a = o.instanceMatrix && o.instanceMatrix.array;
+    if (!a) return;
+    const e = o.matrixWorld.elements;
+    let moved = 0;
+    for (let i = 0; i < o.count; i++) {
+      const b = i * 16;
+      const lx = a[b + 12], ly = a[b + 13], lz = a[b + 14];
+      const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12];
+      const wy = e[1] * lx + e[5] * ly + e[9] * lz + e[13];
+      const wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      const la = (wx - O.x) * uz - (wz - O.z) * ux;
+      const sv = (wx - O.x) * ux + (wz - O.z) * uz;
+      if (la < LY0 - 0.6 || la > LY1 + 0.6 || sv < -SY - 0.6 || sv > SY + 0.6) continue;
+      const key = Math.round(la * 4) + ',' + Math.round(sv * 4);
+      let ent = instFix.find((q) => q.o === o && q.key === key);
+      if (!ent) {
+        o.getMatrixAt(i, fixM4);
+        const dest = wlat(9.4 + (instFix.length % 3) * 0.9, (instFix.length % 2 ? 6.5 : -6.5) * k);
+        ent = { o, key, dp: dest, wy, orig: fixM4.clone() };
+        instFix.push(ent);
       }
-      if (moved) { o.instanceMatrix.needsUpdate = true; o.frustumCulled = false; }
-    });
+      fixM4.copy(ent.orig);
+      fixM4.setPosition(o.worldToLocal(new T.Vector3(ent.dp.x, ent.wy, ent.dp.z)));
+      o.setMatrixAt(i, fixM4);
+      moved++;
+    }
+    if (moved) { o.instanceMatrix.needsUpdate = true; o.frustumCulled = false; }
+  };
+  const parkInsts = () => {
+    if (!instMeshes.length) {
+      ctx.scene.traverse((o) => {
+        if (!o.isInstancedMesh) return;
+        const nm = o.name || '';
+        if (nm.indexOf('scooter') < 0 && nm.indexOf('nearbike') < 0 && nm.indexOf('helmet') < 0) return;
+        instMeshes.push(o);
+        if (o.__kcFix) return;
+        o.__kcFix = 1;
+        o.__kcFc = o.frustumCulled;
+        const prev = o.onBeforeRender;
+        o.onBeforeRender = function () { fixInstOne(o); if (prev) prev.apply(this, arguments); };
+      });
+    }
+    for (const o of instMeshes) fixInstOne(o);
+  };
+
+  // xe hơi/xe máy đang chạy trong thành phố: lúc trận đang đá, dừng xe ngoài
+  // mép sân (vạch dừng = ô sân + 0.8m) kẻo chạy xuyên qua 2 đội người; xe đã
+  // nằm trong sân (đèn đỏ xếp hàng) thì đẩy dọc theo hướng đi ra khỏi sân.
+  // xe là instance động của ctx.traffic nên dispose không cần trả vị trí.
+  const pinned = new Map();
+  const enterT = (c0, vel, lo, hi) => {
+    if (c0 >= hi) return vel < -1e-6 ? (c0 - hi) / -vel : 1e9;
+    if (c0 <= lo) return vel > 1e-6 ? (lo - c0) / vel : 1e9;
+    return 0;
+  };
+  const clearTraffic = () => {
+    const tr = ctx.traffic;
+    if (!tr || !tr.dbgE) return;
+    for (const list of [tr.scooters, tr.cars, tr.buses, tr.cyclos]) {
+      if (!list) continue;
+      for (const v of list) {
+        const e = tr.dbgE[v.edge];
+        if (!e) { pinned.delete(v); continue; }
+        const laE = v.lat * v.dir;
+        const x = e.ax + e.ux * e.len * v.t + e.uz * laE;
+        const z = e.az + e.uz * e.len * v.t - e.ux * laE;
+        const s0 = (x - O.x) * ux + (z - O.z) * uz;
+        const l0 = (x - O.x) * uz - (z - O.z) * ux;
+        const gs = (e.ux * ux + e.uz * uz) * v.dir;   // ds/darc
+        const gl = (e.ux * uz - e.uz * ux) * v.dir;   // dlat/darc
+        if (Math.abs(s0) < SY && l0 > LY0 && l0 < LY1) {
+          // đẩy dọc hướng đi cho cả thân xe (dài ~4m) ra khỏi sân
+          const ts = gs > 1e-6 ? (SY + 2.5 - s0) / gs : gs < -1e-6 ? (-SY - 2.5 - s0) / gs : 0;
+          const tl = gl > 1e-6 ? (LY1 + 2.5 - l0) / gl : gl < -1e-6 ? (LY0 - 2.5 - l0) / gl : 0;
+          v.t += Math.max(ts, tl, 0.5) * v.dir / e.len;
+          pinned.delete(v);
+          continue;
+        }
+        const p = pinned.get(v);
+        if (p) { v.t = p.t; v.cur = 0; continue; }   // đã xếp hàng ngoài vạch, đợi hết trận
+        if ((v.cur || 0) <= 0.05) continue;
+        const tHit = Math.max(enterT(s0, gs, -SY, SY), enterT(l0, gl, LY0, LY1));
+        if (tHit > 6) continue;
+        pinned.set(v, { t: v.t });   // freeze ngay chỗ hiện tại (còn cách sân ≥0), khỏi lao vào
+      }
+    }
   };
 
   // ghim Minh vào đầu đội ta, quay mặt về phía bạn
@@ -891,9 +964,13 @@ export function mount(K, opts) {
     frame(dtIn) {
       const d = (typeof dtIn === 'number' && dtIn > 0) ? Math.min(dtIn, 1) : 0.016;
       frameT += d;
-      // xe chắn sân: quét 2 lần (1.2s sau khi story đặt xe, 3.0s lần cuối)
-      if (!bikeT1 && frameT > 1.2) { bikeT1 = 1; parkBikes(); parkInsts(); }
-      if (!bikeT2 && frameT > 3.0) { bikeT2 = 1; parkBikes(); parkInsts(); }
+      // xe chắn sân: quét ngay khi vào trận + 2 lần sau đó (1.2s sau khi story
+      // đặt xe, 3.0s lần cuối)
+      if (!bikeT0 && frameT > 0.1) { bikeT0 = 1; parkBikes(); }
+      if (!bikeT1 && frameT > 1.2) { bikeT1 = 1; parkBikes(); }
+      if (!bikeT2 && frameT > 3.0) { bikeT2 = 1; parkBikes(); }
+      parkInsts();   // mỗi khung: layer LOD của dressing có thể ghi đè ma trận instance
+      clearTraffic();   // mỗi khung: giữ xe chạy ngoài mép sân, không xuyên qua người
       forceStand();   // Minh đứng thẳng kéo co, không ngồi chết ở clip cutscene
       const G = H.G;
       // Esc pause / bảng L (mmmenu cũng set paused): trận đứng im, bảng phím + tỉ số ẩn
@@ -988,10 +1065,29 @@ export function mount(K, opts) {
       // xe đã chuyển ra sau máy quay: trả về chỗ cũ
       for (const q of parked) { try { q.o.position.copy(q.p); } catch (e) { /* ignore */ } }
       parked.length = 0;
-      for (const q of parkedInst) {
-        try { q.o.setMatrixAt(q.i, q.m); q.o.frustumCulled = q.fc; q.o.instanceMatrix.needsUpdate = true; } catch (e) { /* ignore */ }
+      pinned.clear();   // xe traffic tự đi tiếp sau khi addon rời sân
+      // instance instanced đã dịch: slot nào đang giữ ô đỗ thì trả ma trận cũ
+      for (const o of instMeshes) {
+        try {
+          const a = o.instanceMatrix && o.instanceMatrix.array;
+          if (a) {
+            const e = o.matrixWorld.elements;
+            for (let i = 0; i < o.count; i++) {
+              const b = i * 16;
+              const wx = e[0] * a[b + 12] + e[4] * a[b + 13] + e[8] * a[b + 14] + e[12];
+              const wz = e[2] * a[b + 12] + e[6] * a[b + 13] + e[10] * a[b + 14] + e[14];
+              for (const q of instFix) {
+                if (q.o !== o) continue;
+                const dx = wx - q.dp.x, dz = wz - q.dp.z;
+                if (dx * dx + dz * dz < 0.16) { o.setMatrixAt(i, q.orig); break; }
+              }
+            }
+          }
+          o.frustumCulled = o.__kcFc;
+          o.instanceMatrix.needsUpdate = true;
+        } catch (e) { /* ignore */ }
       }
-      parkedInst.length = 0;
+      instFix.length = 0;
       for (const g of ropeGeos) g.dispose();
       ropeGeos = [];
       for (const o of disposables) {
