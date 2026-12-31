@@ -75,7 +75,7 @@ sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ
   btn('Đóng (F2)', () => open(false))]);
 { const c = document.createElement('div'); c.id = 'thuDem'; c.style.cssText = 'margin-top:12px;color:#7dffab;font-weight:700'; p.append(c); }
 // the 37 missions of this branch. A rewrite moves from REDO to TRY when it ships.
-const TRY = [11, 40, 37, 44, 28, 19, 21, 34, 38, 42, 20, 36, 25, 24, 22, 23, 3, 4, 6, 7, 9, 10, 14, 39], REDO = [], KEEP = [...OK0, ...TRY, ...REDO];
+const TRY = [11, 40, 37, 44, 28, 19, 21, 34, 38, 42, 20, 36, 25, 24, 22, 23, 3, 4, 6, 7, 9, 14, 39], REDO = [], KEEP = [...OK0, ...TRY, ...REDO];
 sec('🎮 Chơi thử rồi chấm giúp (' + TRY.length + ')', by(TRY));
 sec('✅ Đã duyệt (' + OK0.length + ')', by(OK0));
 if (REDO.length) sec('🔨 Đang làm lại, tạm thời vẫn là bản cũ (' + REDO.length + ')', by(REDO));

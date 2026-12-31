@@ -277,7 +277,7 @@ const ALL_MISSIONS = [];
 for (const ch of [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9]) ALL_MISSIONS.push(...ch.missions);
 const byId = new Map(ALL_MISSIONS.map((m) => [m.id, m]));
 const GROUPS = [
-  ['Hàng xóm Phố Cổ', ['ch1m1', 'ch1m3', 'ch1m4', 'ch4m19', 'ch5m24', 'ch8m40', 'ch2m10']],
+  ['Hàng xóm Phố Cổ', ['ch1m1', 'ch1m3', 'ch1m4', 'ch4m19', 'ch5m24', 'ch8m40']],
   ['Quán xá', ['ch2m6', 'ch2m7', 'ch2m9', 'ch5m21', 'ch5m22', 'ch5m25']],
   ['Chạy xe kiếm cơm', ['ch1m2', 'ch1m5', 'ch3m11', 'ch3m12', 'ch4m16', 'ch4m17', 'ch4m20']],
   ['Hẹn hò, bán hàng', ['ch3m14', 'ch3m15', 'ch6m26', 'ch6m28']],

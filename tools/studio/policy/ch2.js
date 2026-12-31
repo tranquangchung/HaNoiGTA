@@ -83,21 +83,6 @@ pol.ch2_cuopghe = (c, o) => {
   if (G.phase === 'sit' && bd < 1.05) P.tap('Space');
 };
 let W10 = 0;
-pol.ch2_hoplop = (c, o) => {
-  const P = window.PILOT;
-  const S = c.st || {};
-  const ph = S.phase;
-  if (GH.player.state.onFoot) { P.relAll(); if ((W10 += 1) % 90 === 1) P.tap('KeyE'); return; }   // the clock waits until he is back on the bike
-  if (ph === 'board') { P.relAll(); P.tap('Enter'); return; }
-  if (!ph || ph === 'nga' || ph === 'den') { P.relAll(); return; }
-  P.policy._(c, o.bad ? { max: 11 } : { max: 6.2 });
-  if (o.bad) return;
-  P.hold('ShiftLeft', 0);
-  // a short tap past the middle, then steer again: holding at the edge would turn the bike in circles
-  const L = S.lean || 0, W = window;
-  if (Math.abs(L) > 0.2) W.__m10 = Math.sign(L); else if (W.__m10 && L * W.__m10 < 0.02) W.__m10 = 0;
-  if (W.__m10) { P.hold('ArrowLeft', W.__m10 > 0); P.hold('ArrowRight', W.__m10 < 0); }
-};
 pol.ch2_goat = (c, o) => {
   const P = window.PILOT;
   const s = c.st || {};

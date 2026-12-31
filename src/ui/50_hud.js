@@ -26,7 +26,7 @@ const STR = {
     pauseTitle: 'TẠM DỪNG', resume: 'Tiếp tục', restart: 'Chơi lại nhiệm vụ',
     language: 'Ngôn ngữ', sound: 'Âm thanh', on: 'Bật', off: 'Tắt',
     savedNote: 'Tiến trình và tiền được lưu trên máy này.',
-    missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm lá cờ vàng', over: 'Xong cả 37 nhiệm vụ — chơi tự do',
+    missions: 'Nhiệm vụ', none: 'Tự do lang thang — tìm lá cờ vàng', over: 'Xong hết nhiệm vụ — chơi tự do',
     start: 'BẮT ĐẦU', tagline: 'Dạo Hà Nội thoải mái — xe máy, cảnh sát, bánh mì nóng.',
     controlsTitle: 'Điều khiển',
     credits: 'Bấm Enter hoặc nút bên trên để vào phố',

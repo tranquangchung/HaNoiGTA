@@ -56,7 +56,7 @@ d:gp?Math.round(Math.hypot(at.x-gp.x,at.z-gp.z)):-1})})()""")
            'ch2m8' not in af['done'] and 'ch10m46' not in af['done'] and 'ch9m43' not in af['done'], af['done'])
         ck('id hợp lệ trong bản lưu cũ vẫn được giữ',
            'ch1m1' in af['done'] and 'ch5m21' in af['done'] and 'ch3m13' in af['done'], af['done'])
-        ck('đếm done ≤ 37', len(af['done']) <= 37, len(af['done']))
+        ck('đếm done ≤ 37', len(af['done']) <= 36, len(af['done']))
         # ---- 3. bảng L: 6 nhóm, 37 dòng, không khoá, đếm x/37
         await g.js("GH.story.debug.load({});if(!GH.mmenu.isOpen)GH.mmenu.toggle();for(let i=0;i<60;i++)__step(1/60)")
         st = await js(g, """(()=>{const p=document.querySelector('#mm-root .mm-panel');
@@ -66,7 +66,7 @@ const gs=Array.from(p.querySelectorAll('.mm-cht')).map(e=>e.textContent.trim());
 const hd=p.textContent.replace(/\\s+/g,' ');
 return JSON.stringify({rows,gs,x37:hd.indexOf('Đã xong:')>=0,noCh:hd.indexOf('CHƯA MỞ')<0})})()""")
         ck('bảng L mở được', 'err' not in st, st)
-        ck('đủ 37 dòng nhiệm vụ (data-mid)', st.get('rows') == 37, st.get('rows'))
+        ck('đủ 36 dòng nhiệm vụ (data-mid)', st.get('rows') == 36, st.get('rows'))
         ck('đủ 6 nhóm đúng tên', all(any(t in x for x in st.get('gs', [])) for t in GROUPS), st.get('gs'))
         ck('không còn nhãn khoá "CHƯA MỞ"', st.get('noCh'), st)
         ck('có dòng đếm "Đã xong:"', st.get('x37'), None)
@@ -97,13 +97,13 @@ row.click();if(GH.mmenu.isOpen)for(const t of ['keydown'])window.dispatchEvent(n
 for(let i=0;i<20;i++)__step(1/60);const f=GH.story.debug.info();
 return JSON.stringify({next:f.next,giver:f.giver,flag:GH.story.flagOn,open:GH.mmenu.isOpen,ph:f.phase})})()""" % mid)
             if r.get('giver') != mid or not r.get('flag') or r.get('open'): bad.append((mid, r))
-        ck('bấm bảng L chọn được cả 37 bài, cờ đúng bài', not bad, (len(bad), bad[:4]))
+        ck('bấm bảng L chọn được cả 36 bài, cờ đúng bài', not bad, (len(bad), bad[:4]))
 
     if PART == '2':
-        # ---- 4. cả 37 bài: debug.start(id) + giveUp() không lỗi JS
+        # ---- 4. cả 36 bài: debug.start(id) + giveUp() không lỗi JS
         await g.js("window.__errs=[];window.addEventListener('error',e=>window.__errs.push(String(e.message)))")
         ids = await js(g, 'JSON.stringify(window.__HN_STORY__.CHAPTERS.flatMap(c=>c.missions.map(m=>m.id)))')
-        ck('đủ 37 id từ registry', len(ids) == 37, len(ids))
+        ck('đủ 36 id từ registry', len(ids) == 36, len(ids))
         bad = []
         for mid in ids:
             # ch2m9/ch7m32 mở thoại trước khi active — bấm Enter/số cho qua thoại
@@ -119,9 +119,9 @@ return JSON.stringify({ok,act,ph:GH.story.debug.info().phase})})()""" % json.dum
             if not r['ok'] or r['act'] != 'active':
                 bad.append((mid, r))
         errs = await js(g, 'JSON.stringify(window.__errs)')
-        ck('37/37 bài start được (phase=active)', not bad, bad[:5])
+        ck('36/36 bài start được (phase=active)', not bad, bad[:5])
         ck('không có lỗi JS trong vòng 37 bài', not errs, errs[:5])
-        # ---- xong đủ 37: đúng MỘT dòng toast, cờ allDone, chơi tiếp bình thường
+        # ---- xong đủ 36: đúng MỘT dòng toast, cờ allDone, chơi tiếp bình thường
         ad = await js(g, """(()=>{const ids=window.__HN_STORY__.CHAPTERS.flatMap(c=>c.missions.map(m=>m.id));
 GH.story.debug.load({done:ids.slice(0,36)});
 const last=ids[36];
@@ -134,11 +134,11 @@ for(let i=0;i<60;i++)__step(1/60);
 const i2=GH.story.debug.info();
 const toastTxt=(document.querySelector('#st-toast,#st-toast-wrap,.toast')||{}).textContent||document.body.innerText;
 return JSON.stringify({allDone:i2.allDone,over:GH.story.over,phase:i2.phase,
-line:toastTxt.indexOf('Xong cả 37 nhiệm vụ rồi! Cả phố ai cũng biết mặt Minh.')>=0,
+line:toastTxt.indexOf('Xong hết nhiệm vụ rồi! Cả phố ai cũng biết mặt Minh.')>=0,
 doneN:i2.done.length})})()""")
-        ck('xong đủ 37: cờ allDone + GH.story.over', ad['allDone'] and ad['over'], ad)
-        ck('xong đủ 37: hiện đúng một dòng "Xong cả 37 nhiệm vụ rồi!…"', ad['line'], ad)
-        ck('xong đủ 37: done đếm đúng 37, không kẹt phase', ad['doneN'] == 37 and ad['phase'] != 'active', ad)
+        ck('xong đủ 36: cờ allDone + GH.story.over', ad['allDone'] and ad['over'], ad)
+        ck('xong đủ 36: hiện đúng một dòng "Xong hết nhiệm vụ rồi!…"', ad['line'], ad)
+        ck('xong đủ 36: done đếm đúng 37, không kẹt phase', ad['doneN'] == 36 and ad['phase'] != 'active', ad)
 
     bad = [n for n, ok in R if not ok]
     print('KETQUA: %d/%d PASS%s' % (len(R) - len(bad), len(R), ('  FAIL: ' + ', '.join(bad)) if bad else ''), flush=True)

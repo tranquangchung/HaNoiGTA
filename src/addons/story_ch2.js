@@ -1,4 +1,3 @@
-import { troMuoiDua } from './tro_muoidua.js';
 // story_ch2.js — Chương 2 — Ăn uống & vỉa hè (nhiệm vụ 6–10).
 // Nguồn: KICH_BAN_50.md — MỌI DÒNG KỊCH BẢN CHỐT ĐỂ NGUYÊN VĂN (joke, caption).
 // Phần còn lại (lời thoại mở đầu, lựa chọn, params, thưởng) do Q1 viết theo
@@ -35,20 +34,6 @@ const CGF = import('./tro_cuopghe.js').catch(() => null);
 CGF.then((m) => { CG_MOD = m; });
 // caption 2 comment (nhiệm vụ 9)
 
-// các quán quanh hồ Gươm — bán kính 1.22 (ngoài bờ, khung sẽ snap về
-// đường gần nhất khi có đồ thị đường).
-function lakeShop(a, label) {
-  return (city, L) => {
-    const lake = (city && city.pois && city.pois.lake && city.pois.lake.rx)
-      ? city.pois.lake
-      : (L && L.lake) || { x: 0, z: 0, rx: 250, rz: 210 };
-    return {
-      x: lake.x + Math.cos(a) * lake.rx * 1.22,
-      z: lake.z + Math.sin(a) * lake.rz * 1.22,
-      name: label,
-    };
-  };
-}
 
 export const CHAPTER = {
   id: 2,
@@ -170,55 +155,12 @@ export const CHAPTER = {
         ] },
       ],
     },
-    // ---- 10. Họp lớp ----
-    {
-      id: 'ch2m10', num: 10, title: 'Họp lớp', type: 'ch2_hoplop', hoso: false, needBike: true,
-      giver: {
-        name: 'Lớp trưởng 12A',
-        short: 'Lớp trưởng',
-        where: { vi: 'Vòng hồ Gươm', en: 'Around Hoan Kiem lake' },
-        objVi: 'Tìm Lớp trưởng — vòng hồ Gươm (Q để nói chuyện)',
-        objEn: 'Find the class president — around Hoan Kiem lake (press Q to talk)',
-        spot: 'holuom',
-      },
-      intro: [
-        { sp: 'Lớp trưởng', vi: 'Minh ơi! Cả lớp mười đứa mà chẳng đứa nào có xe. Mày chở hết nhé!' },
-        { sp: 'Minh', vi: 'Mười đứa? Xe tao có một yên!' },
-        { sp: 'Lớp trưởng', vi: 'Hồi xưa cả lớp ngồi chung một bàn còn được mà!' },
-      ],
-      objective: {
-        vi: 'Chở mười đứa tới quán họp lớp. Chạy từ từ, xe nghiêng bên nào thì bấm phím mũi tên bên kia.',
-        en: 'Carry ten kids to the reunion cafe. Ride slow — when the bike tips one way, press the arrow key on the other side.',
-      },
-      // m10 mới (tro_muoidua.js): mười đứa trèo lên xe rồi giữ thăng bằng tới quán.
-      params: { spot: 'hoplop_quan' },
-      success: [
-        { sp: 'Lớp trưởng', vi: 'Đủ mười đứa! Mà sao xe mày thấp đi thế?' },
-        { sp: 'Minh', vi: 'Nó quỳ rồi mày ạ.' },
-      ],
-      fail: [],
-      joke: 'Mười đứa trên một yên xe: đứa giữ dép, đứa giữ tóc, Minh giữ cần — xe còn sống là may.',
-      captions: [
-        {
-          text: 'Hôm nay chở mười đứa bằng một xe. Xe vẫn sống, tôi thì chưa chắc.',
-          comments: [
-            { user: '@loptruong_12A', text: 'Lúc về mày chở nhé!' },
-            { user: '@beo_tahien', text: 'Mười đứa mà không rủ tao à?' },
-          ],
-        },
-      ],
-    },
   ],
 };
 
 // Registry spot của chương 2 (story.js resolveSpot tra bảng này trước,
 // rồi mới tới tên built-in; toạ độ trả về còn được snap về đường gần nhất).
 export const SPOTS = {
-  hoplop_quan: lakeShop(3.42, 'quán họp lớp'),
-  hoplop_q1: lakeShop(0.6, 'quán sách hồ Gươm'),
-  hoplop_q2: lakeShop(2.17, 'quán chè hồ Gươm'),
-  hoplop_q3: lakeShop(3.74, 'quán phở hồ Gươm'),
-  hoplop_q4: lakeShop(5.31, 'quán cà phê hồ Gươm'),
 };
 
 // Registry type của chương 2 — các nhiệm vụ 6..10 gắn vào đây
@@ -739,7 +681,4 @@ export const TYPES = {
     },
   },
 
-  // ---- m10 Họp lớp: mười đứa trên một chiếc xe, chạy giữ thăng bằng ----
-  // Logic nằm hết trong tro_muoidua.js (import tĩnh phía đầu file).
-  ch2_hoplop: troMuoiDua,
 };

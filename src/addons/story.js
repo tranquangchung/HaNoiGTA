@@ -2111,7 +2111,7 @@ export function create(ctx) {
     for (const m of all) if (save.done.indexOf(m.id) < 0) return;
     save.allDone = true;
     persist();
-    toast('Xong cả 37 nhiệm vụ rồi! Cả phố ai cũng biết mặt Minh.', 'All 37 jobs done! The whole street knows Minh now.', '#ffd166');
+    toast('Xong hết nhiệm vụ rồi! Cả phố ai cũng biết mặt Minh.', 'All jobs done! The whole street knows Minh now.', '#ffd166');
   }
 
   // ---- thành công / thất bại ----

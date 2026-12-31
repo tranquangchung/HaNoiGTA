@@ -528,7 +528,7 @@ export function createMissionMenu(ctx) {
     const info = sm.info;
     if (sm.spotId == null) {
       // VIEC 37 bài: thắng đủ 37 — chỉ một dòng này, chơi lại được bình thường
-      return '<div class="mm-hd"><div class="mm-hdt">Xong cả 37 nhiệm vụ rồi! Cả phố ai cũng biết mặt Minh.</div>'
+      return '<div class="mm-hd"><div class="mm-hdt">Xong hết nhiệm vụ rồi! Cả phố ai cũng biết mặt Minh.</div>'
         + '<div class="mm-hdm"><span>Nhiệm vụ đã xong có thể chọn để <b>chơi lại</b>.</span></div></div>';
     }
     const def = sm.findDef(sm.spotId) || {};
