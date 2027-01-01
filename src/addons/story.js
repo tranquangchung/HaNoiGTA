@@ -28,7 +28,7 @@ const KEY = 'KeyQ';
 const SAVE_KEY = 'hanoi36_story'; // riêng — không đụng hanoi36_save của 40_missions.js
 const hasDom = typeof document !== 'undefined';
 
-// LOI #19 R4: mission/chapter titles carry emoji (📒 in ch1m4/ch4m19, and other
+// LOI #19 R4: mission/chapter titles carry emoji (📒 in ch4m19, and other
 // chapters too) that render as tofu boxes "▯" on fonts without an emoji glyph —
 // "Gặp Tùng ở Hồ Tây ▯" (ch7m31 panel, R4 shots ch7m31_1/2). Strip symbol
 // codepoints from DISPLAYED titles only; the data strings stay untouched.
@@ -2324,7 +2324,7 @@ export function create(ctx) {
     }
     if (firstWin) {
       save.done.push(def.id); persist();
-      // 📒 def.hoso === true: khung ghi sổ anh Phong bằng hosoVi/hosoEn (ch1m4 kéo co).
+      // 📒 def.hoso === true: khung ghi sổ anh Phong bằng hosoVi/hosoEn.
       if (def.hoso && def.hosoVi) {
         try { if (ctx.hoso && ctx.hoso.add) ctx.hoso.add('story', def.hosoVi, def.hosoEn || def.hosoVi); }
         catch (e) { /* guard */ }
@@ -3092,7 +3092,7 @@ export function create(ctx) {
       startMission(m);
       return !!(cur && cur.def.id === m.id);
     },
-    // complete thẳng: succeed() mặc định (ch1m4 kéo co tự succeed qua TYPES.tick)
+    // complete thẳng: succeed() mặc định
     complete(id) {
       buildDom();
       const m = id ? allMissions().find((x) => x.id === id) : (cur ? cur.def : nextMission());

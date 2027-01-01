@@ -21,8 +21,6 @@ import { CHAPTER as CH7, SPOTS as SPOTS_CH7, TYPES as TYPES_CH7 } from './story_
 import { CHAPTER as CH8, SPOTS as SPOTS_CH8, TYPES as TYPES_CH8 } from './story_ch8.js';
 import { CHAPTER as CH9, SPOTS as SPOTS_CH9, TYPES as TYPES_CH9 } from './story_ch9.js';
 import { HOURS, GATES } from './story_pay.js';
-// minigame kéo co ch1m4: lõi + mount + glue nằm trong 1 file (0 import nội bộ)
-import { TYPES as TYPES_KEOCO } from './tro_keoco.js';
 import { troBatGa } from './tro_batga.js';
 import { CHAPTER as CHM52, SPOTS as SPOTSM52, TYPES as TYPESM52 } from './story_m52.js';
 import { CHAPTER as CHM53, SPOTS as SPOTSM53, TYPES as TYPESM53 } from './story_m53.js';
@@ -179,50 +177,6 @@ const CH1 = {
       ],
     },
 
-    // ---- 4. Kéo co với công an phường (ch1_keoco) ----
-    {
-      id: 'ch1m4', num: 4, title: 'Kéo co với công an phường', type: 'ch1_keoco', hoso: true,
-      giver: {
-        name: 'Chú bảo vệ (trạm Hàng Da)',
-        where: { vi: 'Trạm bảo vệ đầu phố Hàng Da', en: 'Security post, Hang Da st.' },
-        spot: 'hangda',
-      },
-      intro: [
-        { sp: 'Chú bảo vệ', vi: 'Minh ơi, xe cháu đỗ dưới lòng đường, công an đang buộc dây kéo đi kìa!', en: 'Minh! Your bike is parked in the middle of the road — the police are tying a rope to drag it away!' },
-        { sp: 'Anh Phong', vi: 'Xe này đỗ sai chỗ, anh đưa về phường.', en: 'This bike is parked in the wrong spot. It is going to the precinct.' },
-        { sp: 'Minh', vi: 'Em có mỗi cái xe để chạy Grap, anh tha em lần này với!', en: 'This is the only bike I have for my Grap job — please let me off this once!' },
-        { sp: 'Anh Phong', vi: 'Mai đội anh thi kéo co mà chưa ai chịu tập cùng. Dây đây, xe đây, kéo được về bên em thì anh trả.', en: 'My team has a tug-of-war match tomorrow and nobody wants to practice. Rope here, bike here — drag it to your side and it is yours.' },
-        { sp: 'Minh', vi: 'Bốn anh công an với một mình em á?', en: 'Four police officers against me alone?' },
-        { sp: 'Béo', vi: 'Có tao đây! Sáng nay tao ăn hai bát phở rồi.', en: 'I am here! I already had two bowls of pho this morning.' },
-      ],
-      objective: {
-        vi: 'Kéo xe về vạch xanh: bấm lần lượt ← → ← →, càng nhanh càng khỏe. Thắng 2 trong 3 hiệp.',
-        en: 'Drag the bike to the green line: tap ← → ← → in turn, faster is stronger. Win 2 of 3 rounds.',
-      },
-      // lần gặp đầu tiên với anh Phong — thắng thì được trả xe, thua thì kéo lại
-      success: [
-        { sp: 'Anh Phong', vi: 'Chịu rồi. Xe đây, lần sau đỗ vào chỗ có vạch kẻ nhé.', en: 'You win. Here is the bike — next time park where the lines are painted.' },
-        { sp: 'Béo', vi: 'Mai anh thi, bọn em ra cổ vũ!', en: 'You are playing tomorrow — we will come and cheer!' },
-      ],
-      fail: [
-        { sp: 'Chú bảo vệ', vi: 'Nghỉ tay một tí rồi kéo lại, xe vẫn còn kia kìa!', en: 'Rest a bit then pull again — the bike is still right there!' },
-      ],
-      joke: '',
-      // 📒: ghi hồ sơ anh Phong khi xong nhiệm vụ (story.js ghi qua hosoVi/hosoEn)
-      hosoVi: 'Đỗ xe dưới lòng đường, được trả xe vì kéo co giỏi',
-      hosoEn: 'Parked on the roadway; got the bike back for winning the tug of war',
-      captions: [
-        {
-          text: 'Đỗ xe sai chỗ, phải kéo co với bốn anh công an để lấy xe về. Lấy được xe, mất hai cái tay.',
-          en: 'Parked in the wrong spot, had to tug-of-war four police officers to win my bike back. Got the bike, lost both arms.',
-          comments: [
-            { user: '@anhPhong_CSKV', text: 'mai thi thật, hôm nay coi như khởi động', en: 'the real match is tomorrow — today was just a warm-up' },
-            { user: '@beo_tahien', text: 'một nửa công là của tao nhé', en: 'half the work was mine, you know' },
-          ],
-        },
-      ],
-    },
-
     // ---- 5. Năm khách một giờ (taxi_chain5) ----
     {
       id: 'ch1m5', num: 5, title: 'Năm khách một giờ', type: 'taxi_chain5', hoso: false, needBike: true,
@@ -296,7 +250,7 @@ export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, .
 // dạng function, object sẽ bị bỏ qua và nhiệm vụ rơi về tâm phố cổ. noSnap để
 // nhiệm vụ bắt đầu đúng chỗ viết, không lia về nút đường gần nhất.
 SPOTS.langbatga = () => ({ x: 1451, z: -121, name: 'Làng gốm Bát Tràng', noSnap: true });
-export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_KEOCO, ...TYPESM53, ...TYPESM52 };
+export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPESM53, ...TYPESM52 };
 // ch1 lives inline in this file: register its mission types directly
 TYPES.ch1_batga = troBatGa;
 

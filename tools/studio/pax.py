@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
 
 MIDS = [('ch1m2', 1), ('ch1m5', 5), ('ch3m11', 1), ('ch3m15', 1), ('ch4m19', 3),
-        ('ch8m37', 1), ('ch8m39', 1), ('ch10m47', 2), ('ch10m48', 2)]
+        ('ch8m39', 1), ('ch10m47', 2), ('ch10m48', 2)]
 
 HELPERS = r"""
 window.PAXT = {

@@ -10,9 +10,6 @@ pol.taxi_chain5 = (c, o) => {
   P.drive(b, v, 2);
 };
 pol.ch3_flood = (c, o) => { if (!mounted()) return; P.drive(c.st.end, o.bad ? 14 : 5, 2); };
-// ch1m4 kéo co: one rule — alternate ←→, faster = stronger. good ~5/s wins;
-// o.bad ~1.3/s loses (see balance table in tools/keoco_core_test.mjs).
-let kcT = 0, kcNext = 0, kcKey = 'L';
 // ch1m3 batga: chase on foot, sprint only while stamina allows; Space to lunge.
 // o.bad: one deliberate whiff from ~4 m out before playing it properly.
 let batgaMissed = false;
@@ -33,17 +30,5 @@ pol.ch1_batga = (c, o) => {
   P.hold('ArrowUp', true);
   P.hold('ShiftLeft', ps.stamina > 15 && bd > 2.4);
   if (bd < (t.stt === 'peck' ? 3.0 : 2.1)) { P.relAll(); P.tap('Space'); }
-};
-pol.ch1_keoco = (c, o) => {
-  const kc = c.st && c.st.kc, G = kc && kc.G; if (!G) return;
-  // 'tut': bot phải bấm đủ 6 lần để vào đếm 3-2-1-KÉO (đứng im = chờ vô hạn)
-  if (G.phase !== 'pull' && G.phase !== 'tut') { kcT = 0; kcNext = 0; kcKey = 'L'; P.relAll(); return; }
-  const rate = o.bad ? 1.3 : 5;
-  kcT += 1 / 60;
-  if (kcT >= kcNext) {
-    kcT = 0; kcKey = kcKey === 'L' ? 'R' : 'L';
-    P.tap(kcKey === 'L' ? 'ArrowLeft' : 'ArrowRight');
-    kcNext = 1 / rate;
-  }
 };
 })();

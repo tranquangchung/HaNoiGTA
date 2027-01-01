@@ -10,9 +10,6 @@
 // Ghi chú thiết kế:
 // - m36 (kho báu Hồ Tây): trò vớt đồ nằm trọn trong tro_khobau.js; chương này chỉ
 //   đăng ký type + thoại (hết giờ là chơi lại tại chỗ, không fail nhiệm vụ).
-// - m37 (flycam dây điện): trò bay một nút SPACE nằm trọn trong tro_flycam.js; chương
-//   này chỉ đăng ký type + thoại. XẸT là bay lại từ chỗ hở gần nhất chia hết cho 5 —
-//   nhiệm vụ không bao giờ thua, cứ chơi lại tại chỗ.
 // - m38 (Rồng rắn lên mây): trò rắn săn mồi trẻ mẫu giáo trong tro_rongran.js; chạm
 //   cháu nào thì cháu đấy nối đuôi, đủ 14 cháu là bắt Béo → thắng. Tự đâm thì ngã tại
 //   chỗ, bắt lại, không thua.
@@ -20,7 +17,6 @@
 // - m40 (ba gác đồng nát): xếp 16 thùng hàng lên xe ba gác bằng vật lý 2D tự viết
 //   (đúc convex, ma sát, xoay). Trò nằm trong tro_xepdo.js; chương này chỉ đăng ký type + thoại.
 
-import { troFlycam } from './tro_flycam.js';
 import { troXepDo } from './tro_xepdo.js';
 import { troKhobau } from './tro_khobau.js';
 import { troRongRan } from './tro_rongran.js';
@@ -295,13 +291,6 @@ export const SPOTS = {
     if (!t) t = { x: 0, z: 0 };
     return { x: t.x, z: t.z, name: 'Phố Cổ' };
   },
-  // Hàng Buồm — điểm cuối tuyến "giải quyết" của m37. Ô chợ Phố Cổ: LAYOUT.oq +
-  // bước ô oqStreet; giao lộ 7 bước từ mép phía tây × 2 bước từ mép phía bắc.
-  hangbuom: (city, LAYOUT) => {
-    const lay = (LAYOUT && LAYOUT.oq) || { x0: 320, z1: -60 };
-    const step = (LAYOUT && LAYOUT.oqStreet) || 62;
-    return { x: lay.x0 + 7 * step, z: lay.z1 - 2 * step, name: 'Hàng Buồm' };
-  },
   // số 5 Hàng Bạc — chỗ đứng của Đại ca (khách kính đen): ô 3 bước từ west × 2 bước
   // từ north của ô Phố Cổ.
   hangbac: (city, LAYOUT) => {
@@ -343,7 +332,6 @@ export const SPOTS = {
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
   ch8_khobau: troKhobau,
-  ch8_flycam: troFlycam,
   ch8_rongran: troRongRan,
   // _ndp: smoke/testInject module tro_nemdep thật (dynamic import không chạy được
   // khi nạp file qua data-URL); trình duyệt thì import động tự nạp.
@@ -388,39 +376,6 @@ export const CHAPTER = {
       captions: [
         CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@phelu_official', 'Giấy đấy là giả'),
         CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@beo_doi_trua', 'Còn chiếc dép kia của tao đấy, trả đây'),
-      ],
-    },
-    {
-      id: 'ch8m37', num: 37, title: 'Flycam dây điện', type: 'ch8_flycam', reward: 90000,
-      giver: {
-        name: 'Phế Lu (giang hồ mạng)', short: 'Phế Lu',
-        where: { vi: 'Góc Phố Cổ', en: 'Old Quarter corner' }, spot: 'oq',
-        objVi: 'Tìm Phế Lu ở Góc Phố Cổ (Q để nói chuyện)',
-        objEn: 'Find Phe Lu at the Old Quarter corner (Q to talk)',
-      },
-      intro: [
-        { sp: 'Phế Lu', vi: 'Minh! Con chim tha mất bộ tóc giả của anh rồi!' },
-        { sp: 'Minh', vi: 'Ơ, em tưởng tóc anh mọc thật?' },
-        { sp: 'Phế Lu', vi: 'Nói bé thôi! Năm phút nữa anh lên sóng. Lấy flycam đuổi theo nó đi!' },
-      ],
-      objective: {
-        vi: 'Bấm Space để flycam bay lên, thả ra thì nó rơi xuống. Lách qua 20 chỗ hở giữa đám dây điện để đuổi kịp con chim.',
-        en: 'Tap Space to lift the flycam; let go and it drops. Weave through 20 gaps in the wires to catch up with the bird.',
-      },
-      success: [
-        { sp: 'Phế Lu', vi: 'Lấy được rồi à? Đội lên cho anh nhanh, lên sóng rồi!' },
-        { sp: '', vi: 'Phế Lu đội tóc lên. Con chim vẫn ngồi trong đó, nhất định không ra.' },
-        { sp: 'Phế Lu', vi: '...Cả nhà thả tim cho con chim giúp anh.' },
-      ],
-      fail: [],
-      joke: '',
-      captions: [
-        {
-          text: 'Đuổi theo một bộ tóc giữa đám dây điện. Tóc về rồi, kèm một con chim.', comments: [
-            { user: '@phelu_official', text: 'Tóc thật nhé cả nhà!' },
-            { user: '@beo_doi_trua', text: 'Bao giờ nó đẻ hả anh?' },
-          ],
-        },
       ],
     },
     {

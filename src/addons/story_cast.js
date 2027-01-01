@@ -51,7 +51,7 @@ const CAST = {
   'Lan': { tpl: 6, shirt: 0xe75480, pants: 0x35527a, hair: 0x241612 },
   'Em trai Lan': { tpl: 0, shirt: 0x6a4fb3, pants: 0x2b2f38, hair: BLACK, sy: 0.84, wide: 0.9 },
   'Thợ Cường': { tpl: 0, shirt: 0x3b4e63, pants: 0x2a2d33, add: ['cap'], cap: 0xc0392b },
-  'Phế Lu': { tpl: 1, shirt: 0x3ad5a0, pants: 0x17171b, bald: true, skin: 0xd99a5b, add: ['shades', 'chain'], wide: 1.1 },
+  'Phế Lu': { tpl: 1, shirt: 0x3ad5a0, pants: 0x17171b, bald: true, skin: 0xf0c49c, add: ['shades', 'chain'], wide: 1.1 },
   'Trai làng': { skin: 0xcf9a6b, pants: 0x2f3440, hair: BLACK, tpl: 0, add: ['sandal', 'towel'] },
   'Thắm': { tpl: 6, skin: 0xf0c49c, shirt: 0x6b4a2f, pants: 0x2c2c34, hair: 0x241612, add: ['scarf'] },
   'Cu Tí': { tpl: 0, skin: 0xd9a878, shirt: 0xf2b632, pants: 0x3b5b8a, hair: BLACK, sy: 0.72, wide: 0.8 },

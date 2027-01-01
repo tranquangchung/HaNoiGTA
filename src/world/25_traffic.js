@@ -1358,7 +1358,7 @@ export function buildTraffic(THREE, city, opts = {}) {
     // the CAMERA too, not just off pp (a ped at the lens = giant yellow hat)
     const camP = (ctx && ctx.camera && ctx.camera.position) || null;
     // BUG_035001 #5: car-following pair pass — traffic used to drive THROUGH
-    // each other (junction pile-ups, ch8m37). Same edge + same dir + leader
+    // each other (junction pile-ups). Same edge + same dir + leader
     // within 14 m ahead caps the follower's speed. Nearby vehicles only.
     for (let i = 0; i < allV.length; i++) { allV[i].fc = null; allV[i].fcD = null; }
     // VIEC item 4: buckets per edge so queues form CITY-WIDE — must not

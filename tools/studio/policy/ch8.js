@@ -31,20 +31,6 @@
     if (val(at) >= best * 0.95) P.tap('Space');
   };
 
-  // FLYCAM DÂY ĐIỆN (m37): real-key one-button bot. G lives at st.G; rules proved in
-  // tools/flycam_sim.mjs (hover bot wins 200/200 seeds in ~24 s, zero crashes).
-  // Good: hover — tap Space when below the next gap's centre while already sinking.
-  // Bad: random taps → crash, respawn at the last checkpoint (÷5), never stuck.
-  pol.ch8_flycam = (c, o) => {
-    const s = c.st, G = s && s.G;
-    const u = P.ui && P.ui();
-    if (!G || s.over || G.over || (u && u.dlg)) { P.relAll(); return; }
-    if (G.crashT > 0) { P.relAll(); return; }
-    if (o.bad) { if (Math.random() < 0.05) P.tap('Space'); return; }
-    const g = G.gaps[Math.min(G.passed, G.gaps.length - 1)];
-    if (G.wait || (G.y < g.y - 0.35 && G.vy < 0.3)) P.tap('Space');
-  };
-
   // RỒNG RẮN (m38): arrow-key snake bot; same brain as tools/rongran_rules.mjs.
   // G lives at st.G; turns go through real key taps (mission swallows arrows in
   // capture). Good: chase the nearest kid (lead panicked runners, keep tail
