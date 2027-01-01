@@ -3,14 +3,14 @@
 // right end (Minh's side), door at the left. Up/Down hops Minh between counters
 // (wraps 4 -> 1); Space pours and slides a glass toward the customers. A customer
 // grabs it, shouts DZÔ!, drinks and moonwalks back to the door; the empty glass
-// slides back and Minh must stand on that counter to catch it. 40 glasses = win;
-// 3 broken glasses, or a customer reaching the taps = lose. Rules are pure
+// slides back to the crate by itself (no catching, no broken-glass count: owner's wish).
+// 40 glasses = win; a customer reaching the taps = lose. Rules are pure
 // (node-testable); the scene contract follows tro_dzo.js / tro_dapchuot.js.
 // Visuals: stall + glasses rebuilt in hinh_ch5m21.js (kho-model sidewalk beer
 // stall); break/splash FX stay in hinh_daybia.js. Rules + dialogue untouched.
 import { buildStall, makeGlassSet } from './hinh_ch5m21.js';
 import { makeFx } from './hinh_daybia.js';
-export const WIN = 40, MAXVRO = 3, LANES = 4, CLEN = 11.5;
+export const WIN = 40, POUR = 0.5, LANES = 4, CLEN = 11.5;
 export const GLV = 7.6, GLB = 6.2, DRINK = 0.7, RETV = 3.2, GRABW = 0.5;
 export const TAPU = CLEN - 0.55, S0 = CLEN - 0.3, SEND = CLEN - 0.25;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -19,14 +19,14 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 // ---------------------------------------------------------------- rules (no three.js, testable)
 export function newGame(rnd) { const G = { rnd: rnd || Math.random, ev: [], over: '' }; restart(G); return G; }
 function restart(G) {
-  Object.assign(G, { phase: 'play', t: 0, wait: 0, served: 0, broken: 0, lane: 1, kids: [], gl: [], spawnT: 1.4, nid: 1, fin: 0, cd: 0 });
+  Object.assign(G, { phase: 'play', t: 0, wait: 0, served: 0, lane: 1, kids: [], gl: [], spawnT: 1.4, nid: 1, fin: 0, cd: 0 });
   // two customers already walking in: something to do at once
   G.kids.push({ id: G.nid++, lane: 1, s: 4.0, st: 'walk', t: 0, v: 1.0, slapT: 0.35 }, { id: G.nid++, lane: 2, s: 2.0, st: 'walk', t: 0, v: 1.0, slapT: 0.6 });
 }
 // busier with every glass served: 1 customer per counter early, 2 mid, 3 late
 export function ramp(G) {
   const k = clamp01(G.served / WIN);
-  return { cap: k < 0.2 ? 1 : k < 0.55 ? 2 : 3, gap: lerp(1.8, 0.75, k), wv: lerp(1.0, 1.55, k) };
+  return { cap: k < 0.2 ? 1 : k < 0.55 ? 2 : 3, gap: lerp(1.6, 0.7, k), wv: lerp(1.1, 1.9, k) };
 }
 export function swap(G, d) {           // up = far counter, down = near counter, wraps 4 -> 1
   if (G.over || G.phase !== 'play') return;
@@ -34,11 +34,11 @@ export function swap(G, d) {           // up = far counter, down = near counter,
 }
 export function push(G) {              // Space: a full glass slides off, as many as you like
   if (G.over || G.phase !== 'play' || G.fin > 0 || G.cd > 0) return;
-  G.gl.push({ lane: G.lane, s: S0, st: 'out', kid: null }); G.cd = 0.12; G.ev.push(['day', G.lane]);
+  G.gl.push({ lane: G.lane, s: S0, st: 'out', kid: null }); G.cd = POUR; G.ev.push(['day', G.lane]);
 }
 function smash(G, gl, side) {
   gl.dead = true; if (G.fin > 0 || G.phase !== 'play') return;
-  G.broken++; G.ev.push(['vat', gl.lane, side]); if (G.broken >= MAXVRO) lose(G, 'vo');
+  G.ev.push(['vat', gl.lane, side]);       // a glass nobody took: only the crash, no penalty
 }
 function lose(G, why) { if (G.phase === 'play') { G.phase = 'thua'; G.wait = 1.8; G.ev.push(['thua', why]); } }
 export function step(G, h) {
@@ -66,7 +66,7 @@ export function step(G, h) {
       gl.s = gl.kid.s; if (gl.kid.t >= DRINK) { gl.st = 'back'; gl.kid.st = 'ret'; G.ev.push(['tra', gl.lane]); }
     } else {
       gl.s += GLB * h;
-      if (gl.s >= SEND) { if (G.lane === gl.lane) { gl.dead = true; G.ev.push(['bat', gl.lane]); } else smash(G, gl, 1); }
+      if (gl.s >= SEND) { gl.dead = true; G.ev.push(['bat', gl.lane]); }
     }
   }
   G.gl = G.gl.filter((q) => !q.dead);
@@ -263,11 +263,11 @@ function onEv(e, st, K) {
       const p = st.at(e[2] ? SEND : 0.25, LANE_C[e[1]]);
       word(st, K, 'VỠ', p, 1.7); st.fx.smash(p.x, st.f.y + 1.2, p.z); st.shake = 0.32;
       snd(K, 1500, 320, 0.16, 0.16, 'square'); snd(K, 2400, 900, 0.1, 0.09, 'triangle'); snd(K, 180, 70, 0.22, 0.13);
-    } else if (e[0] === 'bat') { st.fx.burst(st.stand.x, st.f.y + 1.7, st.stand.z, 14, [0xffe9a8, 0xf2c24e, 0xfffaf0]); snd(K, 1150, 1650, 0.08, 0.08, 'triangle'); }
+    } else if (e[0] === 'bat') { snd(K, 1150, 1650, 0.06, 0.05, 'triangle'); }
     else if (e[0] === 'thua') {
       st.shake = 0.5; snd(K, 180, 70, 0.5, 0.2, 'sawtooth');
-      K.cue(e[1] === 'vo' ? 'VỠ 3 CỐC!' : 'KHÁCH CHẠM VÒI BIA!', e[1] === 'vo' ? '3 BROKEN GLASSES!' : 'A CUSTOMER GOT TO THE TAPS!', '#ff7a5c', 1.4, 0.75);
-      K.toast('Béo: Vỡ hết cốc rồi! Tao phải uống bằng bát à?', 'Beo: No glasses left! Am I supposed to drink from a bowl?', '#ff9d5c');
+      K.cue('KHÁCH CHẠM VÒI BIA!', 'A CUSTOMER GOT TO THE TAPS!', '#ff7a5c', 1.4, 0.75);
+      K.toast('Béo: Khách tự rót hết bia rồi! Còn gì cho tao uống nữa?', 'Beo: They poured all the beer themselves! What is left for me?', '#ff9d5c');
     } else if (e[0] === 'lai') K.cue('LÀM LẠI NÀO!', 'AGAIN!', '#7dff9a', 0.7, 0.6);
     return;
   }
@@ -557,9 +557,9 @@ export function tick(h, st, def, K) {
   st.gs.flush();
 }
 export function hud(st, def, en) {
-  const G = st.G || { served: 0, broken: 0 };
+  const G = st.G || { served: 0 };
   return {
-    prog: en ? 'Served ' + G.served + '/' + WIN + ' · broken ' + G.broken + '/' + MAXVRO : 'Phục vụ ' + G.served + '/' + WIN + ' · Vỡ ' + G.broken + '/' + MAXVRO,
+    prog: en ? 'Served ' + G.served + '/' + WIN : 'Phục vụ ' + G.served + '/' + WIN,
     bar: G.served / WIN,
   };
 }

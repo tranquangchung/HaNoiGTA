@@ -171,8 +171,8 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Tao uống thử xem bia có ngon không.' },
       ],
       objective: {
-        vi: 'Mũi tên lên, xuống để đổi quầy, Space để đẩy cốc bia cho khách. Nhớ đỡ cốc không trượt về. Vỡ 3 cốc hoặc khách chạm tới vòi bia là làm lại.',
-        en: 'Up/Down arrows switch counters, Space pushes a beer glass to a customer. Remember to catch the glass sliding back. Break 3 glasses or let a customer reach the taps and you start over.',
+        vi: 'Mũi tên lên, xuống để đổi quầy, Space để đẩy cốc bia cho khách. Phục vụ đủ 40 cốc là xong, để khách chạm tới vòi bia là làm lại.',
+        en: 'Up/Down arrows switch counters, Space pushes a beer glass to a customer. Serve 40 glasses to finish; let a customer reach the taps and you start over.',
       },
       params: {},
       success: [
@@ -180,7 +180,7 @@ export const CHAPTER = {
         { sp: 'Béo', vi: 'Tao chưa chắc. Cho tao thử cốc nữa.' },
       ],
       fail: [
-        { sp: 'Béo', vi: 'Vỡ hết cốc rồi! Tao phải uống bằng bát à?' },
+        { sp: 'Béo', vi: 'Khách tự rót hết bia rồi! Còn gì cho tao uống nữa?' },
       ],
       joke: '',
       captions: [

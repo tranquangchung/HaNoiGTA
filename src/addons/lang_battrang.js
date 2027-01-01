@@ -170,7 +170,7 @@ function textures(T) {
     g.fillStyle = '#f0e2c0';
     g.font = '700 52px Georgia, serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('LÀNG GỐM BẮT TRÀNG', w / 2, h / 2 + 2);
+    g.fillText('LÀNG GỐM BÁT TRÀNG', w / 2, h / 2 + 2, w - 48);
   });
   TX = { brick, pave, roof, wood, paper, clay, lam, leaf, water, smoke, blob, sign };
   return TX;

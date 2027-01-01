@@ -58,7 +58,7 @@ NDP.then((m) => { NDP_MOD = m; });
 // VIEC: sân ném dép đặt tại làng gốm Bát Tràng thật (lang_battrang.js) — không còn
 // cụm làng giả trong hinh_m39.js nữa; cổng/thửa/nhà dùng chung với làng
 const TRAI_SHIRTS = [0xb5453c, 0x33507a, 0x2f9e6f, 0xc49a6c];
-const TRAI_AT = [[-1.5, 8], [1.5, 11], [-1.5, 14], [1.5, 18]]; // [ngang, dọc] — dọc ngõ gạch, cách 8-18 m
+const TRAI_AT = [[-1.2, 2], [1.2, 3.4], [-1.2, 4.8], [1.2, 6.4]]; // [ngang, dọc] trên bãi trống trước cổng
 
 function langPerson(K, shirt, who) {
   return (K.realPerson && K.realPerson(shirt, who)) || new K.THREE.Group();
@@ -90,10 +90,10 @@ function initLang(st, def, spot, K) {
   // VIEC: cả cụm đặt tại làng gốm Bát Tràng thật — cổng = cổng làng (GATE trong
   // lang_battrang), ux/uz = hướng vào làng (+z nam); không dựng làng giả nữa
   st.gx = GATE.x; st.gz = GATE.z;
-  st.ux = 0; st.uz = 1;
-  // VIEC: gốc cụm sâu 10 m vào làng để Minh (s=-7 khi ném dép) đứng NGAY TRONG
-  // cổng (~3 m), trai làng dọc ngõ 8.6-13.4 m, sạp giữa ngõ — toàn bộ trong làng
-  st.ox = st.gx + st.ux * 10; st.oz = st.gz + st.uz * 10;
+  st.ux = 1; st.uz = 0;
+  // bãi trống ngay TRƯỚC cổng: trong ngõ thì tường quảng cáo chắn hết máy quay. Trục ném chạy
+  // ngang cổng (đông), máy quay đứng phía bắc nhìn vào làng, cổng làm nền
+  st.ox = st.gx + 2; st.oz = st.gz - 7;
   const ry = Math.atan2(-st.ux, -st.uz);
   st.vtime = 0; st.vtick = null;
   st.trai = TRAI_AT.map((a, i) => {
@@ -147,12 +147,12 @@ function getOff(st, K) {
   if (v && pl.detachVehicle) {
     pl.detachVehicle();
     if (v.group && v.state) {
-      const b = langAt(st, -1.6, -13);
+      const b = langAt(st, -3.6, -8.5);
       v.state.x = b.x; v.state.z = b.z; v.state.heading = Math.atan2(st.ux, st.uz);
       v.group.position.x = b.x; v.group.position.z = b.z; v.group.rotation.y = v.state.heading;
     }
   }
-  const m = langAt(st, 0, 0);                                 // xuống xe, đứng ngay trong cổng
+  const m = langAt(st, 0, 0);                                 // xuống xe, đứng trước cổng
   if (pl.teleport) pl.teleport(m.x, m.z, Math.atan2(st.ux, st.uz));
 }
 function traiChan(st, def, K) {
@@ -192,11 +192,10 @@ function ndEvent(st, def, K, ev, G) {
     K.toast('Tổ ong trúng trán! Có cả vân.', 'Honeycomb slipper right on the forehead: you can even see the weave.', '#ff4d6d');
   }
 }
+const THAM0 = [-9.5, -2], THAM1 = [-0.5, -5.7];   // [ngang, dọc]: từ trong cổng làng chạy thẳng ra chỗ Minh
 function thamRa(st, def, K) {
-  // Thắm hiện ra trước cửa nhà mình cuối ngõ (nhà gạch VILLAS (12,26), cửa tây
-  // ~local (8,27)); t=0.7s cô đã "lén ra sau sạp" theo công thức chạy bên dưới
-  st.phase = 'tham'; st.thamS = 17; st.thamT = 0;
-  const a = langAt(st, 8, st.thamS);
+  st.phase = 'tham'; st.thamT = 0;
+  const a = langAt(st, THAM0[0], THAM0[1]);
   st.tham = K.addProp(langPerson(K, 0x6b4a2f, 'Thắm'), a.x, a.z);   // áo cánh nâu + khăn mỏ quạ (CAST)
   if (st.nd && st.nd.handle) st.nd.handle.openStall();
 }
@@ -242,26 +241,18 @@ function tickLang(h, st, def, K) {
     for (const ev of nd.mod.drainEvents(G)) ndEvent(st, def, K, ev, G);
     return;
   }
-  if (st.phase === 'tham') {                  // Thắm: rón ra sau sạp nhìn lén, rồi chạy ra
+  if (st.phase === 'tham') {                  // Thắm: từ trong cổng chạy ra
     st.thamT += h;
     const g = st.tham;
     if (st.thamT < 0.7) return;               // chờ sạp mở
-    if (st.thamS > 1.1) {                     // lat -1.35, s 8 → 1.1 (sau sạp, sát trai làng)
-      const k = Math.min(1, (st.thamT - 0.7) / 0.9);
-      st.thamS = Math.max(1.1, 8 - 6.9 * k);
-      const a = langAt(st, -1.35 * k, st.thamS);
-      if (g) {
-        g.position.set(a.x, g.position.y, a.z);
-        g.rotation.order = 'YXZ';
-        // ngả người nhìn lén qua sạp (0.55 rad lúc giữa đường, thẳng lại khi tới)
-        g.rotation.set(0.55 * Math.sin(Math.PI * k), Math.atan2(-st.ux, -st.uz), 0);
-      }
-      return;
+    const k = Math.min(1, (st.thamT - 0.7) / 2.4);
+    const a = langAt(st, THAM0[0] + (THAM1[0] - THAM0[0]) * k, THAM0[1] + (THAM1[1] - THAM0[1]) * k);
+    if (g) {
+      const m = langAt(st, 0, -7), dx = k < 1 ? a.x - g.position.x : m.x - a.x, dz = k < 1 ? a.z - g.position.z : m.z - a.z;
+      g.position.set(a.x, g.position.y, a.z);
+      if (Math.hypot(dx, dz) > 1e-4) g.rotation.set(0, Math.atan2(dx, dz), 0);
     }
-    st.thamS = Math.max(-5.7, st.thamS - 4.6 * h);
-    const a = langAt(st, 0, st.thamS);
-    if (g) { g.position.set(a.x, g.position.y, a.z); g.rotation.set(0, Math.atan2(-st.ux, -st.uz), 0); }
-    if (st.thamS <= -5.7) thamTalk(st, def, K);
+    if (k >= 1) thamTalk(st, def, K);
   }
 }
 function hudLang(st, def, en) {

@@ -13,8 +13,7 @@ const rhythm = (c, o) => {
   const b = P.beacons()[0];
   if (b && dTo(b) > 3) P.drive(b, 3.2, 2); // walk to the table (taps count from anywhere, but play it straight)
 };
-// ch5_daybia: greedy counter-hopping — catch the returning glass with the least
-// time left, else push for the customer nearest the taps. bad = mash Space blind.
+// ch5_daybia: greedy counter-hopping — push for the customer nearest the taps. bad = mash Space blind.
 pol.ch5_daybia = (c, o) => {
   const G = c.st && c.st.G; if (!G || G.phase !== 'play' || c.st.over) return;
   if (o.bad) { if (Math.random() < 0.02) P.tap('Space'); return; }
@@ -22,7 +21,6 @@ pol.ch5_daybia = (c, o) => {
   let best = -1, bt = 1e9;                                               // seconds until each counter goes wrong
   for (let l = 0; l < 4; l++) {
     let t = 1e9;
-    for (const g of G.gl) if (g.lane === l && g.st === 'back') t = Math.min(t, (c.st.api.SEND - g.s) / c.st.api.GLB);
     const w = G.kids.filter((k) => k.lane === l && k.st === 'walk').length, f = G.gl.filter((g) => g.lane === l && g.st === 'out').length;
     if (w > f) t = Math.min(t, Math.min(...G.kids.filter((k) => k.lane === l && k.st === 'walk').map((k) => (c.st.api.TAPU - k.s) / k.v)) * 0.4);
     if (t < bt) { bt = t; best = l; }
