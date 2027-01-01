@@ -126,7 +126,7 @@ function slip(G) { G.gap += SLIP; G.wob = WOB; G.stum++; }
 export function step(G, h, inp) {
   if (G.phase !== 'run') return;
   G.t += h; G.scold = Math.max(0, G.scold - h);
-  const want = (inp && inp.r ? 1 : 0) - (inp && inp.l ? 1 : 0);
+  const want = (inp && inp.l ? 1 : 0) - (inp && inp.r ? 1 : 0);   // +x is the LEFT side of the screen (the camera looks down +z)
   G.lat += (want * LAT_V - G.lat) * Math.min(1, h * 12);
   if (G.wob > 0) { G.wob -= h; G.lat *= 0.4; }
   G.x += G.lat * h;

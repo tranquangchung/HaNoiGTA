@@ -36,8 +36,8 @@ export const CHAPTER = {
         { sp: 'Cô Hạnh', vi: 'Ừ, một phút!' },
       ],
       objective: {
-        vi: 'Mũi tên để chạy, Space để cầm, đặt, bưng. Nướng chả, lấy bún, bưng tới bàn đang gọi. Phục vụ đủ 12 bàn trong 2 phút.',
-        en: 'Arrows to run, Space to pick up, place and carry. Grill the cha, get the noodles, bring them to the calling tables. Serve 12 tables in 2 minutes.',
+        vi: 'Lấy thịt ở rổ bên trái, nướng ở bếp giữa, chín thì gắp, lấy bún bên phải rồi bưng ra bàn có khách. Mũi tên để chạy, Space để làm. Đủ 12 bàn trong 2 phút.',
+        en: 'Take meat from the left basket, grill it in the middle, pick it up when done, add noodles on the right, carry it to a waiting customer. Arrows to run, Space to act. 12 tables in 2 minutes.',
       },
       params: {},
       success: [

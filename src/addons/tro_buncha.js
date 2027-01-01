@@ -134,6 +134,19 @@ export function applyAct(st, a, s) {
   return null;
 }
 
+// the next thing to do, in plain words: [vi, en]. Pure.
+export function nextStep(st) {
+  const h = st.hand, gr = st.grills, free = gr.some((g) => !g);
+  if (h === 'thit') return free ? ['Ra bếp nướng ở giữa, bấm Space để đặt thịt lên', 'Go to the grill in the middle, press Space to put the meat on']
+    : ['Bếp đầy rồi, trả thịt về rổ bên trái (Space)', 'The grill is full: put the meat back in the left basket (Space)'];
+  if (h && h.bun) return ['Bưng ra bàn có khách đang chờ, bấm Space', 'Carry it to a table with a waiting customer, press Space'];
+  if (h) return ['Ra chỗ bún bên phải, bấm Space để lấy bún', 'Go to the noodles on the right, press Space'];
+  if (gr.some((g) => g && !g.burnt && g.age >= GRILL_COOK)) return ['Chả chín rồi! Ra bếp giữa, bấm Space để gắp vào bát', 'The meat is done! Go to the grill, press Space'];
+  if (gr.some((g) => g && g.burnt)) return ['Chả cháy rồi! Ra bếp giữa, bấm Space để bỏ đi', 'Burnt! Go to the grill, press Space to throw it away'];
+  return free ? ['Ra rổ thịt bên trái, bấm Space để lấy thịt', 'Go to the meat basket on the left, press Space']
+    : ['Đợi chả chín rồi gắp, để lâu là cháy', 'Wait for the meat to cook, but do not let it burn'];
+}
+
 // ---------------------------------------------------------------- part 2: sound + shared art caches
 let AC = null;
 function snd(K, f0, f1, t, v, type, at) {
@@ -871,7 +884,20 @@ export function tick(h, st, def, K) {
   st.stmT = (st.stmT || 0) - h;
   if (st.stmT <= 0) { st.stmT = 0.8; puff(st, ST.bun.u, ST.bun.c + 0.25, 0.62, false, 0.55); }
 }
+// one line at the bottom of the screen, changed only when the step changes
+function stepLine(st, en) {
+  if (typeof document === 'undefined' || !document.body || !st || st.over || !st.G || !st.G.grills) return;
+  if (!st.elStep) {
+    st.elStep = document.createElement('div');
+    st.elStep.id = 'bc-step';
+    st.elStep.style.cssText = 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:30;pointer-events:none;background:rgba(10,12,20,.84);color:#fff;border:1px solid #ffd166;border-radius:10px;padding:10px 18px;font:700 19px system-ui;white-space:nowrap;';
+    document.body.appendChild(st.elStep);
+  }
+  const s = nextStep(st.G)[en ? 1 : 0];
+  if (st.elStep.textContent !== s) st.elStep.textContent = s;
+}
 export function hud(st, def, en) {
+  stepLine(st, en);
   const G = (st && st.G) || { won: 0, lost: 0, t: 0 };
   const left = Math.max(0, TIME - G.t);
   return {
@@ -882,6 +908,7 @@ export function hud(st, def, en) {
 }
 export function end(st, def, K) {
   st.over = true; st.alive = false; if (st.off) st.off(); st.off = () => {};
+  if (st.elStep) { st.elStep.remove(); st.elStep = null; }
   if (K.ctx.freeCam && K.ctx.freeCam.buncha) K.ctx.freeCam = null;
   for (const m of (st.mine || [])) if (m.parent) m.parent.remove(m);
   for (const s of (st.smoke || [])) if (s.sp.parent) s.sp.parent.remove(s.sp);

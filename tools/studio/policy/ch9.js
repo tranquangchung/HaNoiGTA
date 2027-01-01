@@ -147,8 +147,8 @@ pol.ch9_duoingo = (c, o) => {
   const L = st.api.laneAt(G);
   let tgt = 0, best = -1;
   for (const [a, b] of L.gaps) { const w = b - a; if (w > best) { best = w; tgt = (a + b) / 2; } }
-  P.hold('ArrowLeft', G.x > tgt + 0.12);
-  P.hold('ArrowRight', G.x < tgt - 0.12);
+  P.hold('ArrowLeft', G.x < tgt - 0.12);
+  P.hold('ArrowRight', G.x > tgt + 0.12);
   const J = st.api.jumpAt(G);
   if (J && J.d > 0.9 && J.d < 2.3 && G.y <= 0.01) P.tap('Space');
 };
