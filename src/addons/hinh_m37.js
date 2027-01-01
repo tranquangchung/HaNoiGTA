@@ -22,16 +22,16 @@ function sg(K) {
   return GC;
 }
 const MC = {};
+// VIEC 37: mission reads bright at ANY hour — self-lit Basic materials (DEP
+// allows unlit), no sun/hemi dependence, no dark vignette at night.
 function sm(K, col, phong) {
   const key = col + (phong ? 'p' : '');
-  if (!MC[key]) MC[key] = phong
-    ? new K.THREE.MeshPhongMaterial({ color: col, shininess: 90, specular: 0x9a9ab8 })
-    : new K.THREE.MeshLambertMaterial({ color: col });
+  if (!MC[key]) MC[key] = new K.THREE.MeshBasicMaterial({ color: col });
   return MC[key];
 }
 function lam(K, col, opt) {
   const key = 'l' + col + JSON.stringify(opt || {});
-  if (!MC[key]) MC[key] = new K.THREE.MeshLambertMaterial(Object.assign({ color: col }, opt || {}));
+  if (!MC[key]) MC[key] = new K.THREE.MeshBasicMaterial(Object.assign({ color: col }, opt || {}));
   return MC[key];
 }
 function bas(K, col, opt) {
@@ -127,9 +127,9 @@ function tinTex(K) {
 }
 function roadTex(K) {
   return cvTex(K, 'road', 128, 128, (x, w, h) => {
-    x.fillStyle = '#514d46'; x.fillRect(0, 0, w, h);
-    for (let i = 0; i < 130; i++) { x.fillStyle = i % 2 ? 'rgba(30,28,25,0.25)' : 'rgba(120,115,105,0.18)'; x.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 4, 2 + rnd() * 3); }
-    x.strokeStyle = 'rgba(25,23,20,0.5)'; x.lineWidth = 1.5;
+    x.fillStyle = '#9b968c'; x.fillRect(0, 0, w, h);   // VIEC 37: bright asphalt, play region >=110/255
+    for (let i = 0; i < 130; i++) { x.fillStyle = i % 2 ? 'rgba(120,114,104,0.25)' : 'rgba(210,204,190,0.20)'; x.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 4, 2 + rnd() * 3); }
+    x.strokeStyle = 'rgba(110,104,94,0.5)'; x.lineWidth = 1.5;
     x.beginPath(); x.moveTo(10, 20); x.lineTo(60, 52); x.lineTo(110, 44); x.stroke();
     x.fillStyle = 'rgba(200,190,160,0.20)'; x.fillRect(0, h / 2 - 2, 34, 4); x.fillRect(64, h / 2 - 2, 34, 4);   // worn centre dashes
   });
@@ -329,12 +329,13 @@ export function vien37(K, gaps, HW) {
   const red = [], yel = [];
   for (const q of gaps) {
     const top = q.y + q.h / 2, bot = q.y - q.h / 2;
-    red.push([q.u, top + 0.045, 0, HW * 2, 0.09, 0.1]);
-    yel.push([q.u, bot - 0.045, 0.2, HW * 2, 0.09, 0.12]);
+    // VIEC 37: thicker, higher-contrast edges so a gap reads from >=2s away
+    red.push([q.u, top + 0.06, 0, HW * 2, 0.15, 0.12]);
+    yel.push([q.u, bot - 0.06, 0.2, HW * 2, 0.15, 0.14]);
   }
   const add = (m) => { inst.push(m); g.add(m); return m; };
-  add(putI(K, G.b, lam(K, 0xf2a898), red));
-  add(putI(K, G.b, lam(K, 0xf2d24a), yel));
+  add(putI(K, G.b, lam(K, 0xff6a5a), red));    // hot red top edge vs bright sky and dark wires
+  add(putI(K, G.b, lam(K, 0xffd23e), yel));    // bright yellow bottom edge vs houses and road
   return { g, inst };
 }
 // ---------------------------------------------------------------- street obstacles below the gaps, collision sizes

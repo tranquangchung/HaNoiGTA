@@ -1,6 +1,7 @@
 // tro_banhmi.js — mission 1: the three loaves you can see. A basket behind the rider, a customer at the
 // kerb in the middle of the block, and a loaf that goes from the basket into the customer's hand.
 import { streetAt } from '../core/streets.js';
+import { HINH01 } from './hinh_m01.js';
 
 const CRUST = 0xd9973f, CUT = 0xf3d9a0, PAPER = 0xf4efe2, RED = 0xc8402f, CANE = 0xa8743a;
 
@@ -8,14 +9,18 @@ export function loaf(T, s) {
   const g = new T.Group(), mat = (c) => new T.MeshStandardMaterial({ color: c, roughness: 0.75 });
   const body = new T.Mesh(new T.SphereGeometry(0.5, 14, 10), mat(CRUST)); body.scale.set(0.27, 0.24, 1); body.castShadow = true; g.add(body);
   for (const z of [-0.2, 0, 0.2]) { const c = new T.Mesh(new T.BoxGeometry(0.17, 0.02, 0.05), mat(CUT)); c.position.set(0, 0.112 - Math.abs(z) * 0.06, z); c.rotation.y = 0.6; g.add(c); }
-  const w = new T.Mesh(new T.CylinderGeometry(0.15, 0.14, 0.46, 12, 1, true), mat(PAPER)); w.material.side = T.DoubleSide; w.rotation.x = Math.PI / 2; w.scale.set(1, 1, 0.92); w.position.z = -0.24; g.add(w);
-  const r = new T.Mesh(new T.CylinderGeometry(0.154, 0.153, 0.05, 12, 1, true), mat(RED)); r.rotation.x = Math.PI / 2; r.position.z = -0.12; g.add(r);
+  // dep01: newspaper sleeve over the back half only — the crusty tip must stay visible
+  // (a full-length paper tube made the loaf read as a rocket in the playtest shots)
+  const w = new T.Mesh(new T.CylinderGeometry(0.142, 0.126, 0.32, 12, 1, true), new T.MeshStandardMaterial({ map: HINH01.paperTex(T), roughness: 0.9 }));
+  w.material.side = T.DoubleSide; w.rotation.x = Math.PI / 2; w.scale.set(1, 1, 0.86); w.position.z = -0.31; g.add(w);
+  const r = new T.Mesh(new T.CylinderGeometry(0.146, 0.144, 0.045, 12, 1, true), mat(RED)); r.rotation.x = Math.PI / 2; r.position.z = -0.18; r.scale.set(1, 1, 0.86); g.add(r);
   g.scale.setScalar(s || 0.5);
   return g;
 }
 
 function basket(T) {
-  const g = new T.Group(), m = new T.MeshStandardMaterial({ color: CANE, roughness: 0.9 });
+  // dep01: woven cane texture instead of flat brown boxes
+  const g = new T.Group(), m = new T.MeshStandardMaterial({ color: CANE, roughness: 0.9, map: HINH01.weaveTex(T) });
   const add = (w, h, d, x, y, z) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; g.add(b); };
   add(0.62, 0.03, 0.44, 0, 0.015, 0);
   for (const y of [0.07, 0.15, 0.23]) { add(0.64, 0.045, 0.03, 0, y, 0.22); add(0.64, 0.045, 0.03, 0, y, -0.22); add(0.03, 0.045, 0.44, 0.31, y, 0); add(0.03, 0.045, 0.44, -0.31, y, 0); }
@@ -47,8 +52,15 @@ export function midBlock(city, p, side) {
 
 export function banhMi(ctx, addProp, left) {
   const T = ctx.THREE, box = basket(T), own = [], v3 = new T.Vector3();
-  for (let i = 0; i < left; i++) { const l = loaf(T, 0.62); l.position.set((i - 1) * 0.19, 0.24, 0); l.rotation.x = -0.12; box.add(l); own.push(l); }
+  // dep01: 0.5 m loaves, not 0.62 — the old ones overhung the basket and swallowed the frame
+  for (let i = 0; i < left; i++) { const l = loaf(T, 0.5); l.position.set((i - 1) * 0.155, 0.235, 0.02); l.rotation.x = -0.12; box.add(l); own.push(l); }
   addProp(box);
+  // dep01: steam off the hot loaves (scales with heat) + crumb burst for the deep bite
+  const steam = HINH01.basketSteam(T);
+  steam.mesh.position.set(0, 0.34, 0);
+  box.add(steam.mesh);
+  const crumb = HINH01.crumbs(T);
+  addProp(crumb.mesh, 0, 0);
   let fly = null;
   // the basket rides as a part of the bike; Minh on foot leaves it there
   const seat = () => {
@@ -60,25 +72,39 @@ export function banhMi(ctx, addProp, left) {
   seat();
   return {
     box,
-    // moves the basket with the bike and the loaf through the air; true once a loaf has just landed
-    tick(h) {
+    // moves the basket with the bike, the loaf through the air and the bite;
+    // heat01 (0..1) drives the steam; true once a loaf has just landed
+    tick(h, heat01) {
       seat();
+      steam.tick(h, heat01);
+      crumb.tick(h);
       if (!fly) return false;
       fly.t += h;
       const p = fly.who.grp.position, a = fly.who.grp.rotation.y, u = Math.min(1, fly.t / 0.7), l = fly.l;
       const tx = p.x + Math.sin(a) * 0.36, tz = p.z + Math.cos(a) * 0.36, ty = p.y + 1.22;
       l.position.set(fly.x + (tx - fly.x) * u, fly.y + (ty - fly.y) * u + Math.sin(Math.PI * u) * 0.7, fly.z + (tz - fly.z) * u);
-      l.rotation.set(u < 1 ? u * 6.28 : 0, a + Math.PI / 2, 0);
-      if (u < 1 || fly.done) return false;
-      fly.done = true;
-      return true;
+      // dep01: one gentle tumble instead of two full spins — a loaf that spins is unreadable in the air
+      l.rotation.set(u < 1 ? Math.sin(Math.PI * u) * 0.55 : 0, a + Math.PI / 2, 0);
+      if (u < 1) return false;
+      if (!fly.done) {
+        // dep01: the loaf lands in the customer's hand — deep bite: crumbs fly,
+        // the loaf is chewed down a quarter with two quick chomps
+        fly.done = true; fly.bt = 0;
+        l.getWorldPosition(v3);
+        crumb.spawn(v3.x - crumb.mesh.position.x, v3.y - crumb.mesh.position.y, v3.z - crumb.mesh.position.z);
+        return true;
+      }
+      fly.bt += h;
+      const chew = fly.bt < 0.5 ? Math.sin(fly.bt * 26) * 0.05 : 0;
+      l.scale.setScalar(0.5 * (1 - 0.25 * Math.min(1, fly.bt * 3.5)) * (1 + chew));
+      return false;
     },
     // hand one loaf over
     give(who) {
       const l = own.pop();
       if (!l || !who || !who.grp) return false;
       box.updateWorldMatrix(true, true); l.getWorldPosition(v3); box.remove(l); addProp(l);
-      l.position.copy(v3); l.scale.setScalar(0.62);
+      l.position.copy(v3); l.scale.setScalar(0.5);
       fly = { l, who, t: 0, x: v3.x, y: v3.y, z: v3.z, done: false };
       return true;
     },

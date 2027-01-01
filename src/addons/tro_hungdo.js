@@ -5,6 +5,7 @@
 // All the LOOK (plaza, facade, laundry, cart, blanket, the nine items) lives in
 // hinh_hungdo.js; this file keeps the rules, the wiring and the animation.
 import { plaza, facade, sideHouses, laundry, laundryUpdate, cart as makeCart, blanket as makeBlanket, shadow as makeShadow, makeItem, hdKeepGeo } from './hinh_hungdo.js';
+import { createMuon } from './muon_xe.js';
 export const TOTAL = 30, BREAKS = 5, RUN = 7.5, CATCH_R = 1.05, SPAN = 5.3, CATCH_Y = 1.05;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -114,6 +115,7 @@ const bones = (g) => ({
   ua: g && g.getObjectByName('UpperArmR'), la: g && g.getObjectByName('LowerArmR'),
   ula: g && g.getObjectByName('UpperArmL'), hla: g && g.getObjectByName('LowerArmL'),
   hd: g && g.getObjectByName('Head'),
+  hr: g && g.getObjectByName('HandR'), hl: g && g.getObjectByName('HandL'),
 });
 
 // ---------------------------------------------------------------- scene
@@ -163,6 +165,10 @@ export function init(st, def, spot, K) {
   st.be = add(who(0xf2b632, 'Em bé'), 2.1, -3.85, face, 3.88);
   st.bb = [bones(st.ba), bones(st.me), bones(st.be)];
   st.src = [{ u: () => st.baU, y: 9.5 }, { u: () => -2.1, y: 7.8 }, { u: () => 2.1, y: 4.5 }];
+  // each thrower really holds their next thing for the last second before the throw
+  st.hold = [null, null, null]; st.holdKind = ['', '', '']; st.holdOn = [false, false, false];
+  st.holdU = [0, 0, 0]; st.holdY = [0, 0, 0];
+  st.v1 = new T.Vector3(); st.v2 = new T.Vector3();
   // fixed camera: 4th floor down to the ground, nothing to walk to
   st.ry = face;
   st.stand = { x: p0.x, z: p0.z };
@@ -170,10 +176,49 @@ export function init(st, def, spot, K) {
   st.cam = { p: [cam.x, y + 3.0, cam.z], l: [look.x, y + 4.6, look.z], hungdo: true };
   st.camP = [cam.x, y + 3.0, cam.z];              // base camera pos, restored after shake
   K.ctx.freeCam = st.cam;
-  if (typeof window !== 'undefined') window.__HD = { item: (kind) => makeItem(K, kind) };
+  if (typeof window !== 'undefined') window.__HD = {
+    item: (kind) => makeItem(K, kind),
+    st: () => st,
+    holdOn: (w) => !!(st.holdOn && st.holdOn[w]),
+    cam: (u, c, h, lu, lc, lh) => {
+      const p = wAt(st, u, c), q = wAt(st, lu, lc);
+      st.cam.p = [p.x, st.f.y + h, p.z]; st.cam.l = [q.x, st.f.y + lh, q.z];
+      st.camP = [p.x, st.f.y + h, p.z];
+    },
+  };
   K.setBeacon([]);
   st.off = keys(st, K);
+  khoProps(st, K, at);
   place(st, K);
+}
+// ---------------------------------------------------------------- kho props
+// Real moving-day furniture out of the model library (assets/muon/kho/*.glb), loaded
+// async. Each clone gets its own material copies (flagged hdKho) so end() can free
+// them without touching the geometry the shared muon cache keeps.
+function khoProps(st, K, at) {
+  const T = K.THREE, muon = createMuon(K.ctx);
+  st.khoDead = { v: false };
+  const put = (name, u, c, ry, s) => muon.get('kho/' + name, (src) => {
+    if (!src || st.khoDead.v) return;
+    const g = src.clone(true);
+    g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.userData.hdKho = 1; } });
+    const bb = new T.Box3().setFromObject(g);
+    g.position.y = -bb.min.y;                                  // sit on the ground
+    const wrap = new T.Group(); wrap.add(g);
+    const p = at(u, c);
+    wrap.position.set(p.x, st.f.y, p.z);
+    wrap.rotation.y = st.ry + (ry || 0);
+    if (s && s !== 1) wrap.scale.setScalar(s);
+    K.ctx.scene.add(wrap); st.mine.push(wrap);
+  });
+  // boxed-up goods + sale items, all inside the fixed camera's view (|u|<8.5,
+  // c > -4.0 = in front of the facade wall) and clear of the catch zone (|u|<5.7)
+  put('thung_giay', -7.4, -2.0, 0.2); put('thung_giay2', -6.5, -2.9, -0.35, 0.7);
+  put('thung_go', 7.3, -2.2, 0.5); put('thung_xop', 8.0, -1.2, 0.6, 0.9);
+  put('tu_lanh', 6.2, -3.9, -0.12); put('tivi', -6.0, -3.9, 0.25);
+  put('ghe_do', 6.8, 0.4, 0.4); put('ghe_do', 7.4, -0.3, -0.7); put('ghe_do', -7.2, 0.2, 0.9);
+  put('chum_cu', -8.4, -3.4, 0);
+  put('cuon_day', 7.6, 1.4, 0);
 }
 function place(st, K) {
   const s = K.ctx.player && K.ctx.player.state; if (!s || !st.stand) return;
@@ -239,7 +284,9 @@ function onEv(e, st, K) {
     if (e[0] === 'nem') {
       const it = e[1], src = st.src[it.who] || st.src[0];
       st.throwT[it.who] = 0.5;
-      it.vu0 = src.u(); it.vy0 = src.y;
+      // it leaves from the hand it was really held in (last frame's pose), not thin air
+      if (st.holdOn && st.holdOn[it.who]) { it.vu0 = st.holdU[it.who]; it.vy0 = st.holdY[it.who]; }
+      else { it.vu0 = src.u(); it.vy0 = src.y; }
       snd(K, 780, 320, 0.12, 0.045, 'sine');
     } else if (e[0] === 'trung') {
       const it = e[1];
@@ -269,11 +316,43 @@ function pose(st, K, h) {
   // Bà paces the balcony; each thrower winds an arm up when their thing flies
   st.baU = Math.sin(st.time * 0.55) * 1.25;
   if (st.ba) { const p = wAt(st, st.baU, -3.6); st.ba.position.set(p.x, f.y + 8.4 + Math.abs(Math.sin(st.time * 4.4)) * 0.03, p.z); }
-  // throwers visibly wind an arm up (st.wind look-ahead), then swing fast on the throw
+  // throwers visibly hold their next thing for the last second, wind an arm up (st.wind
+  // look-ahead) with the thing riding in the hand, then swing fast on the throw
+  const figs = [st.ba, st.me, st.be];
   for (let w = 0; w < 3; w++) {
     const B = st.bb[w]; if (!B || !B.ua) continue;
-    if (st.throwT[w] > 0) { st.throwT[w] -= h; const k = 1 - clamp01(st.throwT[w] / 0.5); B.ua.rotation.x = 1.15 - 3.5 * Math.min(1, k * 1.25); }
-    else if (st.wind.who === w) B.ua.rotation.x = 1.15 * Math.min(1, (1 - st.wind.t / 0.42) * 1.5);
+    st.holdOn[w] = false;
+    if (st.throwT[w] > 0) {
+      st.throwT[w] -= h; const k = 1 - clamp01(st.throwT[w] / 0.5);
+      B.ua.rotation.x = 1.15 - 3.5 * Math.min(1, k * 1.25);
+      if (B.la) B.la.rotation.x *= 1 - Math.min(1, 8 * h);
+      if (st.hold[w]) st.hold[w].visible = false;
+      continue;
+    }
+    // the next scheduled thing this thrower throws: in the hand for the last 1s
+    let nxt = null;
+    for (let i = G.n; i < TOTAL; i++) if (G.sched[i].who === w) { nxt = G.sched[i]; break; }
+    const dtn = nxt ? nxt.at - G.t : 99;
+    let held = false;
+    if (nxt && dtn >= 0 && dtn <= 1.0 && B.hr && figs[w]) {
+      if (st.holdKind[w] !== nxt.kind) {
+        if (st.hold[w] && st.hold[w].parent) st.hold[w].parent.remove(st.hold[w]);
+        st.hold[w] = makeItem(K, nxt.kind); st.hold[w].scale.setScalar(0.5);
+        st.holdKind[w] = nxt.kind; K.ctx.scene.add(st.hold[w]);
+      }
+      B.hr.getWorldPosition(st.v1);
+      const m = st.hold[w];
+      m.visible = true;
+      m.position.set(st.v1.x, st.v1.y + 0.06, st.v1.z);
+      m.rotation.set(0.3, G.t * 0.8 + w, 0.15);
+      st.holdOn[w] = true; held = true;
+      st.holdU[w] = (st.v1.x - f.x) * f.ux + (st.v1.z - f.z) * f.uz;   // world → site
+      st.holdY[w] = st.v1.y - f.y;
+    } else if (st.hold[w]) st.hold[w].visible = false;
+    if (held) {
+      B.ua.rotation.x = st.wind.who === w ? 1.15 * Math.min(1, (1 - st.wind.t / 0.42) * 1.5) : -0.55;
+      if (B.la) B.la.rotation.x = st.wind.who === w ? 0 : -1.15;
+    } else if (st.wind.who === w) B.ua.rotation.x = 1.15 * Math.min(1, (1 - st.wind.t / 0.42) * 1.5);
     else B.ua.rotation.x += (0 - B.ua.rotation.x) * Math.min(1, 6 * h);
   }
   laundryUpdate(st.laundryG, st.time);
@@ -317,20 +396,33 @@ function pose(st, K, h) {
       m.material.opacity = 0.25 + it.k * 0.55;
     }
   }
-  // Minh: blanket out in front, arms up, leans into the run; catches dip it then it springs back
+  // Minh: arms posed first, then the blanket is placed ON his hands so both hands
+  // really grip its near edge; catches dip it, then it springs back
   const pg = K.ctx.player && K.ctx.player.group;
   st.dipV += (-140 * st.dip - 10 * st.dipV) * h; st.dip += st.dipV * h;
-  const bp = wAt(st, st.u, 1.0);
-  st.blanket.position.set(bp.x, f.y + 1.02, bp.z);
-  st.blanket.rotation.set(-0.14 + st.dip * 0.22, st.ry, -st.dir * 0.1);
-  st.blanketApi.setDip(clamp(st.dip, -0.45, 0.45), st.time);
   if (pg) {
     if (!st.pb) st.pb = bones(pg);
     const B = st.pb;
-    if (B.ua) B.ua.rotation.set(-1.25, 0, 0.4);
-    if (B.ula) B.ula.rotation.set(-1.25, 0, -0.4);
+    if (B.ua) B.ua.rotation.set(-1.05, 0, 0.42);
+    if (B.ula) B.ula.rotation.set(-1.05, 0, -0.42);
+    if (B.la) B.la.rotation.set(-0.4, 0, 0);
+    if (B.hla) B.hla.rotation.set(-0.4, 0, 0);
     pg.rotation.z = -st.dir * 0.12;
+    pg.updateMatrixWorld(true);
   }
+  const bp = wAt(st, st.u, 1.0);
+  if (st.pb && st.pb.hr && st.pb.hl) {
+    st.pb.hr.getWorldPosition(st.v1); st.pb.hl.getWorldPosition(st.v2);
+    // blanket centre a step in front of and just below the hands: they hold the edge
+    st.blanket.position.set(
+      (st.v1.x + st.v2.x) / 2 + f.cx * 0.5,
+      (st.v1.y + st.v2.y) / 2 - 0.07,
+      (st.v1.z + st.v2.z) / 2 + f.cz * 0.5);
+  } else {
+    st.blanket.position.set(bp.x, f.y + 1.02, bp.z);
+  }
+  st.blanket.rotation.set(-0.14 + st.dip * 0.22, st.ry, -st.dir * 0.1);
+  st.blanketApi.setDip(clamp(st.dip, -0.45, 0.45), st.time);
   // neighbours: clap when something lands, hands on heads when it smashes
   if (st.react.t > 0) st.react.t -= h;
   const mode = st.react.t > 0 ? st.react.mode : '';
@@ -402,6 +494,11 @@ export function end(st, def, K) {
   }
   for (const id in st.vis || {}) { const g = st.vis[id]; if (g.parent) g.parent.remove(g); }
   st.vis = {};
+  // held items use the module-cached item geometry — just detach them; and stop any
+  // kho props still loading from appearing after the scene is gone
+  for (const m of st.hold || []) if (m && m.parent) m.parent.remove(m);
+  st.hold = [null, null, null]; st.holdKind = ['', '', '']; st.holdOn = [false, false, false];
+  if (st.khoDead) st.khoDead.v = true;
   // per-run geometry/materials only — everything in hinh_hungdo.js is cached module-level
   if (st.blanketApi) st.blanketApi.dispose();
   for (const m of st.shadows || []) { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }
@@ -415,6 +512,7 @@ export function end(st, def, K) {
     while (stack.length) {
       const o = stack.pop();
       if (o.userData.hdCast) continue;
+      if (o.userData.hdKho) { if (o.isMesh && o.material) o.material.dispose(); continue; }   // kho GLB geometry is shared with the muon cache
       if (o.isMesh) {
         if (o.geometry && !hdKeepGeo(o.geometry)) o.geometry.dispose();
         if (o.userData.hdPerRun && o.material) o.material.dispose();

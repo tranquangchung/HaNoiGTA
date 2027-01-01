@@ -1,6 +1,6 @@
 // src/addons/story_ch8.js
 // Chương 8 — Giang hồ là bể thính (nhiệm vụ 36–40). Mọi thứ lấy từ K (toolkit story.js cấp),
-// trừ hai trò riêng: tro_nemdep.js (m39, ném dép) và tro_dongnat.js (m40, ba gác đồng nát).
+// trừ hai trò riêng: tro_nemdep.js (m39, ném dép) và tro_xepdo.js (m40, ba gác đồng nát).
 // Xem CHUNG.md cho hợp đồng chương.
 // Đạo cụ (camera rig, NPC đầu hói, cổng làng, chó, vệt đinh, xe vá) đều dùng geometry
 // MỚI mỗi lần tạo nên đăng ký qua K.addProp được (khung tự dispose khi kết thúc nhiệm vụ).
@@ -17,14 +17,14 @@
 //   cháu nào thì cháu đấy nối đuôi, đủ 14 cháu là bắt Béo → thắng. Tự đâm thì ngã tại
 //   chỗ, bắt lại, không thua.
 // - m39 (trai phố về làng): giao hoa tới cổng làng, trai làng chặn, ném dép thắng thì vào.
-// - m40 (ba gác đồng nát): xếp hàng lên xe cô đồng nát kiểu xếp gỗ. Trò nằm trong
-//   tro_dongnat.js; chương này chỉ đăng ký type + thoại.
+// - m40 (ba gác đồng nát): xếp 16 thùng hàng lên xe ba gác bằng vật lý 2D tự viết
+//   (đúc convex, ma sát, xoay). Trò nằm trong tro_xepdo.js; chương này chỉ đăng ký type + thoại.
 
 import { troFlycam } from './tro_flycam.js';
-import { troDongNat } from './tro_dongnat.js';
+import { troXepDo } from './tro_xepdo.js';
 import { troKhobau } from './tro_khobau.js';
 import { troRongRan } from './tro_rongran.js';
-import { buildVillage } from './hinh_m39.js';
+import { GATE } from './lang_battrang.js';
 
 // ------------------------------------------------------------------ helper chung
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
@@ -58,15 +58,15 @@ const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] })
 let NDP_MOD = null;
 const NDP = import('./tro_nemdep.js').catch(() => null);
 NDP.then((m) => { NDP_MOD = m; });
-// cảnh làng m39 (cổng gạch, giậu tre, cây đa, ao sen, chồng rơm, nhà ngói…): module tĩnh,
-// không có gì nặng lúc nạp (THREE truyền vào qua buildVillage(T, group))
+// VIEC: sân ném dép đặt tại làng gốm Bát Tràng thật (lang_battrang.js) — không còn
+// cụm làng giả trong hinh_m39.js nữa; cổng/thửa/nhà dùng chung với làng
 const TRAI_SHIRTS = [0xb5453c, 0x33507a, 0x2f9e6f, 0xc49a6c];
-const TRAI_AT = [[-1, 1.6], [1, 3.2], [-1, 4.8], [1, 6.4]];   // [ngang, dọc] — đúng chỗ đứng trong trận ném
+const TRAI_AT = [[-1.5, 8], [1.5, 11], [-1.5, 14], [1.5, 18]]; // [ngang, dọc] — dọc ngõ gạch, cách 8-18 m
 
 function langPerson(K, shirt, who) {
   return (K.realPerson && K.realPerson(shirt, who)) || new K.THREE.Group();
 }
-// gateProp cũ (cột gỗ + bảng vàng) đã xoá: cổng làng đẹp hơn nằm trong hinh_m39.buildVillage
+// gateProp cũ (cột gỗ + bảng vàng) đã xoá: cổng làng thật nằm trong lang_battrang.js
 function hoaProp(K) {                                      // bó hoa: giấy gói + bông đỏ
   const T = K.THREE, g = new T.Group();
   const paper = new T.MeshLambertMaterial({ color: 0xf6e7ee });
@@ -88,27 +88,17 @@ function langAt(st, lat, s) {
   return { x: st.ox + st.ux * s + st.uz * lat, z: st.oz + st.uz * s - st.ux * lat };
 }
 function initLang(st, def, spot, K) {
-  const P = def.params;
   st.phase = 'go'; st.talking = false; st.over = false;
   if (!st.home) st.home = { x: spot.x, z: spot.z };
-  const lang = K.resolveSpot('lang');
-  const dx = st.home.x - lang.x, dz = st.home.z - lang.z, d = Math.max(1, Math.hypot(dx, dz));
-  st.gx = lang.x + (dx / d) * P.gateD; st.gz = lang.z + (dz / d) * P.gateD;   // cổng làng
-  st.ux = -dx / d; st.uz = -dz / d;                                           // hướng đi vào làng
-  st.ox = st.gx - st.ux * 8; st.oz = st.gz - st.uz * 8;                       // giữa sân trước cổng
+  // VIEC: cả cụm đặt tại làng gốm Bát Tràng thật — cổng = cổng làng (GATE trong
+  // lang_battrang), ux/uz = hướng vào làng (+z nam); không dựng làng giả nữa
+  st.gx = GATE.x; st.gz = GATE.z;
+  st.ux = 0; st.uz = 1;
+  // VIEC: gốc cụm sâu 10 m vào làng để Minh (s=-7 khi ném dép) đứng NGAY TRONG
+  // cổng (~3 m), trai làng dọc ngõ 8.6-13.4 m, sạp giữa ngõ — toàn bộ trong làng
+  st.ox = st.gx + st.ux * 10; st.oz = st.gz + st.uz * 10;
   const ry = Math.atan2(-st.ux, -st.uz);
-  // cổng gỗ cũ → cả cụm làng (cổng gạch "LÀNG VẠN PHÚC LỘC", giậu, nhà, đa, sen, rơm)
-  // đặt theo gốc O của sân ném; cleanupMission tự gỡ + dispose
   st.vtime = 0; st.vtick = null;
-  try {
-    const vg = new K.THREE.Group();
-    const vil = buildVillage(K.THREE, vg);
-    if (vil) {
-      vg.rotation.y = Math.atan2(st.ux, st.uz);
-      K.addProp(vg, st.ox, st.oz);
-      st.vtick = vil;
-    }
-  } catch (e) { /* headless: không dựng được làng thì thôi */ }
   st.trai = TRAI_AT.map((a, i) => {
     const p = langAt(st, a[0], a[1]);
     const g = K.addProp(langPerson(K, TRAI_SHIRTS[i], 'Trai làng'), p.x, p.z);
@@ -124,7 +114,7 @@ function initLang(st, def, spot, K) {
 function carryHoa(st, K) {
   if (!st.hoa) return;
   const p = st.hoa.position;
-  if (st.phase === 'nemdep') { const a = langAt(st, 1.1, -7.9); p.set(a.x, 0.02, a.z); return; }
+  if (st.phase === 'nemdep') { const a = langAt(st, 1.1, -2.2); p.set(a.x, 0.02, a.z); return; }
   if (st.given && st.tham) {
     const q = st.tham.position, h = st.tham.rotation.y;
     p.set(q.x + Math.sin(h) * 0.32, 1.02, q.z + Math.cos(h) * 0.32); return;
@@ -147,7 +137,7 @@ function getOff(st, K) {
       v.group.position.x = b.x; v.group.position.z = b.z; v.group.rotation.y = v.state.heading;
     }
   }
-  const m = langAt(st, 0, -7);
+  const m = langAt(st, 0, 0);                                 // xuống xe, đứng ngay trong cổng
   if (pl.teleport) pl.teleport(m.x, m.z, Math.atan2(st.ux, st.uz));
 }
 function traiChan(st, def, K) {
@@ -188,8 +178,10 @@ function ndEvent(st, def, K, ev, G) {
   }
 }
 function thamRa(st, def, K) {
-  st.phase = 'tham'; st.thamS = 8; st.thamT = 0;
-  const a = langAt(st, 0, st.thamS);
+  // Thắm hiện ra trước cửa nhà mình cuối ngõ (nhà gạch VILLAS (12,26), cửa tây
+  // ~local (8,27)); t=0.7s cô đã "lén ra sau sạp" theo công thức chạy bên dưới
+  st.phase = 'tham'; st.thamS = 17; st.thamT = 0;
+  const a = langAt(st, 8, st.thamS);
   st.tham = K.addProp(langPerson(K, 0x6b4a2f, 'Thắm'), a.x, a.z);   // áo cánh nâu + khăn mỏ quạ (CAST)
   if (st.nd && st.nd.handle) st.nd.handle.openStall();
 }
@@ -318,7 +310,7 @@ export const SPOTS = {
     return { x, z, name: 'Làng Ven Đô' };
   },
   // Bãi trống ven hồ Gươm (m40 — Ba gác đồng nát): góc 0.25 rad cách tâm hồ 318 m,
-  // cùng kiểu bãi với vườn hoa m38; sân + xe hàng tro_dongnat.js tự dựng; noSnap.
+  // cùng kiểu bãi với vườn hoa m38; sân + xe hàng tro_xepdo.js tự dựng; noSnap.
   dongnat: (city, LAYOUT) => {
     const lake = (LAYOUT && LAYOUT.lake) || (city && city.pois && city.pois.lake) || { x: 0, z: 0 };
     return { x: lake.x + Math.cos(0.25) * 318, z: lake.z + Math.sin(0.25) * 318, name: 'bãi trống ven hồ Gươm', noSnap: true };
@@ -337,7 +329,7 @@ export const TYPES = {
   // _ndp: smoke/testInject module tro_nemdep thật (dynamic import không chạy được
   // khi nạp file qua data-URL); trình duyệt thì import động tự nạp.
   ch8_lang: { init: initLang, tick: tickLang, hud: hudLang, key: () => false, end: endLang, _ndp: (m) => { NDP_MOD = m; } },
-  ch8_dongnat: troDongNat,
+  ch8_dongnat: troXepDo,
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -485,15 +477,15 @@ export const CHAPTER = {
       intro: [
         { sp: 'Cô đồng nát', vi: 'Cháu ơi, xếp hộ cô lên xe với! Cả phố dọn nhà!' },
         { sp: 'Minh', vi: 'Xe cô bé tí thế kia, chở sao hết?' },
-        { sp: 'Cô đồng nát', vi: 'Xếp kín hàng nào, cô ép bẹp hàng đấy!' },
+        { sp: 'Cô đồng nát', vi: 'Hết chứ! Khéo xếp là vừa!' },
       ],
       objective: {
-        vi: 'Mũi tên trái, phải để dịch, mũi tên lên để xoay, mũi tên xuống để thả nhanh. Xếp kín 10 hàng là xong. Đầy tới nóc là xếp lại.',
-        en: 'Left/right arrows to slide, up to rotate, down to drop fast. Fill 10 rows to finish. Stack to the top and you redo.',
+        vi: 'Bấm ← → để ngắm, ↑ để xoay, Space để thả. Xếp đủ 16 thùng vào xe, không quá vạch đỏ. Hỏng quá 3 thùng là xếp lại.',
+        en: 'Press ← → to aim, ↑ to rotate, Space to drop. Fit all 16 boxes in the cart without passing the red line. Break more than 3 and you restack.',
       },
       params: {},
       success: [
-        { sp: 'Cô đồng nát', vi: 'Giỏi quá! Gọn hơn cả chồng cô xếp!' },
+        { sp: 'Cô đồng nát', vi: 'Giỏi quá! Khít như đóng hộp!' },
         { sp: 'Minh', vi: 'Ơ, xe cháu dựng đây đâu rồi cô?' },
         { sp: 'Cô đồng nát', vi: 'Cái xe đỏ đỏ á? Hình như hàng thứ ba...' },
         { sp: '', vi: 'Cô đùa đấy. Xe vẫn dựng ở góc phố. Minh ôm nó mất năm phút.' },
@@ -505,7 +497,7 @@ export const CHAPTER = {
       captions: [
         { text: 'Hôm nay học được cách xếp đồ. Suýt mất xe.', comments: [
           { user: '@co_dongnat', text: 'Hôm nào bán xe thì gọi cô' },
-          { user: '@beo_tahien', text: 'Cái tủ lạnh đấy còn chạy tốt mà' },
+          { user: '@beo_tahien', text: 'Cái thùng giấy to nhất định để dành' },
         ] },
       ],
     },

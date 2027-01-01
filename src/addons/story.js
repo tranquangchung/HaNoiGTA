@@ -12,6 +12,8 @@ import { PAY_LINES, HOURS, GATES } from './story_pay.js';
 import { createCast, lookOf } from './story_cast.js';
 import { makeFlag, makeGate, makePaint, makeTag, kerbSpot, clearSpot } from './waymark.js';
 import { banhMi, midBlock } from './tro_banhmi.js';
+// dep01 (ch1m1 visuals): xe bánh mì của Cô Lụa — chỉ nhiệm vụ bread dùng
+import { HINH01 } from './hinh_m01.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
 import { buildBiker } from '../world/37_scootfleet.js';
@@ -1482,6 +1484,7 @@ export function create(ctx) {
   let giverDef = null;   // nhiệm vụ đang chờ ở giver
   let giverSpot = null;
   let giverNpc = null;
+  let giverCart = null;   // dep01: xe bánh mì của Cô Lụa (chỉ def.type === 'bread')
   let nearGiverNow = false;
   let placePending = false;  // mở game → đặt người chơi ~60 m quanh giver
   let placeDone = false;
@@ -1493,6 +1496,7 @@ export function create(ctx) {
   }
   function removeGiver() {
     if (giverNpc) { dropProp(giverNpc); giverNpc = null; }
+    if (giverCart) { dropProp(giverCart.group); giverCart = null; }   // dep01: dọn xe bánh mì
     giverMark = null;   // con của giverNpc — dropProp đã dispose theo traverse
     setBeacon([]);
     giverDef = null; giverSpot = null;
@@ -1539,6 +1543,23 @@ export function create(ctx) {
     cast.waver(giverNpc);
     addProp(giverNpc, giverSpot.x, giverSpot.z);
     giverNpc.rotation.y = Math.atan2(px() - giverSpot.x, pz() - giverSpot.z);
+    // dep01 (ch1m1): Cô Lụa đứng sau xe bánh mì của mình — xe đặt bên phải người
+    // nhìn về phía player, mặt xe (bảng "BÁNH MÌ" + tủ kính) hướng về player.
+    if (def.type === 'bread') {
+      try {
+        giverCart = HINH01.cart(THREE, ctx);   // dep01: ctx để lấy model thật từ kho
+        const a = Math.atan2(px() - giverSpot.x, pz() - giverSpot.z);
+        // dep01: pick the side that stays on the pavement. Cô Lụa stands on the kerb, so the
+        // side whose groundY matches hers is the pavement; the other one drops to road level
+        // and the cart ended up half on the street (anh/k12).
+        const gy = ctx.city && ctx.city.groundY ? (x, z) => (ctx.city.groundY(x, z) || 0) : () => 0;
+        let cx = giverSpot.x + Math.cos(a + Math.PI / 2) * 1.6, cz = giverSpot.z - Math.sin(a + Math.PI / 2) * 1.6;
+        if (Math.abs(gy(cx, cz) - gy(giverSpot.x, giverSpot.z)) > 0.1) { cx = giverSpot.x - (cx - giverSpot.x); cz = giverSpot.z - (cz - giverSpot.z); }
+        addProp(giverCart.group, cx, cz);
+        giverCart.group.userData.m01cart = 1;   // dep01: nhãn để probe tìm trong scene graph
+        giverCart.group.rotation.y = Math.atan2(px() - cx, pz() - cz);
+      } catch (e) { giverCart = null; }
+    }
     giverMark = makeGiverMark(def.giver.short || def.giver.name);
     if (giverMark) giverNpc.add(giverMark);
     setBeacon([{ x: giverSpot.x, z: giverSpot.z, color: KIT.uiGold, h: 22, label: 'Gặp ' + (def.giver.short || def.giver.name) }]);
@@ -1995,9 +2016,36 @@ export function create(ctx) {
     st.who = st.stops.map((p, i) => {
       const c = st.cust[i], w = p.who || kerbSide(p.x, p.z);
       if (!c || i < st.i) return null;          // decoration; a delivered stop needs no one waiting
+      try {
+        // dep01: mỗi khách một nhân vật cast riêng (khuôn mặt, tóc, mũ/bun cố định);
+        // giữ_nguyên lối paxSpawn cũ làm fallback nếu thiếu lib
+        const g = cast.make(0, false, c.name);
+        if (g) {
+          cast.waver(g);
+          const h2 = paxSpawn({ x: w.x, z: w.z, name: c.name, custom: g });
+          if (h2 && g.children[0] && g.children[0].getObjectByName) h2.arm = g.children[0].getObjectByName('UpperArmR') || null;
+          return h2;
+        }
+      } catch (e) { /* rơi xuống lối cũ */ }
       try { return paxSpawn({ x: w.x, z: w.z, name: c.name, tpl: /^chú/i.test(c.name) ? 4 : 2, palette: { shirt: [0xe0607a, 0x3f7fb5, 0xe0a23a][i] } }); }
       catch (e) { return null; }               // only decoration: the delivery works without
     });
+    // dep01: đồ trang trí lề đường ở mỗi điểm giao (ghế đỏ, chậu cây, biển tên
+    // phố) — đặt trên vỉa hè cạnh khách, hướng về điểm giao
+    try {
+      st.stops.forEach((p, i) => {
+        if (i < st.i) return;
+        const w = p.who || kerbSide(p.x, p.z), dx = w.x - p.x, dz = w.z - p.z, dl = Math.hypot(dx, dz) || 1;
+        const ux = dx / dl, uz = dz / dl;                  // stop -> khách
+        // dep01: đứng SÁT CẠNH khách (vòng vuông góc), không phải giữa stop và khách —
+        // kerbSide chỉ đặt khách cách stop ~2 m nên lối cũ đè lên người khách
+        const x = w.x + uz * 1.1, z = w.z - ux * 1.1;
+        const dsg = HINH01.dressing(THREE, ctx, ((st.cust[i] && st.cust[i].street) || '').toUpperCase());
+        dsg.userData.m01dress = 1;   // dep01: nhãn để probe tìm trong scene graph
+        addProp(dsg, x, z);
+        dsg.rotation.y = Math.atan2(p.x - x, p.z - z);     // mặt biển phố hướng ra đường
+      });
+    } catch (e) { /* trang trí thôi, thiếu cũng không sao */ }
     try { st.banh = ctx.scene ? banhMi(ctx, addProp, 3 - st.i) : null; } catch (e) { st.banh = null; }
     setBeacon([breadBeacon(st, st.i)]);
   }
@@ -2404,16 +2452,32 @@ export function create(ctx) {
     if (st.i >= st.stops.length) { succeed(); return; }
     setBeacon([breadBeacon(st, st.i)]);
   }
+  // dep01: tay khách với ra nhận bánh trong cửa sổ handT 2 s, rồi hạ xuống.
+  // cast.tick chỉ động vào tay khi wave — đã tắt wave lúc give nên ở đây an toàn.
+  function breadCastArm(st) {
+    const w = st.who && st.who[st.i];
+    if (!w || !w.grp) return null;
+    const ce = cast.list.find((q) => q.g === w.grp);
+    return ce && ce.arm ? ce.arm : null;
+  }
+  function breadReach(st) {
+    const arm = breadCastArm(st); if (!arm) return;
+    const k = st.handT > 1.3 ? (2 - st.handT) / 0.7 : st.handT > 0.6 ? 1 : st.handT / 0.6;
+    arm.rotation.x = -1.15 * k; arm.rotation.z = -0.3 * k;
+  }
+  function breadArm0(st) { const arm = breadCastArm(st); if (arm) arm.rotation.set(0, 0, 0); }
+
   function updBread(h) {
     const st = cur.st, P = cur.def.params;
     st.heat -= P.drain * h;
     if (st.heat <= 0) { st.heat = 0; failMission(); return; }
     if (st.banh) {
-      st.banh.tick(h);
+      st.banh.tick(h, st.heat / P.heat0);      // dep01: hơi nóng trong giỏ giảm theo heat
       if (st.handT > 0) {                      // the loaf is on its way, then the customer speaks
         const t0 = st.handT; st.handT -= h;
+        breadReach(st);                        // dep01: khách với tay nhận bánh
         if (t0 > 1.3 && st.handT <= 1.3) breadTold(st);
-        if (st.handT <= 0) breadNext(st);
+        if (st.handT <= 0) { breadArm0(st); breadNext(st); }
         return;
       }
     }
@@ -2422,7 +2486,13 @@ export function create(ctx) {
     if (dist(stop.x, stop.z) < P.arriveR) {
       if (pSpd() < P.arriveSpeed) {
         st.nagT = 0;
-        if (st.banh && st.banh.give(st.who[st.i])) { st.handT = 2; return; }
+        const bw = st.who[st.i];
+        if (st.banh && bw && st.banh.give(bw)) {
+          // dep01: khách dừng vẫy, hạ tay vẫy cũ — ready to reach for the loaf
+          const ce = cast.list.find((q) => q.g === bw.grp);
+          if (ce) { ce.wave = false; ce.k = 0; if (ce.arm) ce.arm.rotation.set(0, 0, 0); }
+          st.handT = 2; return;
+        }
         breadTold(st); breadNext(st);
       } else {
         // Q5.md item 6 (2026-12-22): the drop gate was silent — rolling through
@@ -2836,6 +2906,7 @@ export function create(ctx) {
   function update(h) {
     if (!ready) return;   // main.js steps addons from page load, before start()
     ensureGiver();
+    if (giverCart) giverCart.tick(h);   // dep01: hơi nóng bốc lên xe bánh mì Cô Lụa
     // VIEC 2026-12-26: nhãn "Tên !" chỉ hiện khi gần ≤ 30 m (trước: kim cương xoay)
     if (giverMark && giverSpot) {
       giverMark.visible = Math.hypot(px() - giverSpot.x, pz() - giverSpot.z) < 30;

@@ -189,55 +189,39 @@
     for (let x = x0; x !== x1; x += s) if (G.hit(t, r, x + s, y)) return false;
     return true;
   };
+  // BA GÁC ĐỒNG NÁT (m40): REAL-physics stacking (tro_xepdo.js), not a block puzzle.
+  // The bot reads the mission's WRITTEN slot list (st.api.nextSlot → st.api.SLOTS),
+  // no landing computation: aim at the slot centre, rotation 0, drop. Steering uses
+  // real keys (the mission swallows arrows in capture phase): ←→ HOLD slides the
+  // hook at 0.5 m/s, ↑ taps one 90° quarter-turn (gated on rotT convergence),
+  // Space drops once slide error ≤1.5 cm AND the hook angle has settled. During
+  // settle/wincheck/clear/won all keys are released and the bot just waits.
+  // o.bad = clumsy: random spot/rotation until the 4th hỏng forces the re-stack
+  // (the mission's "lose" — it replays in place, never K.fails), then plays clean
+  // and wins, so a BAD run still proves lose→retry→win.
+  let xG = null, xN = -1, xPlan = null, xK = 0, xJ = 0, xResc = 0;
   pol.ch8_dongnat = (c, o) => {
-    const G = c.st && c.st.G;
-    if (!G || G.over) { dG = null; P.relAll(); return; }
-    if (G !== dG) { dG = G; dN = -1; dPhase = 0; P.relAll(); }
-    if (!G.cur) return;
-    const cur = G.cur;
-    if (o.bad) {
-      if (G.spawnN !== dN) { dN = G.spawnN; dPhase = 0; dTx = (Math.random() * dnW) | 0; dRot = (Math.random() * 4) | 0; }
-      P.hold('ArrowDown', dPhase >= 2);
-      if (dPhase === 0) { if (cur.r !== dRot) P.tap('ArrowUp'); else dPhase = 1; return; }
-      if (dPhase === 1) {
-        P.hold('ArrowRight', cur.x < dTx); P.hold('ArrowLeft', cur.x > dTx);
-        if (cur.x === dTx) dPhase = 2;
+    const st = c.st, G = st && st.G, api = st && st.api;
+    if (!G || !api || st.over) { xG = null; P.relAll(); return; }
+    if (G !== xG) { xG = G; xN = -1; xPlan = null; xResc = 0; P.relAll(); }
+    if (st.endT > 0) { P.relAll(); P.tap('Enter'); return; }   // skip the 5 s ending
+    if (G.phase === 'clear') xResc = 1;
+    if (G.phase !== 'aim' || G.held < 0) { P.relAll(); return; }   // settle/wincheck/clear/won
+    const TAU = Math.PI * 2, Q = Math.PI / 2;   // one ↑ tap = 90°, 4 taps = full circle
+    if (G.spawnN !== xN) {   // new item: pick the plan (clumsy until the first re-stack)
+      xN = G.spawnN; xJ = 0;
+      if (o.bad && !xResc) {
+        xPlan = { u: (Math.random() * 2 - 1) * api.HOOK_SPAN * 0.95, rot: (Math.random() * 4 | 0) * Q };
+      } else {
+        const s = api.nextSlot(G);   // written slot list — aim its centre, never rotate
+        xPlan = s ? { u: (s.x0 + s.x1) / 2, rot: 0 } : { u: 0, rot: 0 };
       }
-      return;
+      xK = Math.round(((((xPlan.rot - G.hookRot) % TAU) + TAU) % TAU) / Q) % 4;
     }
-    if (G.spawnN !== dN) {
-      dN = G.spawnN; dPhase = 0; dRotK = 0; dStall = 0; dLastX = cur.x;
-      let best = null;
-      for (let r = 0; r < 4; r++) for (let x = -2; x < dnW; x++) {
-        if (G.hit(cur.t, r, x, cur.y)) continue;
-        const s = dnLand(G, cur.t, r, x, cur.y);
-        if (!best || s > best.s) best = { s, r, x };
-      }
-      dRot = best ? best.r : 0; dTx = best ? best.x : 3;   // plan x is a valid box origin — no clamp
-    }
-    const replanX = () => {   // derailed: best column still reachable along the current row
-      let best = null;
-      for (let x = -2; x < dnW; x++) {
-        if (G.hit(cur.t, cur.r, x, cur.y)) continue;
-        if (!dnReach(G, cur.t, cur.r, cur.x, x, cur.y)) continue;
-        const s = dnLand(G, cur.t, cur.r, x, cur.y);
-        if (!best || s > best.s) best = { s, x };
-      }
-      dTx = best ? best.x : cur.x;
-    };
-    P.hold('ArrowDown', dPhase >= 2);
-    if (dPhase === 0) {
-      if (cur.r !== dRot) { P.tap('ArrowUp'); if (++dRotK > 8) { dRot = cur.r; replanX(); dPhase = 1; } return; }
-      dPhase = 1;
-    }
-    if (dPhase === 1) {
-      if (cur.x === dTx) { dPhase = 2; return; }
-      if (cur.x < dTx) P.tap('ArrowRight'); else P.tap('ArrowLeft');
-      if (cur.x === dLastX) {   // tap could not move: overhang — replan or drop here
-        if (++dStall > 2) { dStall = 0; replanX(); if (dTx === cur.x) dPhase = 2; }
-      } else { dStall = 0; dLastX = cur.x; }
-      return;
-    }
+    const du = xPlan.u - G.hookU;
+    P.hold('ArrowLeft', du < -0.015); P.hold('ArrowRight', du > 0.015);
+    if (xJ < xK && Math.abs(G.rotT - G.hookRot) < 1e-3) { P.tap('ArrowUp'); xJ++; }
+    if (xJ >= xK && Math.abs(du) <= 0.015 && Math.abs(G.rotT - G.hookRot) < 1e-3) { P.relAll(); P.tap('Space'); }
   };
 
   // LOI#17: policy/ch9.js is injected AFTER this file and wraps PILOT.uiTick as

@@ -418,10 +418,8 @@ export function mount(K, opts) {
 
   // VÒNG 2: tắt toast đường cũ ("Tới làng ven đô...", "Cún lên xe rồi!...") khi chơi
   try { if (ctx.hud && ctx.hud.clearToasts) ctx.hud.clearToasts(); } catch (e) { /* ignore */ }
-  // đèn thêm: không còn là bóng đen — hướng nắng ấm + hemisphere dịu
-  const dl = new T.DirectionalLight(0xfff1d6, 0.85);
-  dl.position.set(4, 9, 5); root.add(dl);
-  const hl = new T.HemisphereLight(0xcfe4ff, 0x77683f, 0.5); root.add(hl);
+  // VIEC/DEP: không đèn riêng theo minigame — sân nằm trong làng Bát Tràng,
+  // dùng ánh sáng chung của cảnh (vật liệu tự phát sáng / canvas texture)
 
   // overlay DOM: chỉ dẫn lượt + chữ gió (không tốn draw call, pointer-events none)
   const domSt = 'position:fixed;left:50%;transform:translateX(-50%);pointer-events:none;' +

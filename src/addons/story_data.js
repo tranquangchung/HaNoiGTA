@@ -149,8 +149,8 @@ const CH1 = {
       id: 'ch1m3', num: 3, title: 'Gà sổng chuồng', type: 'ch1_batga', hoso: false,
       giver: {
         name: 'Ông Tài',
-        where: { vi: 'Phố Hàng Mã, gần chợ', en: 'Hang Ma st., near the market' },
-        spot: 'hangma',
+        where: { vi: 'Làng gốm Bát Tràng', en: 'Bat Trang pottery village' },
+        spot: 'langbatga',
       },
       intro: [
         { sp: 'Ông Tài', vi: 'Minh ơi, gà của bác sổng chuồng rồi! Bắt hộ bác với!' },
@@ -165,12 +165,12 @@ const CH1 = {
       fail: [
         { sp: '', vi: 'Gà vẫn còn ngoài chuồng. Nghỉ một lát rồi bắt tiếp nhé!' },
       ],
-      joke: 'Bắt đủ ba con. Riêng con thứ ba, cả phố Hàng Mã không ai thấy nó đi đâu về đâu.',
+      joke: 'Bắt đủ ba con. Riêng con thứ ba, cả làng gốm Bát Tràng không ai thấy nó đi đâu về đâu.',
       captions: [
         {
           text: 'Bắt gà hộ, suýt bị bắt theo gà.',
           comments: [
-            { user: '@hangma_shop', text: 'trả con gà mái đây rồi nói chuyện' },
+            { user: '@bat_trang_gom', text: 'trả con gà mái đây rồi nói chuyện' },
             { user: '@baTu_nuocche', text: 'gà rán hay gà luộc thế cháu' },
           ],
         },
@@ -289,6 +289,11 @@ export const CHAPTERS = [{ id: 1, title: 'Nhiệm vụ', missions: ALL_MISSIONS 
 //   3) gộp SPOTS_N/ TYPES_N vào hai registry bên dưới
 // Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
 export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9 };
+// Bát Tràng pottery village (lang_battrang.js): east yard mission spot, village
+// origin (1434,-148) + (17,27). PHẢI là hàm: story.js resolveSpot chỉ gọi entry
+// dạng function, object sẽ bị bỏ qua và nhiệm vụ rơi về tâm phố cổ. noSnap để
+// nhiệm vụ bắt đầu đúng chỗ viết, không lia về nút đường gần nhất.
+SPOTS.langbatga = () => ({ x: 1451, z: -121, name: 'Làng gốm Bát Tràng', noSnap: true });
 export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_KEOCO };
 // ch1 lives inline in this file: register its mission types directly
 TYPES.ch1_batga = troBatGa;

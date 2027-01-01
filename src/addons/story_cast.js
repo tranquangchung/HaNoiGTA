@@ -14,6 +14,7 @@ const CAST = {
   'Cô Hạnh': { tpl: 6, shirt: 0xd8483c, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
   'Cô giáo': { tpl: 6, shirt: 0x6fa8dc, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
   'Béo': { tpl: 0, shirt: 0xffb84d, pants: 0x3d5a80, hair: BLACK, wide: 1.28 },
+  'Minh': { tpl: 0, shirt: 0x4a90d0, pants: 0x2b2f38, hair: BLACK },
   'Còi': { tpl: 1, shirt: 0x7fd8ff, pants: 0x34495e, hair: BLACK, wide: 0.86 },
   'Bà Tư': { tpl: 6, shirt: 0x8d5a97, pants: 0x1f1f24, hair: GREY, add: ['bun'], sy: 0.93 },
   'Cô đồng nát': { tpl: 6, shirt: 0x7a6a4f, pants: 0x2c2c34, hair: GREY, add: ['bun'], sy: 0.93 },
@@ -32,6 +33,11 @@ const CAST = {
   'Thủ kho': { tpl: 1, shirt: 0x3f5f8f, pants: 0x2b2f38, add: ['cap'], cap: 0x3f5f8f },
   'Thợ bánh': { tpl: 1, shirt: 0xf4f1ea, pants: 0x55606e, add: ['chef'] },
   'Bà bán quà': { tpl: 6, shirt: 0xb5523b, pants: 0x1f1f24, hair: GREY, add: ['cone'], sy: 0.94 },
+  // ch4m19 cast: every neighbour gets an exact entry — without one, lookOf() folds
+  // 'Bà Tet' into 'Bà' (same bun, same shirt) and the two grandmas render identical.
+  'Bà Tet': { tpl: 6, shirt: 0xc084c8, pants: 0x4a2c3a, hair: GREY, add: ['cone'], sy: 0.86, wide: 1.15 },
+  'Bác hàng xóm': { tpl: 2, shirt: 0xd0885a, pants: 0x3d4a5c, hair: BLACK, add: ['towel'], sy: 1.02, wide: 1.05 },
+  'Cô bán nem': { tpl: 6, shirt: 0x4a90a4, pants: 0x2c2c34, hair: BLACK, add: ['bun'], sy: 0.97, wide: 0.95 },
   'Bà': { tpl: 6, shirt: 0x5b7f5a, pants: 0x1f1f24, hair: WHITE, add: ['bun'], sy: 0.9 },
   'Mẹ': { tpl: 6, shirt: 0x7fd8ff, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
   'Em bé': { tpl: 0, shirt: 0xf2b632, pants: 0x3b5b8a, hair: BLACK, sy: 0.62, wide: 0.8 },
@@ -52,6 +58,7 @@ const CAST = {
   'Ông Ba': { tpl: 2, skin: 0xd2a073, shirt: 0x3f6b8f, pants: 0x2c2f36, hair: GREY },
   'Con ông Ba': { tpl: 1, skin: 0xd9a878, shirt: 0x2c3e50, pants: 0x23262c, hair: BLACK },
   'Dân làng': { pants: 0x4a4036, add: ['sandal'] },
+  'Thợ gốm': { tpl: 1, skin: 0xcf9a6b, shirt: 0x8a6a4a, pants: 0x3a3a44, hair: BLACK, add: ['sandal'] },
   'Chú Chiến': { tpl: 2, shirt: 0x6d4520, pants: 0x3a3a3a, hair: GREY },
   'Đại ca Khá Giả': { tpl: 4, shirt: 0x15161b, pants: 0x15161b, hair: BLACK, add: ['shades'], sy: 1.05, wide: 1.06 },
   'Đàn em đỏ': { tpl: 4, shirt: 0x17171b, pants: 0x17171b, hair: BLACK, add: ['shades', 'tie'], tie: 0xd8283f, sy: 1.04, wide: 1.03 },
@@ -62,6 +69,11 @@ const CAST = {
   'Hướng dẫn viên': { tpl: 1, shirt: 0x37b3a5, pants: 0x33404f, hair: BLACK, add: ['cap', 'bag'], cap: 0xf2c94c },
   'Khách Tây': { add: ['bag', 'cap'], cap: 0xd9d2c5 },   // no tpl/shirt: bodies vary, passed shirt wins
   'Khách bom hàng': { tpl: 7, shirt: 0xc94f9b, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
+  // dep01 (ch1m1): ba khách bánh mì — mỗi người một kiểu, khóa tên đúng chữ hoa/thường
+  // trong story_data.js ('cô Hồng', 'chú Bình', 'bác Sen' — lookOf so khớp phân biệt HOA/thường)
+  'cô Hồng': { tpl: 6, shirt: 0xe0607a, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
+  'chú Bình': { tpl: 4, shirt: 0x3f7fb5, pants: 0x2f3a4a, hair: GREY, add: ['cap'], cap: 0x2f3a4a },
+  'bác Sen': { tpl: 6, shirt: 0xe0a23a, pants: 0x1f1f24, hair: GREY, add: ['bun'], sy: 0.95 },
 };
 const NAMES = Object.keys(CAST).sort((a, b) => b.length - a.length);      // 'Bà bán quà' before 'Bà'
 export function lookOf(who) {

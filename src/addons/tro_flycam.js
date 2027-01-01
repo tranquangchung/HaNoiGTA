@@ -7,6 +7,7 @@
 // Crash = big XẸT! + sparks, then respawn at the nearest checkpoint (gaps 0/5/10/15)
 // — the mission never fails. Bald Phế Lu sprints below, one hand on his head.
 import { chim, moc, mut, tim, chimDong, loa, phoi, dayChat, cot37, boDay37, cuon37, hopDen37, vien37, vatCan37, mat37, nhaGan37, nhaXa37, vest37, dienThoai } from './hinh_m37.js';
+import { createMuon } from './muon_xe.js';
 
 export const GAPS = 20;
 const SPACING = 7, SPEED = 5.6, GRAV = -9.2, FLAP = 4.0, VYMIN = -6.5, RAD = 0.24, HW = 0.55;   // HW: half width of a gate, what you see is what you hit
@@ -111,6 +112,10 @@ export function init(st, def, spot, K) {
   st.face = Math.atan2(cx, cz);
   const at = (u, c) => atW(st, u, c);
   const add = (g, u, c, ry, h) => { const p = at(u, c); g.position.set(p.x, y + (h || 0), p.z); g.rotation.order = 'YXZ'; g.rotation.y = ry || 0; K.ctx.scene.add(g); st.mine.push(g); return g; };
+  // VIEC 37: fixed bright-daytime look at ANY hour — hide the weather sky dome, flat
+  // bright sky + thin fog. weather.update runs BEFORE addon ticks each frame, so
+  // skyBright() in tick() re-asserts it every frame; end() restores the saved state.
+  st.sky = { dome: (K.ctx.weather && K.ctx.weather.sky) || null, bg: K.ctx.scene.background, fc: K.ctx.scene.fog ? K.ctx.scene.fog.color.clone() : null, fd: K.ctx.scene.fog ? K.ctx.scene.fog.density : 0, col: new T.Color(0xcfe8f5) };
   const G = sg(K);
   // local-frame helpers: +x = along the flight (u), +z = towards the camera (c)
   const mk = (par, geo, col, w, h, d, x, yy, z, rx, rz) => {
@@ -128,22 +133,21 @@ export function init(st, def, spot, K) {
   // 20 gates: concrete poles with crossarms, sagging wire bundles curving down to each gap
   // top, hanging coils, grey electric boxes, street lamps, thin pale-red hit edge, and
   // real street junk below (phở cart, cây bàng, đèn đường, biển NHÀ TRỌ, ô dù quà)
-  for (const b of [cot37(K, st.G.gaps), boDay37(K, st.G.gaps), cuon37(K, st.G.gaps),
+  for (const b of [boDay37(K, st.G.gaps), cuon37(K, st.G.gaps),
     hopDen37(K, st.G.gaps), vien37(K, st.G.gaps, HW), vatCan37(K, st.G.gaps)]) {
     add(b.g, 0, 0, st.face); st.inst.push(...b.inst);
   }
-  // the flycam: chunky quad, lens looking forward along the flight, blinking LED
+  // VIEC 37: poles from the kho (cot_dien, ONE instanced draw call for all 20);
+  // procedural cot37 stays only as the fallback if the kho model fails to load
+  st.muon = createMuon(K.ctx);
+  polesKho(st, K, cot37(K, st.G.gaps), add);
+  sceneryKho(st, K, add);
+  // the flycam: kho quadrocopter, 1.5x bigger than before, flat bright orange so it
+  // reads against wires and sky; rotor discs + blinking LED stay as children for pose()
   const dr = new T.Group();
-  bx(dr, 0xe6e1d8, 0.55, 0.18, 0.8, 0, 0, 0);                                  // white body: pops against wires and sky
-  bx(dr, 0x9aa2ab, 1.05, 0.05, 0.09, 0, 0.03, 0).rotation.y = 0.78;
-  bx(dr, 0x9aa2ab, 1.05, 0.05, 0.09, 0, 0.03, 0).rotation.y = -0.78;
-  st.rotors = [];
-  for (const q of [[0.37, 0.37], [0.37, -0.37], [-0.37, 0.37], [-0.37, -0.37]])
-    st.rotors.push(cy(dr, 0x9fb2c8, 0.3, 0.02, 0.3, q[0], 0.12, q[1]));
-  sp(dr, 0x14161a, 0.1, 0.1, 0.1, 0.34, -0.05, 0);
-  st.led = sp(dr, 0xff3b30, 0.05, 0.05, 0.05, -0.1, 0.14, 0);
   dr.scale.setScalar(1.7); dr.rotation.order = 'YXZ';
   K.ctx.scene.add(dr); st.mine.push(dr); st.drone = dr;
+  droneKho(st, K, dr);
   st.hook = moc(K); dr.add(st.hook);                                       // grab hook: hidden until gap 20
   // the wig thief: fat round bird with the glossy black wig clamped under it,
   // flying a few metres ahead of the flycam as a living guide
@@ -265,6 +269,93 @@ function keys(st, K) {
   return () => { window.removeEventListener('keydown', kd, true); };
 }
 
+// ---------------------------------------------------------------- VIEC 37: kho props + bright sky
+// swap a loaded model to unlit self-lit materials (DEP: no real lights added; the
+// mission must read bright at ANY hour). flatCol: solid color, else keep the atlas map.
+function unlit37(T, grp, flatCol) {
+  grp.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = flatCol != null
+      ? new T.MeshBasicMaterial({ color: flatCol })
+      : new T.MeshBasicMaterial({ map: o.material.map || null, vertexColors: true, side: T.DoubleSide });
+  });
+}
+// the flycam body comes from the kho; rotor discs / LED / ground shadow are tiny
+// parts (allowed), sized for the ~2.6 m span = 1.5x the old procedural drone
+function droneKho(st, K, dr) {
+  const T = K.THREE, G = sg(K);
+  st.rotors = [];
+  for (const q of [[0.72, 0.72], [0.72, -0.72], [-0.72, 0.72], [-0.72, -0.72]]) {
+    const r = new T.Mesh(G.c, new T.MeshBasicMaterial({ color: 0xfff2dc }));
+    r.scale.set(0.5, 0.03, 0.5); r.position.set(q[0], 0.16, q[1]);
+    dr.add(r); st.rotors.push(r);
+  }
+  st.led = new T.Mesh(G.s, new T.MeshBasicMaterial({ color: 0xff3b30 }));
+  st.led.scale.setScalar(0.09); st.led.position.set(-0.35, 0.22, 0); dr.add(st.led);
+  // soft round shadow on the street that follows the drone (no real lights needed)
+  st.shad = new T.Mesh(new T.CircleGeometry(1, 14), new T.MeshBasicMaterial({ color: 0x20242a, transparent: true, opacity: 0.3, depthWrite: false }));
+  st.shad.rotation.x = -Math.PI / 2; K.ctx.scene.add(st.shad); st.mine.push(st.shad);
+  st.muon.get('kho/flycam', (m) => {
+    if (!m || st.over) return;
+    const body = m.clone(true);
+    const bb = new T.Box3().setFromObject(body);
+    body.position.sub(bb.getCenter(new T.Vector3()));                  // center on origin
+    body.scale.setScalar(2.6 / Math.max(bb.max.x - bb.min.x, 0.01));   // ~2.6 m span
+    unlit37(T, body, 0xff7a1a);                                        // flat orange, self-lit
+    dr.add(body);
+    // snap the rotor discs onto the body's top corners (bbox is dr-local here)
+    body.updateMatrixWorld(true);
+    const b2 = new T.Box3().setFromObject(body);
+    const rx = (b2.max.x - b2.min.x) * 0.34, rz = (b2.max.z - b2.min.z) * 0.34, ry = b2.max.y * 0.9;
+    st.rotors.forEach((r, i) => {
+      r.position.set(i % 2 ? rx : -rx, ry, i < 2 ? rz : -rz);
+      r.scale.set(0.42, 0.03, 0.42);
+    });
+  });
+}
+// 20 poles from kho/cot_dien in ONE instanced draw call; procedural cot37 = fallback
+function polesKho(st, K, cotB, add) {
+  const T = K.THREE;
+  st.muon.inst('kho/cot_dien', st.G.gaps.length).then((im) => {
+    if (st.over || K.dead()) return;
+    if (!im) { add(cotB.g, 0, 0, st.face); st.inst.push(...cotB.inst); return; }
+    const m = new T.Matrix4();
+    st.G.gaps.forEach((q, i) => { m.makeScale(0.52, 0.52, 0.52); m.setPosition(q.u, 10.45, -3.2); im.set(i, m); });
+    im.flush();
+    unlit37(T, im.group, null);
+    add(im.group, 0, 0, st.face);
+  });
+}
+// roadside scenery from the kho: rural houses (mái nhà + chuồng) behind the near row,
+// chicken coops (chuồng chim) between road and houses — one instanced draw call each
+function sceneryKho(st, K, add) {
+  const T = K.THREE;
+  const put = (im, n, xs, cs, s0) => {
+    const m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), s = new T.Vector3();
+    for (let i = 0; i < n; i++) {
+      e.set(0, 0.3 + i * 1.31, 0); q.setFromEuler(e);
+      p.set(xs(i), 0, cs(i)); s.setScalar(s0 + (i % 3) * 0.1);
+      m.compose(p, q, s); im.set(i, m);
+    }
+    im.flush(); unlit37(T, im.group, null); add(im.group, 0, 0, st.face);
+  };
+  st.muon.inst('kho/nha_que', 5).then((im) => {
+    if (st.over || K.dead() || !im) return;
+    put(im, 5, (i) => 14 + i * 29, (i) => -19.5 - (i % 2) * 3, 0.9);
+  });
+  st.muon.inst('kho/chuong_ga', 4).then((im) => {
+    if (st.over || K.dead() || !im) return;
+    put(im, 4, (i) => 24 + i * 33, (i) => (i % 2 ? -6.4 : -7.6), 1.0);
+  });
+}
+// re-assert the bright sky every frame (weather.update ran earlier this frame)
+function skyBright(st, K) {
+  const w = K.ctx.weather; if (w && w.sky) w.sky.visible = false;
+  K.ctx.scene.background = st.sky.col;
+  const f = K.ctx.scene.fog;
+  if (f) { f.color.copy(st.sky.col); if (f.isFogExp2) f.density = 0.0009; }
+}
+
 // ---------------------------------------------------------------- feedback
 function sparks(st, K) {
   const c = st.crashAt, w = atW(st, c.u, 0), G = sg(K);
@@ -305,6 +396,7 @@ export function tick(h, st, def, K) {
   if (st.over || K.dead() || (K.ctx.state && K.ctx.state.paused)) return;
   const G = st.G; st.time += h;
   if (K.ctx.freeCam !== st.cam) K.ctx.freeCam = st.cam;
+  if (st.sky) skyBright(st, K);                                    // VIEC 37: bright sky at ANY hour
   step(G, h);
   for (const e of G.ev.splice(0)) onEv(e, st, K);
   if (st.farG) {                                             // far house row drifts at 0.45x the camera: parallax layer
@@ -400,6 +492,11 @@ function pose(st, K, h) {
   else { st.spinZ = 0; st.drone.rotation.z = clamp(G.vy * 0.085, -0.55, 0.55); }
   st.rotors.forEach((r, i) => { r.rotation.y += h * (30 + i * 4) * (i % 2 ? -1 : 1); });
   st.led.visible = ((st.time * 3) | 0) % 2 === 0;
+  if (st.shad) {                                             // VIEC 37: ground shadow follows the drone
+    st.shad.position.set(st.drone.position.x, st.f.y + 0.37, st.drone.position.z);
+    const hs = clamp(1.5 - (st.drone.position.y - st.f.y) * 0.05, 0.55, 1.5);
+    st.shad.scale.set(hs, hs, 1);
+  }
   // Phế Lu: sprints below, one hand shielding his bald head, the other pointing at
   // the bird; faceplants on a crash; in the win scene he stops and throws his arms up
   const tgt = G.crashT > 0 || G.over === 'win' ? st.qxU : G.u + 2.6;
@@ -588,6 +685,12 @@ export function hud(st, def, en) {
 export function end(st, def, K) {
   st.over = true; if (st.off) st.off(); st.off = () => {};
   if (K.ctx.freeCam && K.ctx.freeCam.flycam) K.ctx.freeCam = null;
+  if (st.sky) {                                            // VIEC 37: put the world sky/fog back
+    const w = K.ctx.weather; if (st.sky.dome) st.sky.dome.visible = true;
+    K.ctx.scene.background = st.sky.bg;
+    if (st.sky.fc && K.ctx.scene.fog) { K.ctx.scene.fog.color.copy(st.sky.fc); if (st.sky.fd) K.ctx.scene.fog.density = st.sky.fd; }
+    st.sky = null;
+  }
   for (const m of [...(st.mine || []), ...(st.drops || [])]) if (m.parent) m.parent.remove(m);
   st.mine = []; st.drops = []; st.tags = [];
   for (const im of st.inst || []) im.dispose();                                  // free instanced buffers (geo/mat are module-cached)

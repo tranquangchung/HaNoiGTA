@@ -199,14 +199,7 @@ export function plaza(K) {
   put(bt, B(K, 0.3, 0.55, 14), -9.6, 0.27, -0.5, 0xb9b2a4);
   put(bt, B(K, 0.3, 0.55, 14), 9.6, 0.27, -0.5, 0xb9b2a4);
   put(bt, B(K, 19.5, 0.55, 0.3), 0, 0.27, 6.45, 0xb9b2a4);
-  // cardboard boxes and a rope coil by the wall
-  put(bt, B(K, 0.62, 0.5, 0.5), -8.5, 0.31, 4.5, 0xb98d5f, { ry: 0.2 });
-  put(bt, B(K, 0.66, 0.05, 0.54), -8.5, 0.58, 4.5, 0xa87e52, { ry: 0.2 });
-  put(bt, B(K, 0.5, 0.42, 0.44), -7.8, 0.27, 5.1, 0xa87e52, { ry: -0.35 });
-  put(bt, B(K, 0.54, 0.05, 0.48), -7.8, 0.5, 5.1, 0x96703f, { ry: -0.35 });
-  put(bt, B(K, 0.56, 0.46, 0.5), 8.7, 0.29, 5.0, 0xb98d5f, { ry: 0.5 });
-  put(bt, TO(K, 0.28, 0.055, 6, 14), 8.1, 0.1, 3.7, 0xc9b98a, { rx: Math.PI / 2 });
-  put(bt, TO(K, 0.19, 0.05, 6, 12), 8.1, 0.17, 3.7, 0xbfae7e, { rx: Math.PI / 2 });
+  // cardboard boxes + rope coil now come from the muon kho (see khoProps in tro_hungdo.js)
   for (const mm of bt.merge([])) g.add(mm);
   return g;
 }

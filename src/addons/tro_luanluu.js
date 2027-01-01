@@ -73,7 +73,7 @@ function seedKick(L) {
 }
 
 // hỏi va chạm toạ độ world tại điểm cục bộ (lx,lz) bán kính r — cục bộ→world
-// khớp công thức w() của goat_scene (sp.yaw, +Z cục bộ = về phía dãy nhà).
+// khớp công thức w() của goat_scene (sp.yaw, +Z cục bộ = về phía hồ).
 function probe(L, K, lx, lz, r) {
   try {
     const c = K.ctx && K.ctx.city;
@@ -81,6 +81,9 @@ function probe(L, K, lx, lz, r) {
     if (!c || !c.colliders || !c.colliders.query || !gs) return true;
     const cY = Math.cos(gs.sp.yaw), sY = Math.sin(gs.sp.yaw);
     const wx = gs.sp.x + lx * cY + lz * sY, wz = gs.sp.z - lx * sY + lz * cY;
+    // hồ Gươm (LAYOUT.lake trong 00_const.js): không kê sân giữa mặt hồ
+    const hx = wx / 250, hz = wz / 210;
+    if (hx * hx + hz * hz < 1.0) return false;
     const hits = c.colliders.query(wx, wz, r + 0.6) || [];
     for (const b of hits) {
       if (!b || b.maxy < 0.4) continue;

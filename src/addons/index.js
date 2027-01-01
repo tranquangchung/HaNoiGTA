@@ -66,4 +66,5 @@ export const ADDONS = [
                  // nhận KeyE/KeyH sau nearby/feedui/redlight, không nuốt phím của ai
  'bi_an',       // việc bí ẩn "Số lạ" nhắn (VIEC code146) — chạy cuối, không nuốt phím
  'pho_tau',     // cà phê đường tàu + ngồi chờ tàu + chụp ảnh P
+ 'lang_battrang', // Làng gốm Bát Tràng bên kia sông (VIEC battrang #1) — luôn có, dựng khi đến gần
 ];
