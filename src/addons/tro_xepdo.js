@@ -8,8 +8,8 @@
 // Scene contract: own freeCam (flag xepdo), keys in capture phase, end() restores
 // player + camera. Setting: a scrap yard (sân vựa) on flat grass, close side camera.
 export const DT = 1 / 120, GRAV = -9.8, MU = 0.95, BETA = 0.08, SLOP = 0.003,
-  MAXPEN = 0.02, VEL_IT = 16, BED_W = 3.0, BED_Y = 0.85, WALL_H = 2.25, WALL_T = 0.09,
-  HOOK_SPAN = 1.3, N_ITEMS = 16, MAX_BAD = 4, MOVE_SPD = 0.5, ROT_SPD = 2.0;
+  MAXPEN = 0.02, VEL_IT = 16, BED_W = 3.06, BED_Y = 0.85, WALL_H = 2.25, WALL_T = 0.09,
+  HOOK_SPAN = 1.3, N_ITEMS = 16, MAX_BAD = 4, MOVE_SPD = 0.8, SNAP = 0.16, ROT_SPD = 2.0;
 export const RED_Y = BED_Y + WALL_H;   // vạch đỏ ở miệng container: thùng nào đỉnh vượt qua là hỏng
 
 export function mulberry32(a) {
@@ -46,7 +46,7 @@ export const SLOTS = (() => {
   const out = [];
   for (const r of rows) {
     const height = ITEMS[r.t[0]].parts[0][2][1];   // all four boxes of a row share one height
-    let x = -BED_W / 2;
+    let x = -1.5;   // a full row is 3.0 m, the bed is a little wider
     for (let i = 0; i < r.w.length; i++) {
       out.push({ x0: x, x1: x + r.w[i], y0: BED_Y + r.y0, y1: BED_Y + r.y0 + height, t: r.t[i] });
       x += r.w[i];
@@ -327,11 +327,29 @@ export function topUnder(G, u0, u1) {   // highest top under the hook column [u0
     if (ab.x1 > u0 && ab.x0 < u1 && ab.y1 > t) t = ab.y1;
   return t;
 }
-export function hangY(G) {   // Minh holds the box above the column he stands under; near the walls it lifts clear of them
+// Where the box really goes: within SNAP of the hook it slides flush against a wall or a
+// neighbour, and into a gap rather than onto its edge. A hand error of a few cm is forgiven.
+export function snapU(G) {
+  const it = G.held >= 0 ? ITEMS[G.held] : null;
+  if (!it || Math.abs(G.rotT - G.hookRot) > 0.02) return G.hookU;
+  const fp = footPrint(it, G.hookRot), e = 0.004, edges = [-BED_W / 2, BED_W / 2];
+  for (const b of G.bodies) for (const ab of b.ab) edges.push(ab.x0, ab.x1);
+  const land = (u) => topUnder(G, u + fp.x0 + 0.002, u + fp.x1 - 0.002);
+  let best = G.hookU, by = land(best), bd = SNAP;   // staying put is the last choice among equals
+  for (const x of edges) for (const u of [x + e - fp.x0, x - e - fp.x1]) {
+    const d = Math.abs(u - G.hookU);
+    if (d > SNAP || u + fp.x0 < -BED_W / 2 || u + fp.x1 > BED_W / 2) continue;
+    const y = land(u);
+    if (y < by - 0.03 || (y < by + 0.03 && d < bd)) { best = u; by = y; bd = d; }
+  }
+  return best;
+}
+export function hangY(G, u) {
+  if (u == null) u = G.hookU;   // Minh holds the box above the column he stands under; near the walls it lifts clear of them
   const it = G.held >= 0 ? ITEMS[G.held] : null;
   // a rotated box hangs OFF-CENTRE (parts are bottom-origin): use the true [x0,x1] span
   const fp = it ? footPrint(it, G.hookRot) : null;
-  const x0 = fp ? G.hookU + fp.x0 : G.hookU - 0.3, x1 = fp ? G.hookU + fp.x1 : G.hookU + 0.3;
+  const x0 = fp ? u + fp.x0 : u - 0.3, x1 = fp ? u + fp.x1 : u + 0.3;
   const bot = fp ? fp.y0 : 0;   // rot-90 boxes straddle the origin: lift so the TRUE bottom clears
   // hover column is inset 5 cm: a 1 cm sliver over a NEIGHBOUR must not lift the box
   // 60 cm — a long fall onto an edge tilts it and the pile goes wrong
@@ -395,7 +413,8 @@ export function xepdoRot(G) {
 export function xepdoDrop(G) {
   if (G.phase !== 'aim' || G.held < 0) return;
   const it = ITEMS[G.held];
-  const b = makeBody(it.parts, G.hookU, hangY(G), G.hookRot, it.m, false);
+  const u = snapU(G);
+  const b = makeBody(it.parts, u, hangY(G, u), G.hookRot, it.m, false);
   b.item = G.held;
   addBody(G.world, b); G.bodies.push(b);
   G.held = -1; G.phase = 'settle'; G.settleT = 0;
@@ -641,8 +660,8 @@ const speakerTex = (K) => tex(K, 'speaker', 512, 128, (g, w, h) => {   // the lo
   R(g, 0, 0, w, h, '#20242a');
   R(g, 6, 6, w - 12, h - 12, '#2c3036');
   g.fillStyle = '#e8c23a'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center';
-  g.fillText('AI ĐỒNG NATÁT BÁN ĐI', w / 2, h / 2 + 16);
-  g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillText('AI ĐỒNG NATÁT BÁN ĐI', w / 2 - 2, h / 2 + 14);
+  g.fillText('AI ĐỒNG NÁT BÁN ĐI', w / 2, h / 2 + 16, w * 0.92);
+  g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillText('AI ĐỒNG NÁT BÁN ĐI', w / 2 - 2, h / 2 + 14, w * 0.92);
 });
 // ---------------------------------------------------------------- carton faces
 // Every crate is brown cardboard: 5 printed patterns, each with a big face, a top
@@ -1090,14 +1109,14 @@ function syncHeld(st, K) {
     }
     st.heldM.position.set(G.hookU, G.hangY, 0); st.heldM.rotation.z = G.hookRot; st.heldM.visible = true;
     const fp = footPrint(ITEMS[G.held], G.hookRot);
-    const gy = Math.max(BED_Y, topUnder(G, G.hookU + fp.x0, G.hookU + fp.x1));
+    const su = snapU(G), gy = Math.max(BED_Y, topUnder(G, su + fp.x0 + 0.002, su + fp.x1 - 0.002));   // the shadow shows where it will really sit
     if (!st.ghostG || st.ghostN !== G.held) {   // faint silhouette at the landing spot
       if (st.ghostG) st.hangG.remove(st.ghostG);
       const vis = itemVis(K, G.held); st.ghostG = new K.THREE.Group();
       for (const geo of vis.geos) st.ghostG.add(new K.THREE.Mesh(geo, vis.ghost));
       st.hangG.add(st.ghostG); st.ghostN = G.held;
     }
-    st.ghostG.position.set(G.hookU, gy - fp.y0 + 0.01, 0); st.ghostG.rotation.z = G.hookRot; st.ghostG.visible = true;
+    st.ghostG.position.set(su, gy - fp.y0 + 0.01, 0); st.ghostG.rotation.z = G.hookRot; st.ghostG.visible = true;
   } else {
     if (st.heldM) st.heldM.visible = false;
     if (st.ghostG) st.ghostG.visible = false;

@@ -398,8 +398,8 @@ function kidGroup(st, K, k) {
   if (!g) {
     const T = K.THREE;
     g = (K.realPerson && K.realPerson(k.col, k.beo ? 'Béo' : '')) || new T.Group();
-    g.scale.setScalar(k.beo ? 1.12 : 1.0);   // toddler-sized model, read as a child by the big head
-    const hd = g.getObjectByName && g.getObjectByName('Head'); if (hd) hd.scale.multiplyScalar(k.beo ? 1.35 : 1.75);   // big heads read as children
+    g.scale.setScalar(k.beo ? 1.06 : 0.58 + (k.id % 4) * 0.025);   // nursery children: a good bit over half of Minh's height
+    const hd = g.getObjectByName && g.getObjectByName('Head'); if (hd) hd.scale.multiplyScalar(k.beo ? 1.2 : 1.35);   // big heads read as children
     K.ctx.scene.add(g); st.mine.push(g); st.vis[k.id] = g;
     if (k.beo) beoGear(K, g); else { addHat(K, g, k.id); addPack(K, g, k.id); chainArm(K, g, k); }
     blobShadow(K, g, k.beo ? 1.0 : 0.85);

@@ -1536,11 +1536,6 @@ export function create(ctx) {
     return p;
   }
   function ensureGiver() {
-    // hook goat (ch2m9): khi camera điện ảnh của cảnh còn tại bàn (kể cả 2.5 s outro
-    // sau thoại thắng/thua) thì chưa đặt lại người phát/beacon — nếu không nó bật vào
-    // đúng khung hình điện ảnh ngay lúc hộp thoại đóng (vệt vàng rửa khung, xem
-    // tools/studio/goat_test.py goat_lose_fall). Hết outro → freeCam.goat mất → đặt lại bình thường.
-    if (ctx.freeCam && ctx.freeCam.goat) return;
     const def = nextMission();
     // fix(v1-beacon): bo dieu kien '|| beacons.length' — truoc sua, khi phase !== 'idle'
     // ensureGiver() goi removeGiver() => setBeacon([]) xoa beacon nhiem vu moi frame ngay
@@ -3065,18 +3060,6 @@ export function create(ctx) {
       if (cur.st.watch) o.watchT = cur.st.watch.stopT;
       // LOI #40: toạ độ 3 điểm giao bánh (test Teleport tới từng đích để chụp màn hình)
       if (cur.def.type === 'bread' && Array.isArray(cur.st.stops)) o.stops = cur.st.stops.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) }));
-      // VIEC code163: st.ll (mini-game luân lưu ch2m9) là object nên vòng trên bỏ
-      // qua — expose bản sao các trường cần để smoke test/bot lái được trò.
-      if (cur.st.ll) {
-        const l = cur.st.ll;
-        o.ll = {
-          phase: l.phase, kick: l.kick, goals: l.goals, set: l.set,
-          time: l.time, aim: l.aim, power: l.power, powT: l.powT,
-          lean: l.lean, leanSide: l.leanSide, leanAt: l.leanAt,
-          lastSpaceT: l.lastSpaceT, done: l.done,
-          cat: l.cat ? { lat: l.cat.lat, done: l.cat.done, t0: l.cat.t0 } : null,
-        };
-      }
       // LOI #56: handle pax là object nên vòng trên bỏ qua — hiện lại trạng thái cho test
       o.paxCount = paxes.length;
       if (paxes.length) o.pax = paxes.map((p) => p.st);

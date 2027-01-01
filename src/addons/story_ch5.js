@@ -1,8 +1,6 @@
-import { troDaybia } from './tro_daybia.js';
 import { troDibao } from './tro_dibao.js';
 import { troDendo } from './tro_dendo.js';
 import { troDapchuot } from './tro_dapchuot.js';
-import { troDaybeo } from './tro_daybeo.js';
 // src/addons/story_ch5.js
 // Chương 5 — "Bia hơi & tệ nạn" — nhiệm vụ 21–25.
 // Hợp đồng module: CHUNG.md (export đúng 3 tên: CHAPTER, SPOTS, TYPES).
@@ -143,11 +141,9 @@ export const SPOTS = {
 
 // ------------------------------------------------------------------ TYPES
 export const TYPES = {
-  ch5_daybia: troDaybia,
   ch5_dibao: troDibao,
   ch5_dendo: troDendo,
   ch5_dapchuot: troDapchuot,
-  ch5_daybeo: troDaybeo,
 };
 
 // ------------------------------------------------------------------ CHAPTER
@@ -156,43 +152,6 @@ export const CHAPTER = {
   title: 'Chương 5 — Bia hơi & tệ nạn',
   quote: 'Mãi keo anh em ơi, dzô!',
   missions: [
-    {
-      id: 'ch5m21', num: 21, title: 'Dzô!', type: 'ch5_daybia',
-      giver: {
-        name: 'Béo (bia hơi Tạ Hiện)', short: 'Béo',
-        where: { vi: 'Bia hơi Tạ Hiện, bàn nhựa ngoài vỉa hè', en: 'Ta Hien beer street, plastic table on the sidewalk' },
-        spot: 'tahien',
-        objVi: 'Tìm Béo — bia hơi Tạ Hiện (Q để nói chuyện)',
-        objEn: 'Find Beo — Ta Hien beer street (Q to talk)',
-      },
-      intro: [
-        { sp: 'Béo', vi: 'Minh! Tao trông quán bia hộ chú tao, mà khách vào đông quá!' },
-        { sp: 'Minh', vi: 'Thế mày làm gì?' },
-        { sp: 'Béo', vi: 'Tao uống thử xem bia có ngon không.' },
-      ],
-      objective: {
-        vi: 'Mũi tên lên, xuống để đổi quầy, Space để đẩy cốc bia cho khách. Phục vụ đủ 40 cốc là xong, để khách chạm tới vòi bia là làm lại.',
-        en: 'Up/Down arrows switch counters, Space pushes a beer glass to a customer. Serve 40 glasses to finish; let a customer reach the taps and you start over.',
-      },
-      params: {},
-      success: [
-        { sp: 'Minh', vi: 'Phục vụ xong bốn mươi cốc rồi đấy! Bia ngon không?' },
-        { sp: 'Béo', vi: 'Tao chưa chắc. Cho tao thử cốc nữa.' },
-      ],
-      fail: [
-        { sp: 'Béo', vi: 'Khách tự rót hết bia rồi! Còn gì cho tao uống nữa?' },
-      ],
-      joke: '',
-      captions: [
-        {
-          text: 'Đẩy bốn mươi cốc bia. Không uống giọt nào.',
-          comments: [
-            { user: '@beo_tahien', text: 'Tao uống hộ rồi' },
-            { user: '@chu_cua_beo', text: 'Sao thùng bia vơi một nửa thế?' },
-          ],
-        },
-      ],
-    },
     {
       id: 'ch5m22', num: 22, title: 'Đi bão', type: 'ch5_dibao', reward: 45000, needBike: true,
       need: 50000, fee: 50000, feeVi: 'Mua một lá cờ đi bão', feeEn: 'Bought a flag',
@@ -298,44 +257,6 @@ export const CHAPTER = {
           comments: [
             { user: '@co_hanh', text: 'Mai qua cô trả công một suất, nhiều chả' },
             { user: '@beo_tahien', text: 'Chả đấy chuột gặm chưa mày?' },
-          ],
-        },
-      ],
-    },
-    {
-      id: 'ch5m25', num: 25, title: 'Đẩy Béo về nhà', type: 'ch5_daybeo', reward: 50000,
-      giver: {
-        name: 'Còi (bia hơi Tạ Hiện)', short: 'Còi',
-        where: { vi: 'Bia hơi Tạ Hiện, sau chầu bia của Béo', en: 'Ta Hien beer street, after Beo drank the whole set' },
-        spot: 'tahien',
-        objVi: 'Tìm Còi — bia hơi Tạ Hiện (Q để nói chuyện)',
-        objEn: 'Find Còi — Ta Hien beer street (Q to talk)',
-      },
-      intro: [
-        { sp: 'Còi', vi: 'Béo ngủ như chết rồi! Mày đưa nó về đi, say thì không được lái xe đâu!' },
-        { sp: 'Minh', vi: 'Thế đưa về bằng gì?' },
-        { sp: 'Còi', vi: 'Quán cho mượn cái xe đẩy bia đấy. Nhớ trả!' },
-      ],
-      objective: {
-        vi: 'Đẩy Béo về nhà. Xe lượn thì bấm ← → giữ thẳng, tránh ổ gà kẻo Béo lăn xuống đường.',
-        en: 'Push Beo home. The cart sways — hold ← → to keep it straight and dodge potholes or Beo rolls onto the street.',
-      },
-      params: { base: 2.4, boost: 1.4, slow: 1.1, slope: 1.5, needPulls: 5 },
-      success: [
-        { sp: 'Anh Phong', vi: 'Lại là em à?' },
-        { sp: 'Béo', vi: 'Mẹ ơi, con về rồi...' },
-        { sp: 'Anh Phong', vi: 'Vào đi con.' },
-      ],
-      fail: [
-        { sp: '', vi: 'Giữa đường xe trượt tay, Béo lăn mất. Minh ngồi cười một mình ngoài phố.' },
-      ],
-      joke: 'Đẩy bạn về nhà thì miễn phí, nhưng Béo lăn thì tốn sức.',
-      captions: [
-        {
-          text: 'Đưa bạn về tận nhà. Nhà của ai thì chưa rõ.',
-          comments: [
-            { user: '@beo_tahien', text: 'Sáng dậy thấy còng tay trên tường, tưởng khách sạn' },
-            { user: '@anhPhong_CSKV', text: 'Lần sau mang theo chăn' },
           ],
         },
       ],

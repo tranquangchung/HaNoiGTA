@@ -19,14 +19,6 @@ const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] })
 // khay/bát đẹp, nước dùng bắn) — file riêng, import tĩnh theo VIEC; headless
 // mock THREE thì mọi builder của nó trả null nên nhiệm vụ chạy y như cũ.
 
-// m9: cảnh bàn trà + 2 fan ngồi (goat_scene.js) — nạp động để smoke test
-// headless (thư mục tmp không có file này) chỉ nhận reject rồi chạy như cũ.
-const GS = import('./goat_scene.js').catch(() => null);
-// m9 cuối: mini-game đá luân lưu (tro_luanluu.js) — cũng nạp động, headless
-// không có file thì LUx giữ nguyên null và nhiệm vụ chạy theo kết quả cũ.
-let LUx = null;
-const LUF = import('./tro_luanluu.js').catch(() => null);
-const LUM = LUF.then((m) => { LUx = m && m.LU; });
 // m6: khay gỗ + vật lý bát phở trượt (tro_khaypho.js) — cũng nạp động; headless
 // thiếu file thì KYx null, nhiệm vụ chạy không khay (vẫn giao/ăn thưởng bình thường).
 let KYx = null;
@@ -88,43 +80,6 @@ export const CHAPTER = {
         { text: 'Giao phở cho hai cụ đánh cờ. Phở nóng, cờ còn nóng hơn.',
           en: 'Delivered pho to two chess-playing grandpas. The pho is hot, the chess game hotter.',
           comments: [{ user: '@quanpho_dauphoi', text: 'hai ông ấy nợ cô tám bát rồi đấy' }] },
-      ],
-    },
-    // ---- 9. GOAT là ai? ---- (số cũ 8 "Trật tự đô thị!" đã bỏ theo VIEC 37 bài)
-    {
-      id: 'ch2m9', num: 9, title: 'GOAT là ai?', type: 'ch2_goat', hoso: false,
-      giver: {
-        name: 'Bà Tư (trà đá Hàng Bồ)',
-        short: 'Bà Tư',
-        where: { vi: 'Trà đá Hàng Bồ, phố cổ', en: 'Iced-tea stall, Hang Bo st., Old Quarter' },
-        objVi: 'Tìm bà Tư — trà đá Hàng Bồ (Q để nói chuyện)',
-        objEn: 'Find Mrs. Tu — the iced-tea stall on Hang Bo (press Q to talk)',
-        spot: 'hangbo',
-      },
-      intro: [
-        { sp: 'Bà Tư', vi: 'Minh ơi cứu bà! Hai thằng kia cãi nhau Rô với M10 từ trưa, gọi đúng hai cốc trà đá mà ngồi bốn tiếng rồi!' },
-      ],
-      objective: {
-        vi: 'Đá luân lưu thắng cả hai ông: Ri Con bắt gôn trước, Râu Con bắt gôn sau. Mỗi trận đá 5 quả, vào 3 quả là thắng.',
-        en: 'Win two shoot-outs: Ri Con in goal first, then Râu Con. 5 kicks each, score 3 to win.',
-      },
-      params: {},
-      // the whole argument: one boast, one answer, no replies to pick
-      row: [
-        { sp: 'Ri Con', act: 'slam', vi: '(đập bàn) Rô đủ nghìn bàn rồi nhé! NGHÌN BÀN! M10 nhà mày có chưa?', en: '(slams the table) Ro has a thousand goals! A THOUSAND! What has your M10 got?' },
-        { sp: 'Râu Con', act: 'pointMe', vi: 'Nghìn bàn mà có cúp vàng thế giới không? M10 có rồi nhé!', en: 'A thousand goals, but where is the golden cup? M10 has one!' },
-      ],
-      success: [],
-      fail: [
-        { sp: 'Bà Tư', vi: 'Trời ơi, vỡ hết cốc của bà rồi! Rô với M10 có biết chúng mày là ai đâu mà đánh nhau!' },
-      ],
-      joke: 'Cãi nhau bốn tiếng, không ai chịu ai. Đến lúc trả tiền thì cả hai đồng thanh: "Minh trả!"',
-      captions: [
-        { text: 'GOAT là bà Tư! Ba mươi năm bán trà đá, chưa nghỉ trận nào!', comments: [
-          { user: '@cauberungdong', text: 'Ronaldo là BOAT' },
-          { user: '@bin_m10', text: 'Messi là GOAT' },
-          { user: '@baTu_nuocche', text: '...' },
-        ] },
       ],
     },
   ],
@@ -282,8 +237,6 @@ function phoBackToShop(K, st, kind) {
   phoTeleportShop(K, st);
   K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGold, h: 26 }]);
 }
-
-const SIU_T = 1.4, JUMP_MAX = 9;   // m9: seconds the big SIUUU stays after the landing; never wait longer than JUMP_MAX
 
 export const TYPES = {
   // ---- m6 Hai bát phở: giao hai bát phở cho ông Sửu & ông Dần đánh cờ tướng
@@ -554,79 +507,6 @@ export const TYPES = {
       st.run = null;
       if (K.ctx.freeCam && K.ctx.freeCam.pho) K.ctx.freeCam = null;
       HINH06.dispose(K, st);   // HUD khay + vệt nước + phở vắt (quán/bàn qua clearProps)
-    },
-  },
-
-  // ---- m9 GOAT là ai?: 5 lượt khiêu khích, giữ thanh căng thẳng dưới max ----
-  // Hỏi-chọn (Digit1–3 qua TYPES.key khi headless). Mỗi lượt
-  // tension += rise; chọn ok thì −goodCut, tệ thì +add; tension ≥ max là đánh nhau.
-  ch2_goat: {
-    init(st, def, spot, K) {
-      st.part = 'row';     // row (two lines) -> jump (no words) -> penalties
-      st.act = null;       // what the scene plays now: slam, pointMe, jump
-      st.jumpT = 0;
-      st.busy = false;
-      // bàn trà + 2 fan ngồi đối diện: cảnh do goat_scene.js dựng (mount async,
-      // object thuộc về scene — không qua addProp để outro còn diễn hoạt được
-      // sau cleanupMission). Headless không mount được → chỉ còn beacon.
-      st.gs = null;
-      st.gsDone = false;
-      GS.then((m) => {
-        st.gsTried = true;
-        if (m && !st.gsDone) {
-          try { st.gs = m.mount(K, spot, st); } catch (e) { /* không có cảnh, nhiệm vụ vẫn chạy */ }
-        }
-      });
-      // beacon đặt sát quán chị Tư, KHÔNG giữa bàn: camera hội thoại nhìn xuyên
-      // qua hình trụ additive sẽ phủ vàng hết cảnh
-      K.setBeacon([{ x: spot.x + 1.2, z: spot.z + 1.2, color: K.KIT.uiGold, h: 10 }]);
-    },
-    tick(h, st, def, K) {
-      // mini-game luân lưu (cuối m9): delegated sang tro_luanluu.js khi đang chạy
-      if (st.llOn) { if (!K.dead() && LUx) LUx.tick(h, st, K); return; }
-      if (K.dead() || st.busy) return;
-      if (st.part === 'row') {
-        st.busy = true;
-        K.talk(def.row.map((L) => ({ ...L, on: () => { st.act = L.act; } })), {
-          after: () => { st.busy = false; st.part = 'jump'; st.act = 'jump'; },
-        });
-      } else if (st.part === 'jump') {
-        const p = K.ctx.player.state;          // Minh stands and watches
-        if (!st.jumpAt) st.jumpAt = [p.x, p.z];
-        p.x = st.jumpAt[0]; p.z = st.jumpAt[1]; p.speed = 0; p.vx = p.vz = 0;
-        st.jumpT += h;
-        const seen = st.landAt != null && st.jumpT - st.landAt > SIU_T;
-        if (!seen && st.jumpT < JUMP_MAX && (st.gs || !st.gsTried)) return;   // no scene (tests): nothing to watch
-        st.part = 'kick'; st.busy = true;
-        LUM.then(() => {
-          if (st.gsDone) return;
-          if (LUx) LUx.startSet(st, def, K); else { st.goatWin = true; K.succeed(); }
-        });
-      }
-    },
-    key(e, st, def, K) {
-      // chỉ nuốt phím khi trò đang chạy; lúc đó ←/→/Space là phím của trò
-      if (st.llOn) return LUx ? LUx.key(e, st, K) : true;
-      return false;
-    },
-    hud(st, def, en) {
-      if (st.llOn && LUx) {
-        const h2 = LUx.hud(st, def, en);
-        if (h2) return h2;
-      }
-      return null;
-    },
-    // dọn cảnh m9 tại MỌI đường kết thúc (thắng/thua/bỏ/chết/reset): thắng →
-    // hai ông ngồi xuống lại; còn lại dọn ngay.
-    end(st, def, K) {
-      st.gsDone = true;
-      // trả phím/camera/bà Tư về nguyên trạng TRƯỚC khi dọn cảnh
-      // (LU.end tự guard nếu trò chưa từng chạy)
-      if (st.llOn && LUx) LUx.end(st, K);
-      if (st.gs) {
-        try { st.gs.finish(st.goatWin ? 'win' : 'abandon'); } catch (e) { console.warn('goat end err:', e && e.message || e); /* không bao giờ kẹt game */ }
-        st.gs = null;
-      }
     },
   },
 
