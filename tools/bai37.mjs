@@ -16,13 +16,15 @@ const addons = path.join(root, 'src', 'addons');
 // ---- danh sách CHUẨN theo VIEC.md ----
 const EXPECT = [
   ['Hàng xóm Phố Cổ', ['ch1m1', 'ch1m3', 'ch1m4', 'ch4m19', 'ch5m24', 'ch8m40']],
-  ['Quán xá', ['ch2m6', 'ch2m7', 'ch2m9', 'ch5m21', 'ch5m22', 'ch5m25']],
+  ['Quán xá', ['ch2m6', 'ch2m7', 'ch2m9', 'ch5m21', 'ch5m22', 'ch5m25', 'ch11m52']],
   ['Chạy xe kiếm cơm', ['ch1m2', 'ch1m5', 'ch3m11', 'ch3m12', 'ch4m16', 'ch4m17', 'ch4m20']],
   ['Hẹn hò, bán hàng', ['ch3m14', 'ch3m15', 'ch6m26', 'ch6m28']],
   ['Đường đua', ['ch3m13', 'ch7m31', 'ch7m32', 'ch7m33', 'ch7m34', 'ch11m53']],
   ['Chuyện trời ơi', ['ch9m42', 'ch9m44', 'ch8m36', 'ch8m37', 'ch9m41', 'ch8m39', 'ch8m38', 'ch5m23']],
 ];
 const EXPECT_IDS = EXPECT.flatMap(([, ids]) => ids).sort((a, b) => a.split('m')[1] - b.split('m')[1]);
+// ch11m52 joined the game last: it is number 38
+EXPECT_IDS.push(...EXPECT_IDS.splice(EXPECT_IDS.indexOf('ch11m52'), 1));
 const REMOVED = ['ch2m8', 'ch2m10', 'ch4m18', 'ch6m27', 'ch6m29', 'ch6m30', 'ch7m35',
   'ch9m43', 'ch9m45', 'ch10m46', 'ch10m47', 'ch10m48', 'ch10m49', 'ch10m50'];
 const REMOVED_FILES = ['story_ch10.js', 'story_ending.js'];
@@ -57,7 +59,7 @@ try {
   const flat = D.CHAPTERS[0].missions.map((m) => m.id);
   if (JSON.stringify(flat) !== JSON.stringify(EXPECT_IDS)) bad('sai thứ tự: ' + flat.join(','));
   D.CHAPTERS[0].missions.forEach((m, i) => { if (m.no !== i + 1) bad(m.id + ': số ' + m.no + ' ≠ ' + (i + 1)); });
-  if (flat.length !== 37) bad('tổng số bài = ' + flat.length + ' (mong đợi 37)');
+  if (flat.length !== 38) bad('tổng số bài = ' + flat.length + ' (mong đợi 38)');
   if (new Set(flat).size !== flat.length) bad('trùng id trong CHAPTERS');
   if (EXPECT_IDS.some((id) => !flat.includes(id))) bad('thiếu id: ' + EXPECT_IDS.filter((id) => !flat.includes(id)).join(','));
   if (flat.some((id) => REMOVED.includes(id))) bad('còn id đã xoá trong CHAPTERS');
@@ -116,5 +118,5 @@ for (const f of srcFiles) {
   }
 }
 
-console.log(fails === 0 ? 'PASS: 37 bài OK, không còn vết 13 bài đã bỏ' : `CO ${fails} LỖI`);
+console.log(fails === 0 ? 'PASS: 38 bài OK, không còn vết 13 bài đã bỏ' : `CO ${fails} LỖI`);
 process.exit(fails === 0 ? 0 : 1);
