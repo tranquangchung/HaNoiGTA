@@ -368,7 +368,8 @@ export function chessScene06(K, dest, home) {
     g.add(shadowMesh(T, [
       { r: 1.15, y: 0.02, sx: 1.1 },
       { r: 0.3, x: 0, z: -1.5 }, { r: 0.3, x: 0, z: 1.5 },
-      { r: 0.55, x: -2.8, z: -0.8 }, { r: 0.55, x: 2.8, z: -0.8 },
+      { r: 0.55, x: 3.4, z: -3.2 }, { r: 0.55, x: 3.4, z: 3.4 },
+      { r: 0.3, x: 1.5, z: -0.55 }, { r: 0.3, x: 1.5, z: 0.6 },
     ]));
     // quân cờ tướng tự dựng (kho chưa có): đĩa dẹt 2 màu đỏ/đen rải trên ván
     const C = { red: rgb(0xb03a2e), blk: rgb(0x33291f) };
@@ -409,6 +410,19 @@ export function chessScene06(K, dest, home) {
     };
     mkOld(0x46586e, 'Ông Sửu', -1, 0.94);
     mkOld(0x9a7a4a, 'Ông Dần', 1, 1.06);
+    // two neighbours stand on the far side and watch the game: the crowd shows where the table is
+    for (const [who, shirt, lz] of [['Ông Ba', 0x3f6b8f, -0.55], ['Con ông Ba', 0x2c3e50, 0.6]]) {
+      const p = K.realPerson && K.realPerson(shirt, who);
+      if (!p) continue;
+      const w = w2l(1.5, lz);
+      K.addProp(p, w.x, w.z);
+      p.rotation.y = ry - Math.PI / 2;
+      const e = K.ctx.storyCast && K.ctx.storyCast.list.find((q) => q.g === p);
+      if (e) e.own = true;
+    }
+    const pk = w2l(0.3, 3.1), cp = w2l(-3.1, 0.7), cl = w2l(0.5, 0.15);
+    api.park = { x: pk.x, z: pk.z, h: ry + Math.PI };
+    api.cam = { p: [cp.x, gy + 1.75, cp.z], l: [cl.x, gy + 0.85, cl.z], pho: true };
     // kho: bàn đá (ban_da) + ván cờ (co_tuong) + tre (bui_tre) ×2 + sen (sen) ×3
     const mount = (key, x, y, z, rry) => {
       if (!MF06) return;
@@ -424,8 +438,8 @@ export function chessScene06(K, dest, home) {
     };
     mount('ban_da', 0, 0, 0, 0);
     mount('co_tuong', 0, 0.75, 0, 0);          // ván cờ đặt trên mặt bàn đá
-    mount('bui_tre', -2.8, 0, -0.8, 0.7);
-    mount('bui_tre', 2.8, 0, -0.8, 2.2);
+    mount('bui_tre', 3.4, 0, -3.2, 0.7);
+    mount('bui_tre', 3.4, 0, 3.4, 2.2);
     mount('sen', -1.6, 0, -2.4, 0.4);
     mount('sen', 0.4, 0, -2.8, 1.9);
     mount('sen', 1.9, 0, -2.3, 3.3);

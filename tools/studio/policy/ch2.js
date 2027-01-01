@@ -104,38 +104,6 @@ pol.ch2_phobo = (c, o) => {
     if (S.n > 90) { S.n = 0; S.rev = 0.8; S.revS = Math.random() < 0.5; }
   } else S.n = 0;
 };
-pol.ch2_cuopghe = (c, o) => {
-  const P = window.PILOT;
-  const s = c.st || {};
-  if (!s.cg || !s.cg.G) {                       // walk phase: on foot to the ring
-    const b = P.beacons();
-    if (b.length) P.drive(b[0], 6, 2); else P.relAll();
-    return;
-  }
-  const cg = s.cg, G = cg.handle ? cg.handle.G : cg.G;
-  if (!G || G.over) { P.relAll(); return; }     // over: story replays or wins scene
-  const m = G.players[0];
-  if (o.bad || m.state !== 'run') { P.relAll(); return; }
-  if (G.phase !== 'run' && G.phase !== 'sit') { P.relAll(); return; }   // 'out': people walk off
-  // nearest free chair (run: guard it early; sit: dash for it)
-  const lat = m.rad * Math.sin(m.ang), sp = m.rad * Math.cos(m.ang);
-  let best = null, bd = 1e9;
-  for (const ch of G.chairs) {
-    if (ch.sitter >= 0) continue;
-    const d = Math.hypot(ch.lat - lat, ch.s - sp);
-    if (d < bd) { bd = d; best = ch; }
-  }
-  if (!best) { P.relAll(); return; }
-  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  const da = wrap(Math.atan2(best.lat, best.s) - m.ang);
-  const dr = 3.0 - m.rad;                        // chairs sit on RING_R = 3.0
-  // during 'run' hover ~1.2 m short of the chair (still inside SIT_REACH once
-  // the music stops → first Space tap sits before any NPC reactT expires)
-  const gap = G.phase === 'run' ? 1.2 : 0.06;
-  P.hold('ArrowUp', da > gap); P.hold('ArrowDown', da < -gap);
-  P.hold('ArrowRight', dr > 0.15); P.hold('ArrowLeft', dr < -0.15);
-  if (G.phase === 'sit' && bd < 1.05) P.tap('Space');
-};
 let W10 = 0;
 pol.ch2_goat = (c, o) => {
   const P = window.PILOT;

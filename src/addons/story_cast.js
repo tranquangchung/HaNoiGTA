@@ -45,8 +45,8 @@ const CAST = {
   'Dân đỏ': { pants: 0x22304a, hair: BLACK, add: ['band', 'facestar'] },   // no tpl/shirt: bodies vary, passed shirt wins
   'Ông sổ giải mơ': { tpl: 2, shirt: 0x7b6a58, pants: 0x3a3a3a, hair: GREY, add: ['glasses'] },
   'Ông cụ': { tpl: 2, shirt: 0xe8e2d2, pants: 0x4b4b52, hair: WHITE, sy: 0.93 },
-  'Ông Sửu': { tpl: 2, shirt: 0xe8e2d2, pants: 0x4b4b52, hair: WHITE, sy: 0.95, add: ['glasses'] },
-  'Ông Dần': { tpl: 4, shirt: 0x7a5a3c, pants: 0x3a3a3a, hair: GREY, sy: 0.97 },
+  'Ông Sửu': { tpl: 2, skin: 0xe8bd95, shirt: 0xe8e2d2, pants: 0x4b4b52, hair: WHITE, sy: 0.95, add: ['glasses'] },
+  'Ông Dần': { tpl: 4, skin: 0xe8bd95, shirt: 0x7a5a3c, pants: 0x3a3a3a, hair: GREY, sy: 0.97 },
   'Cụ già': { tpl: 2, shirt: 0x8a7a5c, pants: 0x4b4b52, hair: WHITE, sy: 0.92 },
   'Lan': { tpl: 6, shirt: 0xe75480, pants: 0x35527a, hair: 0x241612 },
   'Em trai Lan': { tpl: 0, shirt: 0x6a4fb3, pants: 0x2b2f38, hair: BLACK, sy: 0.84, wide: 0.9 },

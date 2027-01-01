@@ -32,11 +32,6 @@ const LUM = LUF.then((m) => { LUx = m && m.LU; });
 let KYx = null;
 const KYF = import('./tro_khaypho.js').catch(() => null);
 const KYM = KYF.then((m) => { KYx = m || null; });
-// m7: minigame cướp ghế (tro_cuopghe.js) — nạp động, headless không có
-// file thì CG_MOD giữ null và nhiệm vụ chạy thẳng theo kết quả cũ.
-let CG_MOD = null;
-const CGF = import('./tro_cuopghe.js').catch(() => null);
-CGF.then((m) => { CG_MOD = m; });
 // caption 2 comment (nhiệm vụ 9)
 
 
@@ -77,7 +72,7 @@ export const CHAPTER = {
         arriveR: 8, pay2: 100000, pay1: 50000, clock: 100,
         wps: [[568, -246], [568, -184], [506, -184], [506, -122], [444, -122],
           [444, -60], [382, -60], [382, -122], [320, -122], [320, -60],
-          [265.2, -51.6], [272, 0], [252, -20]],
+          [265.2, -51.6], [272, 0], [254, 36]],
         holes: [[2, 0], [6, 1]],   // [đoạn wps, 0=ổ gà | 1=gờ giảm tốc]
       },
       // thoại thắng mặc định = nguyên 2 bát; còn 1 bát thì tick chọn câu khác.
@@ -93,47 +88,6 @@ export const CHAPTER = {
         { text: 'Giao phở cho hai cụ đánh cờ. Phở nóng, cờ còn nóng hơn.',
           en: 'Delivered pho to two chess-playing grandpas. The pho is hot, the chess game hotter.',
           comments: [{ user: '@quanpho_dauphoi', text: 'hai ông ấy nợ cô tám bát rồi đấy' }] },
-      ],
-    },
-    // ---- 7. Cướp ghế xem bóng (minigame tro_cuopghe.js) ----
-    {
-      id: 'ch2m7', num: 7, title: 'Cướp ghế xem bóng', type: 'ch2_cuopghe', hoso: false,
-      need: 20000, fee: 20000, feeVi: 'Gọi một cốc nước', feeEn: 'Bought a drink',
-      needLine: { sp: 'Béo', vi: 'Muốn ngồi xem thì phải gọi nước! Có 20 nghìn mà mày còn {M} à?' },
-      reward: 30000,
-      giver: {
-        name: 'Béo (bạn thân)',
-        short: 'Béo',
-        where: { vi: 'Trà đá Hàng Bồ, phố cổ', en: 'Iced-tea stall, Hang Bo st., Old Quarter' },
-        objVi: 'Tìm Béo — trà đá Hàng Bồ (Q để nói chuyện)',
-        objEn: 'Find Beo — the iced-tea stall on Hang Bo (press Q to talk)',
-        spot: 'hangbo',
-      },
-      intro: [
-        { sp: 'Béo', vi: 'Minh ơi, tối nay quán bà Tư hết chỗ xem bóng rồi! Mày vào giành cho tao một ghế!' },
-        { sp: 'Bà Tư', vi: 'Năm người mà có bốn cái ghế. Nhạc tắt là ngồi, ai đứng thì về!' },
-      ],
-      objective: {
-        vi: 'Nhạc bật thì chạy quanh vòng ghế. Nhạc tắt thì lao vào ghế trống, bấm Space để ngồi.',
-        en: 'While the music plays, run around the ring. When it stops, dash for a free chair and press Space to sit.',
-      },
-      success: [
-        { sp: 'Béo', vi: 'Giỏi! Dậy cho tao ngồi.' },
-        { sp: 'Minh', vi: 'Thế tao ngồi đâu?' },
-        { sp: 'Béo', vi: 'Mày đứng xem, trẻ mà!' },
-      ],
-      fail: [
-        { sp: '', vi: 'Hết ghế rồi! Nhưng chưa kết thúc — chơi lại vòng đó.' },
-      ],
-      joke: 'Cướp được ghế cho bạn, còn mình thì đứng xem — đúng chất bạn thân.',
-      captions: [
-        {
-          text: 'Cướp được cái ghế duy nhất trong quán. Cho thằng khác ngồi.',
-          comments: [
-            { user: 'Béo', text: 'Ghế êm lắm mày ạ' },
-            { user: 'Cụ già', text: 'Lần sau ông nhường, ông chạy từ tốn thôi' },
-          ],
-        },
       ],
     },
     // ---- 9. GOAT là ai? ---- (số cũ 8 "Trật tự đô thị!" đã bỏ theo VIEC 37 bài)
@@ -331,114 +285,6 @@ function phoBackToShop(K, st, kind) {
 
 const SIU_T = 1.4, JUMP_MAX = 9;   // m9: seconds the big SIUUU stays after the landing; never wait longer than JUMP_MAX
 
-// ---- m7 Cướp ghế xem bóng (tro_cuopghe.js) ----
-// toạ độ cục bộ theo trục st.u (ux,uz) tại vòng ghế (st.cx, st.cz)
-function cgAt(st, lat, s) {
-  return { x: st.cx + st.ux * s + st.uz * lat, z: st.cz + st.uz * s - st.ux * lat };
-}
-// Minh dựng xe + tới giữa vòng (trò chơi tự ghim Minh vào vòng ghế)
-function cgGetOff(st, K) {
-  const pl = K.ctx && K.ctx.player, ps = pl && pl.state;
-  if (!ps) return;
-  const v = !ps.onFoot && ps.vehicle;
-  if (v && pl.detachVehicle) {
-    pl.detachVehicle();
-    if (v.group && v.state) {
-      const b = cgAt(st, -2.2, -4.5);
-      v.state.x = b.x; v.state.z = b.z; v.state.heading = Math.atan2(st.ux, st.uz);
-      v.group.position.x = b.x; v.group.position.z = b.z; v.group.rotation.y = v.state.heading;
-    }
-  }
-  if (pl.teleport) pl.teleport(st.cx, st.cz, Math.atan2(st.ux, st.uz));
-}
-// vào trò: dựng 4 đối thủ + Béo (hóng ở góc trà đá), mount minigame
-function cgGo(st, def, K) {
-  st.phase = 'cg'; st.talking = false;
-  K.setBeacon([]);
-  cgGetOff(st, K);
-  const mod = CG_MOD;
-  const live = !!(mod && K.ctx && K.ctx.scene && K.THREE);
-  st.cgNpcs = [];
-  let beo = null;
-  if (live) {
-    const roster = (mod && mod.NPC_ROSTER) || [];
-    for (let i = 0; i < 4; i++) {
-      const r = roster[i] || { who: 'Anh khách', shirt: 0x3a4454 };
-      const a = cgAt(st, 6.5, -4 + i * 2.4);
-      const g = (K.realPerson && K.realPerson(r.shirt, r.who)) || new K.THREE.Group();
-      st.cgNpcs.push(K.addProp(g, a.x, a.z) || g);
-    }
-    beo = (K.realPerson && K.realPerson(0xffb84d, 'Béo')) || null;
-    if (beo) {
-      const a = cgAt(st, 5.1, -1.4);
-      beo = K.addProp(beo, a.x, a.z) || beo;
-      beo.rotation.y = Math.atan2(st.cx - a.x, st.cz - a.z);
-    }
-  }
-  if (!live) {
-    // headless (không màn hình): chạy core thuần, thắng thì vào thoại luôn
-    st.cg = { mod: mod || null, G: mod ? mod.newGame((Math.random() * 1e9) | 0) : null, handle: null };
-    if (!st.cg.G) { st.phase = 'cgwin'; st.cgWinT = 99; return; }
-    return;
-  }
-  st.cg = { mod, G: mod.newGame((Math.random() * 1e9) | 0), handle: null, beo };
-  st.cg.handle = mod.mount(K, {
-    O: { x: st.cx, z: st.cz }, u: { x: st.ux, z: st.uz },
-    G: st.cg.G, npcs: st.cgNpcs, beo,
-    onEvent: (ev, g) => cgEvent(st, def, K, ev, g),
-  });
-}
-// sự kiện từ core (trình duyệt qua onEvent, headless qua drainEvents trong tick)
-function cgEvent(st, def, K, ev, G) {
-  if (ev.t === 'round') {
-    st.round = ev.round || 0;
-    st.chairs = Math.max(1, 4 - (ev.round || 0));
-  } else if (ev.t === 'musicOff') {
-    K.cue('NGỒI!', 'SIT DOWN!', '#8aff6a', 1.4, 1.2);
-  } else if (ev.t === 'push') {
-    K.cue('Ê, chưa tắt nhạc!', 'The music is still on!', '#ff4d6d', 1.0, 1.0);
-  } else if (ev.t === 'cuTalk') {
-    K.toast('Cụ già: "Ông mỏi chân quá..." — mà mắt thì dán vào mấy cái ghế.',
-      'Old man: "My legs are tired..." — eyes locked on the chairs.', '#ffd166');
-  } else if (ev.t === 'slip') {
-    K.toast('Tới sau một nhịp — trượt mất đà, ngồi bệt xuống đất luôn!',
-      'A beat too late — he slipped and plopped onto the ground!', '#ffd166');
-  } else if (ev.t === 'roundWin') {
-    K.toast('Vòng ' + (ev.round + 1) + ' xong! Sang vòng ' + (ev.round + 2) + ' — bớt một ghế.',
-      'Round ' + (ev.round + 1) + ' done! Next round: one chair less.', '#8aff6a');
-  } else if (ev.t === 'roundLose') {
-    // Bà Tư la + chơi lại ĐÚNG vòng đó, nhiệm vụ không hỏng
-    K.toast('Bà Tư: "Hết ghế rồi! Làm lại vòng này!"',
-      'Ms. Tu: "No chairs left! Run this round again!"', '#ff4d6d');
-    const cg = st.cg;
-    if (cg) {
-      if (cg.handle) { cg.handle.replay(); cg.G = cg.handle.G; }
-      else if (cg.mod && cg.G) cg.G = cg.mod.replayGame(cg.G);
-    }
-  } else if (ev.t === 'win') {
-    st.cgOver = true;
-    st.phase = 'cgwin';
-    st.cgWinT = 0;
-    const cg = st.cg;
-    if (cg && cg.handle) cg.handle.winScene();
-  }
-}
-function cgTalk(st, def, K) {
-  st.talking = true;
-  K.talk(def.success, {
-    after: () => {
-      st.talking = false; st.over = true;
-      dropCg(st);
-      K.succeed([]);
-    },
-  });
-}
-function dropCg(st) {
-  const cg = st.cg;
-  if (cg && cg.handle) { try { cg.handle.dispose(); } catch (e) { /* không bao giờ kẹt game */ } }
-  st.cg = null;
-}
-
 export const TYPES = {
   // ---- m6 Hai bát phở: giao hai bát phở cho ông Sửu & ông Dần đánh cờ tướng
   // ven hồ. Tuyến đường thật ~756 m với 12 khúc rẽ, hai chỗ nhìn thấy trước là
@@ -469,7 +315,7 @@ export const TYPES = {
         return K.snapPoint(d.x, d.z);
       });
       const last = st.wps[st.wps.length - 1];
-      const cs = K.clearSpot(last.x, last.z, 2.0, 20);
+      const cs = K.clearSpot(last.x, last.z, 3.4, 24) || K.clearSpot(last.x, last.z, 2.0, 20);
       st.dest = cs ? { x: cs.x, z: cs.z } : last;
       st.wps[st.wps.length - 1] = st.dest;
       st.wi = 0;
@@ -625,7 +471,13 @@ export const TYPES = {
         if (st.tray) st.tray.visible = false;
         const keep = [];
         for (let i = 0; i < 2; i++) if (st.run && st.run.bowls[i] && st.run.bowls[i].alive) keep.push(st.bowlObjs[i]);
-        if (st.h06dest && st.h06dest.serve) st.h06dest.serve(keep.length, keep);
+        if (st.h06dest && st.h06dest.serve) {
+          // park beside the table and look at the two old men from close by
+          const at = st.h06dest.park, c = vs && vs.group;
+          if (at && c && vs.heading != null) { vs.x = at.x; vs.z = at.z; vs.heading = at.h; }
+          st.h06dest.serve(keep.length, keep);
+          K.ctx.freeCam = st.h06dest.cam;
+        }
         return;
       }
       // B4: riding but too short a trip — stay silent (hint only for on-foot arrival)
@@ -639,6 +491,11 @@ export const TYPES = {
       // (headless không có cảnh: 1 s cho khỏi chờ)
       if (st.stage === 'serve') {
         st.serveT += h;
+        if (vs) {                       // the bike stays parked while the old men take the bowls
+          vs.vx = 0; vs.vz = 0; vs.speed = 0;
+          const at = st.h06dest && st.h06dest.park;
+          if (at && vs.heading != null) { vs.x = at.x; vs.z = at.z; vs.heading = at.h; }
+        }
         if (st.serveT >= (st.h06dest ? 6.5 : 1.0)) {
           st.stage = 'done';
           const pay = st.alive >= 2 ? P.pay2 : P.pay1;
@@ -696,66 +553,13 @@ export const TYPES = {
       }
       st.bowlObjs = null;
       st.run = null;
+      if (K.ctx.freeCam && K.ctx.freeCam.pho) K.ctx.freeCam = null;
       HINH06.dispose(K, st);   // HUD khay + vệt nước + phở vắt (quán/bàn qua clearProps)
     },
   },
 
-  // ---- m7 Cướp ghế xem bóng: minigame ghế nhạc (tro_cuopghe.js) ----
-  // 'go': tới vòng ghế (clearSpot kiếm chỗ trống bán kính 5 m gần trà đá);
-  // 'cg': minigame — mount tự chạy, tick chỉ chạy core khi headless;
-  // đứng yên lúc nhạc tắt là thua vòng → chơi lại đúng vòng đó;
-  // 'cgwin': thắng vòng cuối — chờ Béo đi tới ngồi (~3 s) rồi mới hiện thoại.
-  // _cg: smoke/testInject module tro_cuopghe thật (dynamic import không chạy
-  // được khi nạp file qua data-URL); trình duyệt thì import động tự nạp.
-  ch2_cuopghe: {
-    init(st, def, spot, K) {
-      st.round = 0; st.chairs = 4; st.cgOver = false; st.cgWinT = 0;
-      st.phase = 'go'; st.talking = false; st.over = false;
-      const bs = K.kerb(spot);   // vỉa hè, không giữa lòng đường
-      const c = K.clearSpot(bs.x, bs.z, 5, 25) || bs;   // khoảng trống ≥ 5 m quanh vòng ghế
-      st.cx = c.x; st.cz = c.z;
-      let dx = c.x - bs.x, dz = c.z - bs.z;
-      const dl = Math.hypot(dx, dz);
-      if (dl < 0.5) { dx = 1; dz = 0; } else { dx /= dl; dz /= dl; }
-      st.ux = dx; st.uz = dz;
-      K.setBeacon([{ x: st.cx, z: st.cz, color: K.KIT.uiGold, h: 10 }]);
-    },
-    tick(h, st, def, K) {
-      if (K.dead() || st.over || st.talking) return;
-      if (st.phase === 'go') {
-        if (K.dist(st.cx, st.cz) < 5) cgGo(st, def, K);
-        return;
-      }
-      if (st.phase === 'cg') {
-        const cg = st.cg;
-        if (!cg || cg.handle) return;             // trình duyệt: mount tự chạy trận
-        if (!cg.mod || !cg.G || cg.G.over) return;
-        let rem = h;
-        while (rem > 1e-6) { const s2 = Math.min(rem, 1 / 30); cg.mod.stepGame(cg.G, s2); rem -= s2; }
-        for (const ev of cg.mod.drainEvents(cg.G)) cgEvent(st, def, K, ev, cg.G);
-        return;
-      }
-      if (st.phase === 'cgwin') {
-        st.cgWinT += h;
-        if (st.cgWinT >= 3.2) cgTalk(st, def, K);  // cho Béo đi tới ngồi ghế trước
-      }
-    },
-    hud(st, def, en) {
-      if (st.phase === 'go') return { prog: en ? 'To the chair ring' : 'Ra vòng ghế', bar: -1 };
-      if (st.phase === 'cgwin') return { prog: en ? 'Chair grabbed!' : 'Cướp được ghế rồi!', bar: 1 };
-      const r = (st.round || 0) + 1, ch = st.chairs || 4;
-      return {
-        prog: en ? 'Round ' + r + '/4: ' + ch + ' chairs left' : 'Vòng ' + r + '/4: còn ' + ch + ' ghế',
-        bar: ch / 4,
-      };
-    },
-    key: () => false,
-    end(st, def, K) { st.talking = false; st.over = true; dropCg(st); },
-    _cg: (m) => { CG_MOD = m; },
-  },
-
   // ---- m9 GOAT là ai?: 5 lượt khiêu khích, giữ thanh căng thẳng dưới max ----
-  // Cùng cơ chế hỏi-chọn với m7 (Digit1–3 qua TYPES.key khi headless). Mỗi lượt
+  // Hỏi-chọn (Digit1–3 qua TYPES.key khi headless). Mỗi lượt
   // tension += rise; chọn ok thì −goodCut, tệ thì +add; tension ≥ max là đánh nhau.
   ch2_goat: {
     init(st, def, spot, K) {
