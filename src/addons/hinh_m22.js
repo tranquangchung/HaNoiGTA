@@ -6,6 +6,7 @@
 // cho vật lặp. Geometry/material/texture cache ở module — tái dùng qua các
 // lượt chơi, không bao giờ dispose nên bộ đếm tài nguyên phẳng giữa các lượt.
 import { cam } from './cam_do.js';
+import { createMuon } from './muon_xe.js';
 const CACHE = new Map();
 function cached(key, make) {
   let v = CACHE.get(key);
@@ -97,8 +98,8 @@ export function garlands(K, st, circ, o) {
     for (const s of [1, -1]) poles.push({ x: g.x + lx * hw * s, z: g.z + lz * hw * s, y: gy + 2.75 });
     const ax = g.x + lx * hw, az = g.z + lz * hw, bx = g.x - lx * hw, bz = g.z - lz * hw;
     const yaw = Math.atan2(g.nx, g.nz);
-    for (let k = 1; k < 17; k++) {                     // dây cờ: 16 lá, xệo 1.4m
-      const t = k / 17, sag = 1.4 * 4 * t * (1 - t);
+    for (let k = 1; k < 23; k++) {                     // dây cờ: 22 lá, xệo 1.4m
+      const t = k / 23, sag = 1.4 * 4 * t * (1 - t);
       const x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = topY - sag - 0.24;
       (k % 2 ? fr : fg).push({ x, y, z, yaw: yaw + (Math.random() - 0.5) * 0.5 });
     }
@@ -130,7 +131,7 @@ export function garlands(K, st, circ, o) {
     const bg = new T.BufferGeometry();
     bg.setAttribute('position', new T.Float32BufferAttribute(bulbs, 3));
     const pm = new T.PointsMaterial({
-      size: 0.5, map: glowTex(T), color: 0xffd75e, transparent: true,
+      size: 0.62, map: glowTex(T), color: 0xffd75e, transparent: true,
       depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true,
     });
     const pts = new T.Points(bg, pm); pts.frustumCulled = false; grp.add(pts);
@@ -332,21 +333,21 @@ export function tayDecor(K, st, circ, TK) {
     return im;
   };
   const lam = (o) => new T.MeshLambertMaterial(o);
-  put(stall, cached('stallBody', () => new T.BoxGeometry(3.6, 2.5, 2.4)), cached('stallMat', () => lam({ color: 0x8a5a33 })),
+  const imStall = put(stall, cached('stallBody', () => new T.BoxGeometry(3.6, 2.5, 2.4)), cached('stallMat', () => lam({ color: 0x8a5a33 })),
     (im, i, it) => setM(im, i, it.x, it.y, it.z, it.yaw));
-  put(awn, cached('awnGeo', () => new T.BoxGeometry(4.4, 0.12, 3.2)), cached('awnMat', () => lam({ map: awningTex(T) })),
+  const imAwn = put(awn, cached('awnGeo', () => new T.BoxGeometry(4.4, 0.12, 3.2)), cached('awnMat', () => lam({ map: awningTex(T) })),
     (im, i, it) => setM(im, i, it.x, it.y, it.z, it.yaw));
-  put(sign, cached('signGeo', () => new T.PlaneGeometry(3.0, 0.75)), cached('signMat', () => new T.MeshBasicMaterial({ map: stallSignTex(T), side: T.DoubleSide })),
+  const imSign = put(sign, cached('signGeo', () => new T.PlaneGeometry(3.0, 0.75)), cached('signMat', () => new T.MeshBasicMaterial({ map: stallSignTex(T), side: T.DoubleSide })),
     (im, i, it) => setM(im, i, it.x, it.y, it.z, it.yaw));
-  put(tTop, cached('ttGeo', () => new T.CylinderGeometry(0.55, 0.55, 0.06, 10)), cached('ttMat', () => lam({ color: 0xe8e4da })),
+  const imTT = put(tTop, cached('ttGeo', () => new T.CylinderGeometry(0.55, 0.55, 0.06, 10)), cached('ttMat', () => lam({ color: 0xe8e4da })),
     (im, i, it) => setM(im, i, it.x, it.y, it.z));
-  put(tLeg, cached('tlGeo', () => new T.CylinderGeometry(0.05, 0.07, 0.72, 6)), cached('tlMat', () => lam({ color: 0x9a958a })),
+  const imTL = put(tLeg, cached('tlGeo', () => new T.CylinderGeometry(0.05, 0.07, 0.72, 6)), cached('tlMat', () => lam({ color: 0x9a958a })),
     (im, i, it) => setM(im, i, it.x, it.y, it.z));
-  put(stool, cached('stGeo', () => new T.CylinderGeometry(0.18, 0.18, 0.44, 8)), cached('stMat', () => lam({ color: 0xffffff })),
+  const imST = put(stool, cached('stGeo', () => new T.CylinderGeometry(0.18, 0.18, 0.44, 8)), cached('stMat', () => lam({ color: 0xffffff })),
     (im, i, it) => { setM(im, i, it.x, it.y, it.z); im.setColorAt(i, col.setHex(it.c ? 0x2456a8 : 0xc1272d)); });
-  put(uPole, cached('upGeo', () => new T.CylinderGeometry(0.04, 0.05, 2.6, 6)), cached('upMat', () => lam({ color: 0x8a8f98 })),
+  const imUP = put(uPole, cached('upGeo', () => new T.CylinderGeometry(0.04, 0.05, 2.6, 6)), cached('upMat', () => lam({ color: 0x8a8f98 })),
     (im, i, it) => setM(im, i, it.x, it.y, it.z));
-  put(uCan, cached('ucGeo', () => new T.ConeGeometry(1.7, 0.75, 8)), cached('ucMat', () => lam({ color: 0xffffff })),
+  const imUC = put(uCan, cached('ucGeo', () => new T.ConeGeometry(1.7, 0.75, 8)), cached('ucMat', () => lam({ color: 0xffffff })),
     (im, i, it) => { setM(im, i, it.x, it.y, it.z); im.setColorAt(i, col.setHex([0xc1272d, 0xffd400, 0x2e7d32][it.c])); });
   put(bike, cached('bkBody', () => new T.BoxGeometry(0.6, 0.5, 1.7)), cached('bkMat', () => lam({ color: 0xffffff })),
     (im, i, it) => { setM(im, i, it.x, it.y, it.z, it.yaw); im.setColorAt(i, col.setHex(SCOOTC[it.c])); });
@@ -392,4 +393,255 @@ export function tayDecor(K, st, circ, TK) {
       }
     }
   }
+  // ---- model kho thay đồ tự dựng ở 2 khoang quán đầu (KHO.md) ----
+  // quan_xep thay thân quán + mái + biển, ban_ghe_nhua thay bàn + ghế, o_che thay
+  // dù — mỗi set 1 InstancedMesh (bake atlas của muon); load lỗi thì giữ fallback.
+  if (stall.length >= 2 && tTop.length >= 2 && uPole.length >= 2) {
+    const zs = cached('zsM4', () => new T.Matrix4().makeScale(0, 0, 0));
+    const hideI = (im, i) => { if (!im) return; im.setMatrixAt(i, zs); im.instanceMatrix.needsUpdate = true; };
+    const qxSpots = [], bgSpots = [], ocSpots = [];
+    for (const i of [0, 1]) {
+      qxSpots.push({ x: stall[i].x, y: stall[i].y - 1.25, z: stall[i].z, yaw: stall[i].yaw });
+      bgSpots.push({ x: tTop[i].x, y: tTop[i].y - 0.72, z: tTop[i].z, yaw: stall[0].yaw });
+      ocSpots.push({ x: uPole[i].x, y: uPole[i].y - 1.3, z: uPole[i].z, yaw: 0 });
+    }
+    khoPlace(K, grp, 'kho/quan_xep', qxSpots, {}).then((h) => {
+      if (!h) return;
+      hideI(imStall, 0); hideI(imStall, 1); hideI(imAwn, 0); hideI(imAwn, 1); hideI(imSign, 0); hideI(imSign, 1);
+    });
+    khoPlace(K, grp, 'kho/ban_ghe_nhua', bgSpots, {}).then((h) => {
+      if (!h) return;
+      hideI(imTT, 0); hideI(imTT, 1); hideI(imTL, 0); hideI(imTL, 1);
+      for (let i = 0; i < 4; i++) hideI(imST, i);
+    });
+    khoPlace(K, grp, 'kho/o_che', ocSpots, {}).then((h) => {
+      if (!h) return;
+      hideI(imUP, 0); hideI(imUP, 1); hideI(imUC, 0); hideI(imUC, 1);
+    });
+  }
+}
+// --------------------------------------------------------------- model kho (muon_xe)
+// VIEC: đồ có trong kho phải lấy từ kho — màn chiếu finale (man_chieu), dây đèn
+// hai bên đường (den_day), quán/bàn ghế/dù ven hồ Tây (quan_xep, ban_ghe_nhua,
+// o_che). trống + xoong nồi không có trong kho → tự dựng (ghi THIẾU trong báo cáo).
+let MU = null;
+function muonOf(K) { if (!MU) MU = createMuon(K); return MU; }
+
+// đặt n bản model kho tại các spot — 1 InstancedMesh/set. spots: {x,y,z,yaw?};
+// model được canh theo bbox thật (tâm x/z, y theo anchor: đáy mặc định, top = treo).
+function khoPlace(K, grp, name, spots, o) {
+  o = o || {};
+  if (!grp || !spots || !spots.length || typeof document === 'undefined') return Promise.resolve(null);
+  const T = K.THREE;
+  return muonOf(K).inst(name, spots.length, {}).then((h) => {
+    if (!h || !grp.parent) return null;              // load xong nhưng nhiệm vụ đã kết thúc
+    const bb = new T.Box3();
+    for (const c of h.group.children) {
+      if (!c.geometry) continue;
+      c.geometry.computeBoundingBox();
+      bb.union(c.geometry.boundingBox);
+    }
+    if (!isFinite(bb.min.x)) return null;
+    const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+    const ay = o.top ? bb.max.y : bb.min.y;
+    const sx = o.sx || 1, sy = o.sy || 1, sz = o.sz || 1;
+    const m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), sc = new T.Vector3();
+    spots.forEach((sp, i) => {
+      const yaw = sp.yaw || 0;
+      const ox = cx * sx, oz = cz * sz;
+      v.set(sp.x - (ox * Math.cos(yaw) + oz * Math.sin(yaw)), sp.y - ay * sy, sp.z - (-ox * Math.sin(yaw) + oz * Math.cos(yaw)));
+      q.setFromEuler(e.set(0, yaw, 0)); sc.set(sx, sy, sz);
+      m4.compose(v, q, sc);
+      h.set(i, m4);
+    });
+    h.flush();
+    grp.add(h.group);
+    return h;
+  });
+}
+
+// màn chiếu kho đặt vào grp, canh giữa + đặt chân, co theo chiều rộng mục tiêu.
+// rotY=0 mặt màn hướng +x (bài m07) → xoay -PI/2 để hướng +z của grp.
+// cb(c2|null, bbF|null) — bbF là bbox trong toạ độ grp: tâm x/z = 0, đáy y = 0.
+export function manChieuFrame(K, grp, wTarget, cb) {
+  if (!grp || typeof document === 'undefined') { cb(null, null); return; }
+  muonOf(K).get('kho/man_chieu', (src) => {
+    if (!src || !grp.parent) { cb(null, null); return; }
+    try {
+      const T = K.THREE;
+      src.rotation.y = -Math.PI / 2;
+      src.updateMatrix();
+      src.updateMatrixWorld(true);
+      const bb = new T.Box3().setFromObject(src);
+      const w0 = bb.max.x - bb.min.x;
+      if (!(w0 > 0.01)) { cb(null, null); return; }
+      const k = (wTarget || 15) / w0;
+      src.scale.setScalar(k);
+      const lo = bb.min.clone().multiplyScalar(k), hi = bb.max.clone().multiplyScalar(k);
+      src.position.set(-(lo.x + hi.x) / 2, -lo.y, -(lo.z + hi.z) / 2);
+      src.updateMatrix();
+      grp.add(src);
+      // finale không có đèn (DEP): khung kho vốn Lambert sẽ đen thui trong đêm —
+      // clone material từng mesh rồi thêm emissive theo màu gốc để khung tự sáng nhẹ
+      src.traverse((o) => {
+        if (!o.isMesh || !o.material || !o.material.emissive) return;
+        o.material = o.material.clone();
+        o.material.emissive.copy(o.material.color).multiplyScalar(0.55);
+      });
+      const bbF = new T.Box3(lo, hi); bbF.translate(src.position);
+      cb(src, bbF);
+    } catch (e) { cb(null, null); }
+  });
+}
+
+// dây đèn kho (den_day, 3.96m) hai mép đường — mỗi ~gap mét một chuỗi, chạy dọc
+// đường, cao hY mét (sát tầng 1 nhà phố, không trôi lơ lửng giữa đường).
+export function streetLights(K, st, circ, o) {
+  const T = K.THREE;
+  if (!T || !circ || circ.length < 4 || typeof document === 'undefined') return;
+  const gap = (o && o.gap) || 34, off = (o && o.off) || 6.5, hY = (o && o.y) || 3.3, max = (o && o.max) || 8;
+  const spots = [];
+  let acc = 0, side = 1;
+  let px = circ[0].x, pz = circ[0].z;
+  for (let i = 1; i < circ.length && spots.length < max; i++) {
+    const p = circ[i];
+    let dx = p.x - px, dz = p.z - pz;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.01) continue;
+    dx /= d; dz /= d;
+    let t = 0;
+    while (acc + d - t >= gap && spots.length < max) {
+      t += gap - acc; acc = 0;
+      const x = px + dx * t, z = pz + dz * t;
+      const lx = -dz * side, lz = dx * side;           // mép đường, đổi bên từng chuỗi
+      const sx2 = x + lx * off, sz2 = z + lz * off;
+      const dp = K.dryPoint && K.dryPoint(sx2, sz2);
+      const fx = dp ? dp.x : sx2, fz = dp ? dp.z : sz2;
+      spots.push({ x: fx, y: groundAt(K, fx, fz) + hY, z: fz, yaw: Math.atan2(-dz, dx) });
+      side = -side;
+    }
+    acc += d - t;
+    px = p.x; pz = p.z;
+  }
+  if (!spots.length) return;
+  const grp = new T.Group();
+  K.ctx.scene.add(grp); st.mine.push(grp); st.noDisp.add(grp);
+  khoPlace(K, grp, 'kho/den_day', spots, {});
+}
+
+// trống mái + người đánh trống — KHÔNG có trong kho (THIẾU): tự dựng Cylinder.
+export function drumSet(K, st, x, z, yaw) {
+  const T = K.THREE;
+  if (!T || typeof document === 'undefined') return null;
+  const grp = new T.Group();
+  const y = groundAt(K, x, z);
+  grp.position.set(x, y, z);
+  grp.rotation.y = yaw || 0;
+  const lam = (c) => new T.MeshLambertMaterial({ color: c });
+  const body = new T.Mesh(cached('drumBody', () => new T.CylinderGeometry(0.3, 0.3, 0.46, 12)), cached('drumBodyM', () => lam(0xb3241c)));
+  body.position.y = 0.78; grp.add(body);
+  for (const s of [1, -1]) {
+    const head = new T.Mesh(cached('drumHead', () => new T.CylinderGeometry(0.31, 0.31, 0.03, 12)), cached('drumHeadM', () => lam(0xe9dcc0)));
+    head.position.y = 0.78 + s * 0.245; grp.add(head);
+  }
+  const stand = new T.Mesh(cached('drumStand', () => new T.CylinderGeometry(0.05, 0.16, 0.56, 6)), cached('drumStandM', () => lam(0x6b4a2f)));
+  stand.position.y = 0.28; grp.add(stand);
+  K.ctx.scene.add(grp); st.mine.push(grp); st.noDisp.add(grp);
+  const p = (K.realPerson && K.realPerson(0xd9342b, 'Trống')) || null;
+  if (p) {
+    const th = yaw || 0;
+    p.position.set(x - Math.sin(th) * 0.75, y, z - Math.cos(th) * 0.75);
+    p.rotation.y = th;
+    K.ctx.scene.add(p); st.mine.push(p); st.noDisp.add(p);
+  }
+  return grp;
+}
+
+// chồng xoong nồi gõ theo nhịp — KHÔNG có trong kho (THIẾU): tự dựng.
+export function potPile(K, st, x, z) {
+  const T = K.THREE;
+  if (!T || typeof document === 'undefined') return null;
+  const grp = new T.Group();
+  grp.position.set(x, groundAt(K, x, z), z);
+  const pm = cached('potMat', () => new T.MeshLambertMaterial({ color: 0x8f9298 }));
+  const bodyG = cached('potBody', () => new T.CylinderGeometry(0.26, 0.21, 0.24, 10));
+  const rimG = cached('potRim', () => new T.TorusGeometry(0.26, 0.025, 5, 12));
+  for (let i = 0; i < 3; i++) {
+    const b = new T.Mesh(bodyG, pm);
+    b.position.set((i - 1) * 0.62, 0.12 + (i === 1 ? 0.24 : 0), (i % 2) * 0.2);
+    grp.add(b);
+    const r = new T.Mesh(rimG, pm);
+    r.rotation.x = Math.PI / 2;
+    r.position.set(b.position.x, b.position.y + 0.12, b.position.z);
+    grp.add(r);
+  }
+  K.ctx.scene.add(grp); st.mine.push(grp); st.noDisp.add(grp);
+  return grp;
+}
+
+// --------------------------------------------------------------- điểm xuất phát (Phố Cổ)
+function shopSignTex(T, txt, sub) {
+  return cvTex(T, 'shopSign' + txt + sub, 256, 96, (q) => {
+    q.fillStyle = '#7a1f1f'; q.fillRect(0, 0, 256, 96);
+    q.strokeStyle = '#ffd400'; q.lineWidth = 4; q.strokeRect(4, 4, 248, 88);
+    q.fillStyle = '#ffd400'; q.textAlign = 'center'; q.textBaseline = 'middle';
+    let fs = 30; q.font = '900 ' + fs + 'px system-ui, sans-serif';
+    while (q.measureText(txt).width > 230 && fs > 15) { fs -= 2; q.font = '900 ' + fs + 'px system-ui, sans-serif'; }
+    q.fillText(txt, 128, 33);
+    q.fillStyle = '#fff3d0';
+    let fs2 = 17; q.font = '700 ' + fs2 + 'px system-ui, sans-serif';
+    while (q.measureText(sub).width > 230 && fs2 > 10) { fs2 -= 1; q.font = '700 ' + fs2 + 'px system-ui, sans-serif'; }
+    q.fillText(sub, 128, 69);
+  });
+}
+// VIEC: khung hình lúc mới vào không còn plaza trống — hành lang cổng dây cờ qua
+// điểm xuất phát, 2 quán sáng đèn hai bên, trống + chồng xoong nồi hai lề.
+export function startDecor(K, st, spot) {
+  const T = K.THREE;
+  if (!T || !spot || typeof document === 'undefined') return;
+  // trục đường qua điểm xuất phát: cặp hai bên khô trong 4 hướng trục
+  let dx = 1, dz = 0;
+  for (const [ax, az] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+    const a = K.dryPoint && K.dryPoint(spot.x + ax * 11, spot.z + az * 11);
+    const b = K.dryPoint && K.dryPoint(spot.x - ax * 11, spot.z - az * 11);
+    if (a && b) { dx = ax; dz = az; break; }
+  }
+  const nx = -dz, nz = dx;                            // pháp tuyến ngang đường
+  // cổng dây cờ cùng builder với tuyến chính: 3 cổng trải qua điểm xuất phát
+  garlands(K, st, [
+    { x: spot.x - dx * 80, z: spot.z - dz * 80 }, { x: spot.x - dx * 40, z: spot.z - dz * 40 },
+    { x: spot.x, z: spot.z }, { x: spot.x + dx * 40, z: spot.z + dz * 40 },
+  ], { gap: 40, halfW: 6.5 });
+  const grp = new T.Group();
+  K.ctx.scene.add(grp); st.mine.push(grp); st.noDisp.add(grp);
+  // 2 quán sáng đèn hai bên đường + quầng sáng ấm sau lưng biển (MeshBasic + Points)
+  const SIGNS = [['QUÁN PHỞ', 'PHỞ BÒ · BÚN THANG'], ['QUÁN CHÈ', 'CHÈ KHOAI MÍA · CHAR QUAY']];
+  const glow = [];
+  SIGNS.forEach(([txt, sub], i) => {
+    const sgn = i ? 1 : -1;
+    const x = spot.x + nx * 9.5 * sgn + dx * (i ? -3 : 3), z = spot.z + nz * 9.5 * sgn + dz * (i ? -3 : 3);
+    const y = groundAt(K, x, z);
+    const tex = shopSignTex(T, txt, sub);
+    if (tex) {
+      const sm = new T.Mesh(cached('signShopGeo', () => new T.PlaneGeometry(3.2, 1.2)),
+        new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide }));
+      sm.position.set(x, y + 3.4, z);
+      sm.rotation.y = Math.atan2(-nx * sgn, -nz * sgn);   // mặt biển hướng vào đường
+      grp.add(sm);
+    }
+    for (let k = 0; k < 3; k++) glow.push(x + (k - 1) * 1.3, y + 1.6 + (k % 2) * 0.9, z);
+  });
+  if (glow.length) {
+    const bg = new T.BufferGeometry();
+    bg.setAttribute('position', new T.Float32BufferAttribute(glow, 3));
+    const pts = new T.Points(bg, cached('signGlowMat', () => new T.PointsMaterial({
+      size: 3.5, map: glowTex(T), color: 0xffb45e, transparent: true, opacity: 0.5,
+      depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true,
+    })));
+    pts.frustumCulled = false; grp.add(pts);
+  }
+  // trống bên này đường, chồng xoong nồi bên kia — đúng chất đi bão Phố Cổ
+  drumSet(K, st, spot.x + nx * 7.5, spot.z + nz * 7.5, Math.atan2(-nx, -nz));
+  potPile(K, st, spot.x - nx * 7.5, spot.z - nz * 7.5);
+  potPile(K, st, spot.x - nx * 8.3 + dx * 2, spot.z - nz * 8.3 + dz * 2);
 }

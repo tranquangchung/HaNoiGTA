@@ -389,6 +389,7 @@ function purgeCity(st, K, win) {
   for (const c of st.chars) c.g.traverse((o) => own.add(o));
   for (const g of st.queue) g.traverse((o) => own.add(o));
   if (st.conf) st.conf.traverse((o) => own.add(o));
+  if (K.ctx.player && K.ctx.player.group) K.ctx.player.group.traverse((o) => own.add(o));   // never purge Minh's own body
   if (!win) K.ctx.scene.updateMatrixWorld(true);               // init runs before the first render:
   const s0 = win ? Math.max(0, win[0]) : 0;                    // city transforms are stale until now
   const s1 = win ? Math.min(P.len, win[1]) : P.len;
@@ -506,7 +507,12 @@ function loc2w(st, lat, s) {                                   // root-local -> 
 }
 function sellerW(st) {                                         // where the seller is right now (world); never past the dead end
   const G = st.G, sEnd = G.P.len - 0.6;
+  if (G.phase === 'tam' && st.selFix) return st.selFix;        // caught: he stands where Minh grabbed him
   return loc2w(st, Math.sin(st.t * 3) * 0.25, Math.min(G.s + G.gap + (st.slide || 0) + (st.flee || 0), sEnd));
+}
+function minhLat(G) {                                          // which side of him Minh hugs in from; ~1 m apart so both silhouettes read
+  if (G.phase !== 'tam') return G.x;
+  return G.x >= 0 ? Math.min(G.x + 1.05, 1.45) : Math.max(G.x - 1.05, -1.45);
 }
 
 // ---------------------------------------------------------------- static features
@@ -675,7 +681,7 @@ function onEv(st, K, ev) {
   else if (ev === 'vap') { st.shake = 0.45; snd(K, 150, 55, 0.25, 0.09, 'square'); K.cue('VẬP!', 'BUMP!', '#ff7a5c', 0.5, 0.55); }
   else if (ev[0] === 'ma') { st.shake = 0.3; snd(K, 620, 300, 0.3, 0.06, 'sawtooth'); K.cue('Bà cụ: Ê! Cẩn thận chứ!', 'Lady: Hey! Watch it!', '#ffd166', 0.9, 0.5); }
   else if (ev[0] === 'bo') snd(K, 540, 820, 0.18, 0.04, 'triangle');
-  else if (ev === 'tom') { st.cutT = 0; snd(K, 200, 90, 0.3, 0.08, 'square'); }
+  else if (ev === 'tom') { st.selFix = sellerW(st); st.cutT = 0; snd(K, 200, 90, 0.3, 0.08, 'square'); }
   else if (ev === 'chay') { st.cutT = 0; snd(K, 400, 180, 0.4, 0.06, 'sawtooth'); }
 }
 
@@ -688,7 +694,7 @@ function tackleStep(st, K, h) {
   if (t >= 0.45 && !st.hit) {
     st.hit = 1;
     const w = sellerW(st);
-    partBurst(st, K, w.x, w.z, 30, 2.2);                       // sổ đỏ rain like confetti
+    partBurst(st, K, w.x, w.z, 40, 3.0);                       // sổ đỏ rain like confetti
     K.cue('TÓM!', 'GOT HIM!', '#ffe14a', 0.7, 0.75);
     snd(K, 120, 45, 0.35, 0.1, 'square'); snd(K, 700, 1200, 0.25, 0.04, 'triangle');
     st.shake = 0.8;
@@ -714,10 +720,11 @@ function escapeStep(st, K, h) {
 function drivePlayer(st, K, mS) {
   const pl = K.ctx.player, s = pl && pl.state; if (!s) return;
   const G = st.G, p = pathAt(G.P, mS);
-  const lat = G.phase === 'tam' ? G.x + 0.55 : G.x;             // hug from the side: both silhouettes read
-  const w = loc2w(st, lat, mS);
+  const w = loc2w(st, minhLat(G), mS);                          // side of him: both silhouettes read
   s.x = w.x; s.z = w.z; s.y = st.y + G.y;
-  s.heading = st.ry + p.th;
+  s.heading = G.phase === 'tam'                                 // Minh looks at the seller he holds
+    ? Math.atan2(sellerW(st).x - w.x, sellerW(st).z - w.z)
+    : st.ry + p.th;
   const run = G.phase === 'run';
   const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
   s.vx = run ? fx * RUN_V : 0; s.vz = run ? fz * RUN_V : 0;
@@ -796,7 +803,7 @@ function camRun(st, K, h, mS) {
   const tam = G.phase === 'tam';                                // tackle: inside the lane, both in frame
   const cs = Math.min(mS - (tam ? 4.6 : 5.4), G.P.len - 5);     // never at/inside the dead end
   const cl = Math.max(-1.6, Math.min(1.6, G.x * 0.5));          // half lane (2.2) minus 0.6
-  const p = loc2w(st, cl, cs), sw = sellerW(st), mw = loc2w(st, tam ? G.x + 0.55 : G.x, mS);
+  const p = loc2w(st, cl, cs), sw = sellerW(st), mw = loc2w(st, minhLat(G), mS);
   st.cam.p[0] = p.x + q(); st.cam.p[1] = st.y + (tam ? 2.0 : 2.1) + G.y * 0.35 + q(); st.cam.p[2] = p.z + q();
   st.cam.l[0] = (mw.x + sw.x) / 2 + q();                        // look between Minh and the seller
   st.cam.l[1] = st.y + 1.3 + q(); st.cam.l[2] = (mw.z + sw.z) / 2 + q();
@@ -818,14 +825,23 @@ export function tick(h, st, def, K) {
   else if (G.phase === 'thoat') escapeStep(st, K, h);
   const mS = G.phase === 'tam' ? st.mS : G.s;
   drivePlayer(st, K, mS);
-  if (st.seller) {                                             // lạch bạch ahead, looks back panicking
-    const w = sellerW(st), f = G.phase === 'tam' ? 4 : 6 + Math.max(0, GAP0 - G.gap) * 0.22;
-    st.seller.position.set(w.x, st.y + Math.abs(Math.sin(st.t * f)) * 0.07, w.z);
-    let twist = 0;
-    if (G.phase !== 'tam') { const ph = st.t % 2.3; if (ph < 0.55) twist = Math.sin(ph / 0.55 * Math.PI) * 0.85; }
-    const ss = Math.min(G.s + G.gap + (st.slide || 0) + (st.flee || 0), G.P.len - 0.6);
-    st.seller.rotation.y = st.ry + pathAt(G.P, ss).th + twist;
-    st.seller.visible = true;
+  if (st.seller) {
+    if (G.phase === 'tam') {
+      // caught: frozen where Minh grabbed him (no bob -> cast plays Idle), face turned to Minh
+      const w = sellerW(st);
+      st.seller.position.set(w.x, st.y, w.z);
+      const mw = loc2w(st, minhLat(G), st.mS || G.s);
+      st.seller.rotation.y = Math.atan2(mw.x - w.x, mw.z - w.z);
+      st.seller.visible = true;
+    } else {                                                    // lạch bạch ahead, looks back panicking
+      const w = sellerW(st), f = 6 + Math.max(0, GAP0 - G.gap) * 0.22;
+      st.seller.position.set(w.x, st.y + Math.abs(Math.sin(st.t * f)) * 0.07, w.z);
+      let twist = 0;
+      const ph = st.t % 2.3; if (ph < 0.55) twist = Math.sin(ph / 0.55 * Math.PI) * 0.85;
+      const ss = Math.min(G.s + G.gap + (st.flee || 0), G.P.len - 0.6);
+      st.seller.rotation.y = st.ry + pathAt(G.P, ss).th + twist;
+      st.seller.visible = true;
+    }
   }
   obsTick(st, K, h);
   charTick(st, K);

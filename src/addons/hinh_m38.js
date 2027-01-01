@@ -5,6 +5,8 @@
 // Geometries and canvas textures are cached at module level and shared across replays, so
 // end() only drops the per-run meshes (the silk tail) and enter/exit cycles do not grow GPU.
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createMuon } from './muon_xe.js';
 
 // ---------------------------------------------------------------- canvas textures
 const TEX = {};
@@ -214,13 +216,185 @@ function benchGeo(K) {
   });
 }
 
+// ---------------------------------------------------------------- kho props (muon_xe)
+// Everything the model kho has comes from there; baked/instanced geometries are cached at
+// module level so replays reuse them and end() only drops per-run meshes.
+const BAKED = new Map();   // name|rotY -> {geo, mat}
+const INSC = new Map();    // key -> instanced group
+// The kho GLBs ship webp textures and three's GLTFLoader cannot decode
+// EXT_texture_webp: m.map comes back null and bake() would paint every part
+// white. Pull the webp images straight out of the GLB (Chrome decodes webp)
+// and hand them to the shared materials before bake/inst; if that ever fails,
+// paint flat colours per material name so props never read as white clay.
+const GLBT = new Map();   // name -> Promise{material name -> texture}
+function glbTextures(K, name) {
+  if (GLBT.has(name)) return GLBT.get(name);
+  const p = (async () => {
+    const T = K.THREE, out = {};
+    const buf = await (await fetch('assets/muon/' + name + '.glb')).arrayBuffer();
+    const L = new DataView(buf).getUint32(12, true), bin = 28 + L;   // binary chunk data offset
+    const j = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, L)));
+    for (let i = 0; i < (j.images || []).length; i++) {
+      const im = j.images[i], bv = j.bufferViews[im.bufferView] || {}, off = bv.byteOffset || 0;
+      const bl = new Blob([buf.slice(bin + off, bin + off + bv.byteLength)], { type: im.mimeType || 'image/webp' });
+      const tx = new T.Texture(await createImageBitmap(bl));
+      tx.colorSpace = T.SRGBColorSpace; tx.needsUpdate = true;
+      out['i' + i] = tx;
+    }
+    for (const m of j.materials || []) {
+      const t = m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorTexture;
+      if (t && out['i' + t.index]) out[m.name] = out['i' + t.index];
+    }
+    return out;
+  })();
+  GLBT.set(name, p);
+  return p;
+}
+const PAINT = [[/yellow/i, 0xf2c53d], [/red/i, 0xd8433b], [/blue/i, 0x4fa3e8], [/green/i, 0x66c26a],
+  [/black/i, 0x3a3f45], [/metal|gray|grey/i, 0x9aa4ad], [/plate|sand|wood/i, 0xd9c08a]];
+function paint(K, src, map) {
+  let n = 0;
+  src.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (m.userData.m38) continue;
+      m.userData.m38 = true;
+      const t = map && map[m.name];
+      if (t) { m.map = t; m.color.setHex(0xffffff); }
+      else { const h = PAINT.find((p) => p[0].test(m.name)); m.color.setHex(h ? h[1] : [0xf2c53d, 0x4fa3e8, 0xd8433b, 0x66c26a][n++ % 4]); }
+      m.needsUpdate = true;
+    }
+  });
+}
+// muon's fetch queue is FIFO behind the world models: one timed-out world name
+// (swan) burns 60 s of retries, longer than this mission lasts, so its get()
+// callbacks never arrive in time. Parse the kho GLBs with our own loader and
+// keep muon.bake only for the shared atlas merge.
+const LOCAL = new Map();   // name -> Promise<scene root>
+function localLoad(K, name) {
+  if (!LOCAL.has(name)) LOCAL.set(name, new GLTFLoader().loadAsync('assets/muon/' + name + '.glb').then((x) => x.scene));
+  return LOCAL.get(name);
+}
+function plant(K, muon, g, name, u, c, rotY) {
+  const T = K.THREE, key = name + '|' + (rotY || 0);
+  const place = (geo, mat) => { const m = new T.Mesh(geo, mat); m.position.set(u, 0, c); g.add(m); };
+  if (BAKED.has(key)) { const b = BAKED.get(key); place(b.geo, b.mat); return; }
+  Promise.all([localLoad(K, name), glbTextures(K, name).catch(() => ({}))]).then(([src, map]) => {
+    paint(K, src, map);
+    const m = muon.bake(src, rotY || 0);
+    if (!m) { g.add(src); return; }        // atlas full: raw clone keeps its colours
+    const bb = new T.Box3().setFromObject(m);
+    m.geometry.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+    BAKED.set(key, { geo: m.geometry, mat: m.material });
+    place(m.geometry, m.material);
+  }, () => {});
+}
+function insts(K, muon, g, key, name, count, place) {
+  if (INSC.has(key)) { g.add(INSC.get(key)); return; }
+  Promise.all([localLoad(K, name), glbTextures(K, name).catch(() => ({}))]).then(([src, map]) => {
+    paint(K, src, map);
+    const T = K.THREE, baked = muon.bake(src, 0);
+    let s;
+    if (baked) {
+      const im = new T.InstancedMesh(baked.geometry, baked.material, count);
+      im.frustumCulled = false;
+      const group = new T.Group(); group.add(im);
+      const h = new T.Matrix4().makeScale(0, 0, 0);
+      for (let i = 0; i < count; i++) im.setMatrixAt(i, h);
+      s = { group, set: (i, m4) => im.setMatrixAt(i, m4), flush: () => { im.instanceMatrix.needsUpdate = true; } };
+    } else {                                 // atlas full: plain clones, still coloured
+      const group = new T.Group(), cls = [];
+      for (let i = 0; i < count; i++) { const cl = src.clone(true); cls.push(cl); group.add(cl); }
+      s = { group, set: (i, m4) => { cls[i].position.setFromMatrixPosition(m4); cls[i].quaternion.setFromRotationMatrix(m4); }, flush: () => {} };
+    }
+    place(s); s.flush();
+    INSC.set(key, s.group); g.add(s.group);
+  }, () => {});
+}
+const mtx = (K, u, y, c, ry) => new K.THREE.Matrix4().compose(
+  new K.THREE.Vector3(u, y, c),
+  new K.THREE.Quaternion().setFromEuler(new K.THREE.Euler(0, ry || 0, 0)),
+  new K.THREE.Vector3(1, 1, 1));
+
+// ---------------------------------------------------------------- canvas: outer ground, pennants, flag
+// mottled grass + worn dirt so the area outside the fence never reads as flat paint
+function outerTex(K) {
+  const t = makeTex(K, 'outer', 512, 512, (c, W, H) => {
+    const r = rnd(41);
+    c.fillStyle = '#7fae57'; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 260; i++) {
+      c.fillStyle = ['rgba(105,148,74,0.5)', 'rgba(146,183,105,0.45)', 'rgba(166,150,96,0.30)', 'rgba(90,128,64,0.4)'][i % 4];
+      c.beginPath(); c.ellipse(r() * W, r() * H, 10 + r() * 46, 8 + r() * 30, r() * 3, 0, 7); c.fill();
+    }
+    for (let i = 0; i < 30; i++) {
+      c.fillStyle = 'rgba(176,148,104,0.32)';
+      c.beginPath(); c.ellipse(r() * W, r() * H, 14 + r() * 40, 10 + r() * 26, 0, 0, 7); c.fill();
+    }
+  });
+  t.wrapS = t.wrapT = K.THREE.RepeatWrapping; t.repeat.set(6, 6);
+  return t;
+}
+function pennantTex(K) {
+  return makeTex(K, 'penn', 512, 128, (c, W, H) => {
+    c.clearRect(0, 0, W, H);
+    c.strokeStyle = '#f6ecd2'; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(0, 10); c.lineTo(W, 10); c.stroke();
+    const cols = ['#e0567a', '#f2c53d', '#4fa3e8', '#66c26a', '#c77dff', '#ff8c42'];
+    for (let i = 0; i < 16; i++) {
+      c.fillStyle = cols[i % 6];
+      c.beginPath(); c.moveTo(i * 32 + 4, 10); c.lineTo(i * 32 + 30, 10); c.lineTo(i * 32 + 17, 96); c.closePath(); c.fill();
+    }
+  });
+}
+function flagTex(K) {
+  return makeTex(K, 'flag', 256, 160, (c, W, H) => {
+    c.fillStyle = '#da251d'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#ffde00';
+    const cx = W / 2, cy = H / 2, R = 54, r2 = 22;
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r2 : R;
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+      if (i) c.lineTo(x, y); else c.moveTo(x, y);
+    }
+    c.closePath(); c.fill();
+  });
+}
+
+// flag garland: two sagging pennant spans from the gate posts to the fence corners
+function garlandGeo(K, half) {
+  return cached('gar' + half, () => {
+    const T = K.THREE, pos = [], uv = [], idx = [];
+    const span = (x0, y0, x1, y1, sag) => {
+      const N = 20, base = pos.length / 3;
+      for (let i = 0; i <= N; i++) {
+        const s = i / N, dip = Math.sin(Math.PI * s) * sag;
+        const x = x0 + (x1 - x0) * s, y = y0 + (y1 - y0) * s - dip;
+        pos.push(x, y, -half + 0.15, x, y - 0.55, -half + 0.15);
+        uv.push(s, 1, s, 0);
+        if (i < N) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      }
+    };
+    const e = half - 0.15;
+    span(-1.55, 1.94, -e + 0.3, 1.05, 0.42);
+    span(1.55, 1.94, e - 0.3, 1.05, 0.42);
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  });
+}
+
 // ---------------------------------------------------------------- the whole yard, one call
-// Returns { g, update(t) }: g is yard-local, update animates swing/merry-go-round/seesaw/balloons.
+// Returns { g, update(t) }: g is yard-local, update sways the balloons and the flag.
 export function yardScene(K, half, obst) {
   const T = K.THREE, g = new T.Group();
+  const muon = createMuon(K.ctx);   // pump polls ctx.state.started; K itself has none
   const ground = new T.Mesh(new T.PlaneGeometry(half * 2 + 1.4, half * 2 + 1.4), new T.MeshLambertMaterial({ map: groundTex(K) }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = 0.02; g.add(ground);
-  const outer = new T.Mesh(new T.PlaneGeometry(half * 2 + 13, half * 2 + 13), new T.MeshLambertMaterial({ color: 0x86b45e }));
+  const outer = new T.Mesh(new T.PlaneGeometry(half * 2 + 16, half * 2 + 16), new T.MeshLambertMaterial({ map: outerTex(K) }));
   outer.rotation.x = -Math.PI / 2; outer.position.y = -0.02; g.add(outer);
   g.add(new T.Mesh(fenceGeo(K, half), vcMat(K)));
   const sign = new T.Mesh(new T.PlaneGeometry(3.3, 0.82), new T.MeshBasicMaterial({ map: signTex(K) }));
@@ -238,70 +412,16 @@ export function yardScene(K, half, obst) {
   put(bt, CY(K, 0.04, 0.04, 1.6, 5), -6.4, 4.0, -half - 2.6, 0x555a60);          // flag pole
   for (const mm of bt.merge([])) cls.add(mm);
   g.add(cls);
-  // playground kit: static merged + three animated rigs
-  const kit = batch(K);
-  const tree = (u, c) => {
-    put(kit, CY(K, 0.16, 0.24, 2.2, 7), u, 1.1, c, 0x6a4a30);
-    put(kit, SP(K, 1.15, 9, 7), u, 2.7, c, 0x4d7a3a);
-    put(kit, SP(K, 0.85, 8, 6), u + 0.7, 3.2, c - 0.2, 0x5d8a46);
-    put(kit, SP(K, 0.75, 8, 6), u - 0.65, 3.3, c + 0.2, 0x436f33);
-    put(kit, SP(K, 0.5, 7, 5), u + 0.15, 3.7, c + 0.35, 0xc25b3f);
-    put(kit, CY(K, 0.5, 0.62, 0.22, 9), u, 0.1, c, 0x9a8a68);
-  };
-  tree(-half - 2.6, -half + 0.6); tree(half + 2.6, -half + 0.6); tree(-half - 2.8, half - 1.5);
-  // slide (left)
-  const sl = { u: -half - 2.2, c: -4.6 };
-  for (const lx of [-0.5, 0.5]) put(kit, CY(K, 0.06, 0.06, 1.7, 6), sl.u + lx, 0.85, sl.c - 0.8, 0xd8483c);
-  put(kit, B(K, 1.2, 0.1, 0.9), sl.u, 1.7, sl.c - 0.8, 0x3f8fd2);
-  put(kit, B(K, 0.8, 0.08, 2.4), sl.u, 0.95, sl.c + 0.5, 0xf7d444, { rx: 0.62 });
-  for (let i = 0; i < 3; i++) put(kit, B(K, 0.7, 0.05, 0.12), sl.u, 0.35 + i * 0.4, sl.c - 1.35, 0xf6ecd2);
-  // flower beds hugging the inside of the fence
-  for (let i = 0; i < 8; i++) {
-    const u = -6.3 + i * 1.8;
-    put(kit, B(K, 1.5, 0.24, 0.5), u, 0.12, half - 0.75, 0x8a5a30);
-    for (let f = 0; f < 3; f++) put(kit, SP(K, 0.16, 6, 5), u - 0.45 + f * 0.45, 0.34, half - 0.75, [0xff6b81, 0xffd23f, 0xc77dff][f]);
-  }
-  for (const mm of kit.merge([])) g.add(mm);
+  // national flag on the pole, waving
+  const flag = new T.Mesh(cached('flagGeo', () => { const pg = new T.PlaneGeometry(1.05, 0.66); pg.translate(0.55, 0, 0); return pg; }),
+    new T.MeshLambertMaterial({ map: flagTex(K), side: T.DoubleSide }));
+  flag.position.set(-6.36, 4.42, -half - 2.6); g.add(flag);
+  // cờ dây from the gate posts to the fence corners
+  const gar = new T.Mesh(garlandGeo(K, half), new T.MeshLambertMaterial({ map: pennantTex(K), transparent: true, alphaTest: 0.35, side: T.DoubleSide }));
+  g.add(gar);
   for (const o of obst) {   // benches on the four obstacle spots
     const m = new T.Mesh(benchGeo(K), vcMat(K));
     m.position.set(o.x, 0, o.z); m.rotation.y = Math.atan2(-o.x, -o.z); g.add(m);
-  }
-  // seesaw (bập bênh) on the left, merry-go-round (đu quay) and swing on the right
-  const seesaw = new T.Group();
-  const sb = batch(K);
-  put(sb, CY(K, 0, 0.34, 0.5, 4), 0, 0.25, 0, 0x8a5a30, { ry: 0.785 });
-  const plank = new T.Mesh(B(K, 2.6, 0.09, 0.34), vcMat(K));   // separate: it rocks
-  const pb = batch(K);
-  put(pb, B(K, 2.6, 0.09, 0.34), 0, 0, 0, 0xd8433b);
-  for (const s of [-1, 1]) put(pb, B(K, 0.5, 0.06, 0.4), s * 0.95, 0.08, 0, 0xf7d444);
-  plank.geometry = pb.merge([])[0].geometry; plank.position.y = 0.52; seesaw.add(plank);
-  for (const mm of sb.merge([])) seesaw.add(mm);
-  seesaw.position.set(-half - 2.4, 0, 3.4); seesaw.rotation.y = 0.5; g.add(seesaw);
-  const merry = new T.Group();
-  const mb = batch(K);
-  put(mb, CY(K, 0.12, 0.16, 1.5, 8), 0, 0.75, 0, 0x3f8fd2);
-  put(mb, CY(K, 0.5, 0.6, 0.12, 10), 0, 0.06, 0, 0x9a8a68);
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2;
-    put(mb, B(K, 1.5, 0.07, 0.07), Math.cos(a) * 0.75, 1.1, Math.sin(a) * 0.75, PENCIL[i], { ry: -a });
-    put(mb, CY(K, 0.035, 0.035, 0.7, 5), Math.cos(a) * 1.35, 0.75, Math.sin(a) * 1.35, 0x555a60);
-  }
-  put(mb, SP(K, 0.2, 8, 6), 0, 1.62, 0, 0xf7d444);
-  for (const mm of mb.merge([])) merry.add(mm);
-  merry.position.set(half + 2.5, 0, 3.6); g.add(merry);
-  const swing = new T.Group();
-  const fb = batch(K);
-  for (const s of [-1, 1]) for (const d of [-1, 1]) put(fb, CY(K, 0.06, 0.06, 2.1, 6), s * 0.9, 1.0, d * 0.55, 0xd8483c, { rx: d * 0.5 });
-  put(fb, CY(K, 0.05, 0.05, 2.0, 6), 0, 1.95, 0, 0x3f8fd2, { rz: Math.PI / 2 });
-  for (const mm of fb.merge([])) swing.add(mm);
-  swing.position.set(half + 2.4, 0, -3.2); swing.rotation.y = Math.PI / 2; g.add(swing);
-  const seats = [];
-  for (const s of [-1, 1]) {
-    const piv = new T.Group(); piv.position.set(s * 0.5, 1.95, 0);
-    const rb = batch(K);
-    for (const rx of [-0.22, 0.22]) put(rb, CY(K, 0.02, 0.02, 1.5, 4), rx, -0.75, 0, 0xd9c08a);
-    put(rb, B(K, 0.55, 0.06, 0.24), 0, -1.5, 0, [0xf7d444, 0x58b368][s > 0 ? 0 : 1]);
-    piv.add(rb.merge([])[0]); swing.add(piv); seats.push(piv);
   }
   // balloon bunch tied to the gate post
   const bunch = new T.Group();
@@ -312,15 +432,56 @@ export function yardScene(K, half, obst) {
     put(bb, CY(K, 0.012, 0.012, 1.5, 4), u, 1.6 + (i % 3) * 0.15, c, 0xf6ecd2, { rz: u * 0.25 });
   }
   bunch.add(bb.merge([])[0]); bunch.position.set(1.7, 0, -(half - 0.6)); g.add(bunch);
+  // --- kho: playground kit, trees, lamps, pots, well, umbrella ---
+  // cau_truot bỏ hẳn: GLB này bake ra trắng dù đã map texture + tô palette
+  // (2 lượt chạy vẫn trắng) — theo fallback "bỏ hẳn" của yêu cầu.
+  plant(K, muon, g, 'kho/san_choi', 11.8, -4.6, Math.PI / 2);
+  plant(K, muon, g, 'kho/gieng', -11.2, 3.0, 0.4);
+  plant(K, muon, g, 'kho/o_che', 12.3, 1.5, 0);
+  insts(K, muon, g, 'tree|4', 'kho/bui_tre', 4, (s) => {
+    const pts = [[-12.6, -9.8, 0.3], [12.6, -9.8, 1.6], [-13.0, 5.6, 2.4], [13.6, -1.0, 0.9]];
+    pts.forEach((p, i) => s.set(i, mtx(K, p[0], 0, p[1], p[2])));
+  });
+  insts(K, muon, g, 'lamp|2', 'kho/den_day', 2, (s) => {
+    s.set(0, mtx(K, -4.2, 2.72, -half - 1.15, 0));
+    s.set(1, mtx(K, 4.2, 2.72, -half - 1.15, 0));
+  });
+  insts(K, muon, g, 'pots|3', 'kho/gom_moc', 3, (s) => {
+    for (let i = 0; i < 3; i++) s.set(i, mtx(K, -4.6 + i * 4.6, 0, half - 0.75, 0));
+  });
+  // kids on red stools watching the snake, right side outside the fence
+  const watch = [[10.6, 0.6, 0xff8fb3, 'Na'], [11.4, 1.8, 0x7fd0ff, 'Bin'], [10.8, 3.0, 0xffd23f, 'Cam']];
+  insts(K, muon, g, 'stool|3', 'kho/ghe_do', 3, (s) => {
+    watch.forEach((w, i) => s.set(i, mtx(K, w[0], 0, w[1], 0)));
+  });
+  for (const w of watch) {
+    let p = null;
+    try { p = K.realPerson && K.realPerson(w[2], 'Bạn ' + w[3]); } catch (e) { p = null; }
+    if (!p) continue;
+    p.position.set(w[0], 0.08, w[1]);              // stool top 0.4, sit pose drops root 0.32
+    p.rotation.y = Math.atan2(-w[0], 1.5 - w[1]);
+    g.add(p);
+    const cs = K.ctx.storyCast, en = cs && cs.list.find((q) => q.g === p);
+    if (en && en.char) {
+      en.own = true;                               // cast keeps the sit pose
+      const chr = en.char, os = chr.setPose.bind(chr);
+      chr.setPose = (nm, f) => os('sit', f === undefined ? 0.5 : f);
+      os('sit', 0.5);
+    }
+  }
+  const sh = new T.Mesh(cached('watchShadow', () => {
+    const gs = watch.map((w) => { const q = new T.PlaneGeometry(1.5, 1.5); q.rotateX(-Math.PI / 2); q.translate(w[0], 0.03, w[1]); return q; });
+    const m = gs.length === 1 ? gs[0] : mergeGeometries(gs, false);
+    if (gs.length > 1) for (const q of gs) q.dispose();
+    return m;
+  }), new T.MeshBasicMaterial({ map: blobTex(K), transparent: true, depthWrite: false }));
+  g.add(sh);
   return {
     g,
     update(t) {
-      seats[0].rotation.x = Math.sin(t * 1.7) * 0.3;
-      seats[1].rotation.x = Math.sin(t * 1.7 + 2.4) * 0.26;
-      merry.rotation.y = t * 0.7;
-      plank.rotation.z = Math.sin(t * 1.3) * 0.22;
       bunch.rotation.z = Math.sin(t * 1.1) * 0.06;
       bunch.position.y = Math.sin(t * 2.0) * 0.05;
+      flag.rotation.y = Math.sin(t * 1.8) * 0.22;
     },
   };
 }

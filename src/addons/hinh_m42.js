@@ -464,8 +464,47 @@ function neighbour(THREE, x, z, w, hgt, d, v, ry) {
   return g;
 }
 
-// ---- the construction site: textured ground, kerb, brick pile, sand, blobs ----
-function site(THREE, root, keep) {
+// ---- kho tube houses: the real GLB neighbours of the alley (inst = 1 draw per model).
+//      muon missing or a load fails -> the old painted box stands in for that slot. ----
+const KHO_ROW = [
+  ['kho/nha_ong2', -7.4, -16.6, 0.05], ['kho/nha_ong2', 11.9, -17.0, -0.06],
+  ['kho/nha_ong3', 7.6, -16.4, -0.04], ['kho/nha_ong3', -16.6, -17.6, 0.14],
+  ['kho/nha_ong4', -11.8, -16.8, 0.08], ['kho/nha_ong4', 16.8, -17.4, -0.12],
+];
+function khoRow(THREE, root, muon) {
+  // asphalt alley strip behind the site so the houses stand on a street, not on grass
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(36, 14),
+    new THREE.MeshLambertMaterial({ map: tex(THREE, 'alley42', 256, 128, (g, w, h) => {
+      grain(g, w, h, '#5b5852', 2200, 40);
+      g.fillStyle = 'rgba(214,204,176,0.4)';
+      for (let x = 10; x < w - 20; x += 44) g.fillRect(x, h / 2 - 2, 24, 4);   // worn centre line
+      g.fillStyle = 'rgba(150,142,128,0.4)'; g.fillRect(0, 0, w, 4); g.fillRect(0, h - 4, w, 4);
+      g.fillStyle = 'rgba(120,110,96,0.3)';
+      for (let i = 0; i < 26; i++) g.fillRect(Math.random() * w, Math.random() * h, rnd(6, 20), rnd(3, 9));
+    }) }));
+  road.rotation.x = -Math.PI / 2; road.position.set(0, 0.03, -17); root.add(road);
+  const box = (x, z, ry, v) => root.add(neighbour(THREE, x, z, 4.6, rnd(6.4, 10.4), 4.2, v, ry));
+  if (!muon) { KHO_ROW.forEach(([nm, x, z, ry], i) => box(x, z, ry, i % 3)); return; }
+  const byName = {};
+  for (const [nm, x, z, ry] of KHO_ROW) (byName[nm] = byName[nm] || []).push([x, z, ry]);
+  let v = 0;
+  for (const nm in byName) {
+    const slots = byName[nm], vv = v++;
+    muon.inst(nm, slots.length).then((im) => {
+      if (!root.parent) return;
+      if (!im) { for (const [x, z, ry] of slots) box(x, z, ry, vv); return; }
+      const d = new THREE.Object3D();
+      slots.forEach(([x, z, ry], i) => {
+        d.position.set(x, 0, z); d.rotation.set(0, ry, 0); d.scale.set(1, 1, 1); d.updateMatrix();
+        im.set(i, d.matrix);
+      });
+      im.flush(); root.add(im.group);
+    });
+  }
+}
+
+// ---- the construction site: textured ground, kerb, brick pile, kho crates, blobs ----
+function site(THREE, root, muon) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(36, 22),
     new THREE.MeshLambertMaterial({ map: siteTex(THREE) }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = 0.02; root.add(ground);
@@ -482,9 +521,29 @@ function site(THREE, root, keep) {
     o.rotation.y = rnd(-0.12, 0.12);
   });
   root.add(pile);
-  const sand = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.0, 9),
-    new THREE.MeshLambertMaterial({ color: 0xbfa268, map: plasterTex(THREE) }));
-  sand.position.set(-5.2, 0.5, 4.6); root.add(sand);
+  // building materials from the kho: crates, cardboard, tarp-covered piles, rolled sheets
+  if (muon) {
+    const P = [
+      ['kho/thung_giay', 4, -8.4, 4.6, 0.4], ['kho/thung_go', 4, 8.8, 3.4, -0.3],
+      ['kho/thung_xop_ho', 5, 6.4, 5.6, 0.2], ['kho/giay_vun', 2, -5.2, 4.6, 0.1],
+      ['kho/cuon_day', 5, 2.6, 6.4, 0.0],
+    ];
+    for (const [nm, n, x, z, ry] of P) muon.inst(nm, n).then((im) => {
+      if (!im || !root.parent) return;
+      const d = new THREE.Object3D();
+      for (let i = 0; i < n; i++) {
+        d.position.set(x + rnd(-1.9, 1.9), 0, z + rnd(-1.5, 1.5));
+        d.rotation.set(0, ry + rnd(-0.7, 0.7), 0); d.scale.set(1, 1, 1); d.updateMatrix();
+        im.set(i, d.matrix);
+      }
+      im.flush(); root.add(im.group);
+    });
+    muon.get('kho/thang', (m) => {          // the ladder leans by the brick pile
+      if (!m || !root.parent) return;
+      m.traverse((o) => { o.userData.h42keep = true; });   // clone shares the muon cache: never dispose
+      m.position.set(-8.9, 0, 2.4); m.rotation.set(-0.22, 0.55, 0); root.add(m);
+    });
+  }
   // site fence: corrugated panels on the two back corners
   const fenceMat = new THREE.MeshLambertMaterial({ map: tex(THREE, 'fence42', 256, 64, (g, w, h) => {
     for (let x = 0; x < w; x += 8) { const v = 140 + Math.sin(x * 0.8) * 24; g.fillStyle = 'rgb(' + ((v * 1.04) | 0) + ',' + ((v * 0.99) | 0) + ',' + ((v * 0.9) | 0) + ')'; g.fillRect(x, 0, 8, h); }
@@ -501,18 +560,17 @@ function site(THREE, root, keep) {
     const p = [[-5.6, 3.6, 3.4], [-5.2, 4.6, 2.2], [-11.5, -9.4, 4], [11.5, -9.4, 4]][i];
     o.position.set(p[0], 0.045, p[1]); o.scale.set(p[2], 1, p[2] * 0.7);
   }));
-  void keep;
 }
 
 // ---- power poles + sagging wires behind the row ----
 function wires(THREE, root) {
   const poles = [[-15, -8.5], [0, -10.5], [15, -8.5]];
-  root.add(inst(THREE, new THREE.CylinderGeometry(0.12, 0.16, 8, 6),
-    new THREE.MeshLambertMaterial({ color: 0x6f767c }), poles.length, (o, i) => {
+  root.add(inst(THREE, new THREE.CylinderGeometry(0.13, 0.18, 8, 7),
+    new THREE.MeshLambertMaterial({ color: 0x9a948a, map: plasterTex(THREE) }), poles.length, (o, i) => {
       o.position.set(poles[i][0], 4, poles[i][1]);
     }));
   root.add(inst(THREE, new THREE.BoxGeometry(1.6, 0.09, 0.09),
-    new THREE.MeshLambertMaterial({ color: 0x5d666d }), poles.length * 2, (o, i) => {
+    new THREE.MeshLambertMaterial({ color: 0x77716a }), poles.length * 2, (o, i) => {
       const p = poles[(i / 2) | 0];
       o.position.set(p[0], 7.4 + (i % 2) * 0.5, p[1]);
     }));
@@ -586,7 +644,7 @@ function skyline(THREE, root) {
   root.add(birdMesh);
   s.birds = birds; s.birdMesh = birdMesh; s.birdT = -20;
   // dusk band on the horizon: warm gradient, opacity rises with the floor count
-  const band = new THREE.Mesh(new THREE.PlaneGeometry(1000, 130),
+  const band = new THREE.Mesh(new THREE.PlaneGeometry(1900, 150),
     new THREE.MeshBasicMaterial({
       map: tex(THREE, 'dusk', 64, 128, (g, w, h) => {
         const gr = g.createLinearGradient(0, h, 0, 0);
@@ -595,7 +653,7 @@ function skyline(THREE, root) {
       }),
       transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
     }));
-  band.position.set(0, 46, -430); root.add(band);
+  band.position.set(0, 52, -560); root.add(band);
   s.band = band;
   return s;
 }
@@ -870,6 +928,6 @@ function dispose(THREE, root) {
 }
 
 export const HINH42 = {
-  tex, floorUnit, neighbour, site, wires, skyline, craneKit, fx, ambient, dispose,
+  tex, floorUnit, neighbour, khoRow, site, wires, skyline, craneKit, fx, ambient, dispose,
   tonTex, plasterTex, blobTex,
 };

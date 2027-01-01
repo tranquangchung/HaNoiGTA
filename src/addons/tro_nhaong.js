@@ -4,6 +4,7 @@
 // off. The 4th slip brings the house down and building starts again at once. 12 floors win.
 // Phế Lu rides the crane hook all the way up, which is why nobody thought of the stairs.
 import { HINH42 } from './hinh_m42.js';
+import { createMuon } from './muon_xe.js';
 export const FLOORS = 12, MISS_MAX = 2;
 const W = 4, D = 3, FH = 2.2, GAP = 2.9, FIT = 0.24, MISS_AT = W * 0.35;   // floor size, drop height, KHÍT range, slip range (35% of width)
 const PAL = [0xe6d8b8, 0xd98f5a, 0x9fc4b0, 0xc9a3b5, 0x93b4d6, 0xdfc069];
@@ -122,12 +123,11 @@ export function init(st, def, spot, K) {
   let y = 0; try { y = K.ctx.city.groundY(p0.x, p0.z) || 0; } catch (e) { y = 0; }
   st.y = y; st.ry = Math.atan2(cx, cz); st.cx = cx; st.cz = cz;
   const root = st.root = new T.Group(); root.position.set(p0.x, y, p0.z); root.rotation.y = st.ry; K.ctx.scene.add(root);
-  HINH42.site(T, root); HINH42.wires(T, root);
+  st.muon = createMuon(K.ctx);   // kho models: real tube houses, crates, ladder (shared muon cache)
+  HINH42.site(T, root, st.muon); HINH42.wires(T, root);
   st.sky = HINH42.skyline(T, root); st.fx = HINH42.fx(T, root);
-  // the row of tube houses, varied heights, both sides of the site
-  [[-7.3, -6.6, 4.6, 7.6], [7.5, -7.0, 5.0, 6.6], [-11.6, -6.4, 5.2, 6.4], [11.8, -6.8, 4.8, 10.4],
-   [-16.4, -7.6, 5.4, 7.8], [16.6, -8.0, 5.0, 6.2], [-6.8, -11.5, 4.4, 8.4], [7.2, -12.0, 4.6, 9.8]]
-    .forEach(([x, z, w, hh], i) => root.add(HINH42.neighbour(T, x, z, w, hh, 4.2, i, 0)));
+  // the row of tube houses: real GLB neighbours from the kho, painted boxes as fallback
+  HINH42.khoRow(T, root, st.muon);
   // crane mast: yellow box + one instanced rung mesh instead of 22 separate blocks
   root.add(blk(K, 0xd8b23a, 0.6, 44, 0.6, 8.6, 22, -1.2));
   const dummy = new T.Object3D();

@@ -3,8 +3,8 @@
 // (1) một vòng Hồ Gươm theo checkpoint đường thật; (2) chuyển hướng + một vòng
 // Hồ Tây; (3) màn kết tại điểm cuối: màn hình lớn, pháo hoa, vòng quanh máy quay.
 // Rules thuần ở đầu, test được bằng node.
-import { garlands, banners, tayDecor } from './hinh_m22.js';
 import { cam, tha } from './cam_do.js';
+import { garlands, banners, tayDecor, streetLights, startDecor, manChieuFrame } from './hinh_m22.js';
 export const GOAL = 20;
 export const PICK_R = 16;                 // mét — dưới này bấm Space rủ được
 export const MILES = [5, 10, 15, 20];
@@ -388,6 +388,11 @@ function makeCrowd(K, st, spot) {
     const a = Math.random() * 6.28, r = 28 + k * 20;
     placeCluster(K, st, spot.x + Math.cos(a) * r, spot.z + Math.sin(a) * r, 3, k === 0);
   }
+  // VIEC: 2 cluster sát điểm xuất phát (12–17m) — khung hình lúc mới vào không còn trống
+  for (let k = 0; k < 2; k++) {
+    const a = Math.random() * 6.28, r = 12 + k * 5;
+    placeCluster(K, st, spot.x + Math.cos(a) * r, spot.z + Math.sin(a) * r, 4, true);
+  }
   // Hồ Gươm: 6 cluster trên bờ hồ — đông nhất (VIEC r2 §1: ≥12 người sát hai lề đường)
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2 + 0.7;
@@ -704,6 +709,7 @@ function startGiom(K, st, s) {
   // VIEC r2 §2: dây cờ + dây đèn + băng rôn vắt ngang đường; §1: trải dân hai lề
   garlands(K, st, st.circ, { gap: 27 });
   banners(K, st, st.circ, [0.28, 0.52, 0.78]);
+  streetLights(K, st, st.circ, { gap: 34, off: 6.5, y: 3.3, max: 8 });   // VIEC: dây đèn kho dọc Hồ Gươm
   st.lakeP = LK;
   curtainCrowd(K, st);
   K.cue('ĐỦ 20 XE! RA HỒ GƯƠM!', '20 bikes aboard — to Hoan Kiem Lake!', '#ffd166', 3.2, 1.3);
@@ -724,6 +730,7 @@ function startTay(K, st, s) {
   // VIEC r2 §2+§3: dây cờ/dây đèn trên tuyến Hồ Tây + quán nước, xe máy, nhà có cửa sổ sáng
   garlands(K, st, st.circ, { gap: 28 });
   tayDecor(K, st, st.circ, TK);
+  streetLights(K, st, st.circ, { gap: 40, off: 6.5, y: 3.3, max: 6 });   // VIEC: dây đèn kho dọc Hồ Tây
   st.lakeP = TK;
   curtainCrowd(K, st);
   K.cue('LÊN HỒ TÂY!', 'To West Lake!', '#ffd166', 3, 1.3);
@@ -748,7 +755,9 @@ function bigScreen(K) {
   const scr = new T.Mesh(new T.PlaneGeometry(11, 3.2), new T.MeshBasicMaterial({ map: tex }));
   scr.position.y = 9.2; g.add(scr);   // cao hơn tán cây phố: l12 cho thấy màn ở 5.4 bị lá che
   const pm = new T.MeshLambertMaterial({ color: 0x555a63 });
-  for (const sx of [-4.6, 4.6]) { const p = new T.Mesh(new T.CylinderGeometry(0.12, 0.15, 9.2, 8), pm); p.position.set(sx, 4.6, 0); g.add(p); }
+  const poles = [];
+  for (const sx of [-4.6, 4.6]) { const p = new T.Mesh(new T.CylinderGeometry(0.12, 0.15, 9.2, 8), pm); p.position.set(sx, 4.6, 0); poles.push(p); g.add(p); }
+  g.userData.scr = scr; g.userData.poles = poles;   // VIEC: màn kho thay cột + màn trôi
   return g;
 }
 // hết vòng Hồ Tây → finale tại điểm cuối: màn hình lớn, pháo hoa, máy quay vòng quanh
@@ -788,6 +797,18 @@ function startFinale(K, st, s) {
     st.screen.position.set(sc.x, groundAt(K, sc.x, sc.z), sc.z);
     st.screen.rotation.y = Math.atan2(fp.x - sc.x, fp.z - sc.z);       // hướng về điểm cuối
     K.ctx.scene.add(st.screen); st.mine.push(st.screen);
+    // VIEC: màn chiếu kho (kho/man_chieu) thay 2 cột sắt + màn trôi nổi — chữ
+    // tỉ số giữ nguyên văn, dán lên mặt trước màn kho; load lỗi → giữ màn cũ.
+    manChieuFrame(K, st.screen, 15, (c2, bb) => {
+      if (!c2 || !st.screen || !st.screen.parent) return;
+      const TT = K.THREE;
+      for (const p of st.screen.userData.poles || []) p.visible = false;
+      const scr = st.screen.userData.scr; if (!scr) return;
+      scr.geometry.dispose();
+      const w = (bb.max.x - bb.min.x) * 0.88, hh = bb.max.y - bb.min.y;
+      scr.geometry = new TT.PlaneGeometry(w, w / 3.44);
+      scr.position.set(0, hh * 0.55, bb.max.z + 0.06);
+    });
     // máy quay nhìn vào điểm giữa người chơi và màn hình: cả hai nằm trong khung suốt cú lượn
     const mx = (fp.x + sc.x) / 2, mz = (fp.z + sc.z) / 2;
     st.finM = { x: mx, y: groundAt(K, mx, mz) + 7, z: mz };   // giữa người (~1m) và tâm màn (13.8m)
@@ -885,6 +906,7 @@ export function init(st, def, spot, K) {
   makeCrowd(K, st, spot);
   st.circ0 = circuit(K, { x: 0, z: 0, rx: 250, rz: 210 }, { x: spot.x, z: spot.z });
   flagDecor(K, st, spot, st.tayP);
+  startDecor(K, st, spot);   // VIEC: cổng cờ + quán sáng đèn + trống/xoong nồi ngay điểm xuất phát
 }
 export function tick(h, st, def, K) {
   if (st.over) return;

@@ -9,6 +9,7 @@
 // Ngoại lệ cho nhiệm vụ 20: luật minesweeper tách riêng trong tro_matphuc.js (test được bằng node).
 import { troMatphuc } from './tro_matphuc.js';
 import { troHungdo } from './tro_hungdo.js';
+import { HINH16 } from './hinh_ch4m16.js';
 
 // ------------------------------------------------------------------ shared props
 let SH = null;
@@ -161,18 +162,25 @@ function initFridge(st, def, spot, K) {
   st.lastImp = (K.ctx.state && K.ctx.state.impact) ? K.ctx.state.impact.t : -1;
   st.dest = K.resolveSpot('hangbo');
   st.nhan = K.receiver ? K.receiver(st.dest, 'Chú mua tủ', 0x7d8f6a) : null;
-  // Tủ lạnh 80 cân: khối xám + tay nắm + dây chằng "dây phơi quần áo".
-  const cab = new K.THREE.Group();
-  cab.add(blk(K, 0xb8bcc4, 0.78, 1.12, 0.56, 0, 0.56, 0));
-  cab.add(blk(K, 0x9aa0aa, 0.7, 0.5, 0.06, 0, 0.82, 0.29));
-  cab.add(blk(K, 0x9aa0aa, 0.7, 0.5, 0.06, 0, 0.28, 0.29));
-  cab.add(blk(K, 0x565b64, 0.06, 0.3, 0.06, 0.26, 0.62, 0.31));
-  cab.add(blk(K, 0xd9c9a3, 0.84, 0.05, 0.6, 0, 0.62, 0)); // dây chằng
+  // Tủ lạnh 80 cân (VIEC kho_ch4m16): HINH16.cargo — dolly gỗ 4 bánh, thân enamel
+  // có đường cửa/tay nắm/rỉ sét, hai dây chằng; model kho tu_lanh thay dần khi nạp.
+  const cab = HINH16.cargo(K);
   const p0 = K.dryPoint(spot.x + 4, spot.z + 2);
   cab.position.set(p0.x, groundAt(K, p0.x, p0.z), p0.z);
   K.ctx.scene.add(cab);
   st.mine.push(cab);
   st.cargo = cab;
+  // Cửa hàng đồ cũ ở điểm đầu + đống đồ cũ ở điểm trả: chỗ trước từng là
+  // cỏ trơn/hetat trống trơn. Đặt giữa bờ và xe, lệch ngang 4.5 m để máy
+  // quay từ bờ nhìn ra một khung thấy cả xe lẫn cửa hàng.
+  const dir = HINH16.landDir(K, p0);
+  const shop = HINH16.shop(K, p0.x + dir.x * 3.0 - dir.z * 4.5, p0.z + dir.z * 3.0 + dir.x * 4.5, p0.x, p0.z);
+  K.ctx.scene.add(shop);
+  st.mine.push(shop);
+  const pd = K.dryPoint(st.dest.x + 1.8, st.dest.z + 1.2);
+  const pileG = HINH16.pile(K, pd.x, pd.z);
+  K.ctx.scene.add(pileG);
+  st.mine.push(pileG);
   st.parked = K.makeParkedScooter(K.KIT.scooter[0]);
   K.addProp(st.parked, p0.x + 1.4, p0.z + 0.4);
   K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 22 }]);
@@ -370,6 +378,7 @@ function hudPigs(st, def, en) {
 function endRide(st, def, K) {
   rideDetach(K, st); // gỡ hàng khỏi xe (nếu đang gắn)
   if (st.giao) unprop(st.cargo);
+  HINH16.release(K, st); // dispose geometry riêng của HINH16 trước khi clearMine
   clearMine(st);
   if (st.pigs) for (const p of st.pigs) unprop(p);
   if (st.dog) unprop(st.dog);
