@@ -75,6 +75,8 @@ HELP = r"""
       const p1 = PILOT.pos();
       return Math.hypot(p1.x - p0.x, p1.z - p0.z); },
     camD: () => { const s = GH.player.state; return GH.camera ? Math.hypot(GH.camera.position.x - s.x, GH.camera.position.z - s.z) : -1; },
+    bike: () => { const v = GH.startVehicle; if (!v || !v.state) return null;
+      return { x: v.state.x, z: v.state.z, p: !!(v.group && v.group.parent) }; },
     toastHas: (t) => PILOT.trace.some((x) => x.indexOf(t) >= 0),
   };
 })();
@@ -98,6 +100,7 @@ async def boot(g):
         check('boot/keoco-mounted', False, 'phase=%s' % ph); return False
     check('boot/keoco-mounted', True)
     check('boot/on-foot', await g.js("!!GH.player.state.onFoot"))
+    await g.js("window.__bh = window.KCH.bike()")   # vị trí xe lúc mount (bài test trả xe)
     return True
 
 async def play_until(g, bad, max_sim=200, chunk=30):
@@ -133,16 +136,20 @@ async def scen_win(g):
     if not await boot(g): return
     won, sim = await play_until(g, False)
     check('win/mission-done', won, 'sim=%.0f' % sim)
-    check('win/round-toast', await g.js("window.KCH.toastHas('TA THẮNG')"))
+    check('win/round-toast', await g.js("window.KCH.toastHas('mình thắng')"))
     log = json.loads(await g.js("JSON.stringify(window.kcLog)"))
     check('win/log', bool(log), (log[-1] if log else 'no-log'))
+    bk = json.loads(await g.js("JSON.stringify({bh:window.__bh,sv:window.KCH.bike()})"))
+    bh, sv = bk.get('bh'), bk.get('sv')
+    ok = bool(bh and sv and sv['p'] and abs(sv['x'] - bh['x']) < 0.5 and abs(sv['z'] - bh['z']) < 0.5)
+    check('win/bike-home', ok, 'bh=%s sv=%s' % (bh, sv))   # xe thật về chỗ cũ, còn trong scene (lên đi được, không nhân đôi)
     await restore_checks(g, 'win')
 
 async def scen_lose(g):
     if not await boot(g): return
     r = await mash_until_replay(g)
     check('lose/replayed', r >= 1, 'replays=%s' % r)
-    check('lose/toast', await g.js("window.KCH.toastHas('Thua rồi! Đấu lại từ đầu.')"))
+    check('lose/toast', await g.js("window.KCH.toastHas('Nghỉ tay một tí')"))
     j = await info_j(g)
     check('lose/mission-alive', j['cur'] and not j['done'], j['ph'])
     check('lose/still-keoco', await g.js("window.KCH.mounted()"))
@@ -178,6 +185,21 @@ async def scen_abort(g):
     await g.js("window.KCH.tick(60)")
     await restore_checks(g, 'abort')
 
+async def scen_idle(g):
+    if not await boot(g): return
+    # VIEC: máy KHÔNG bấm gì trong 60s ở đoạn thử -> không bao giờ thua, ở nguyên tut
+    for _ in range(10):
+        await g.js("window.KCH.tick(360)")
+    r = await g.js("(()=>{const G=window.KCH.G();return JSON.stringify({ph:G?G.phase:'none',tutN:G?G.tutN:-1});})()")
+    j = json.loads(r)
+    check('idle/still-tut', j['ph'] == 'tut' and j['tutN'] == 0, r)
+    j2 = await info_j(g)
+    check('idle/mission-alive', j2['cur'] and not j2['done'], j2['ph'])
+    check('idle/no-lose-toast', not (await g.js("window.KCH.toastHas('Nghỉ tay')")))
+    check('idle/still-keoco', await g.js("window.KCH.mounted()"))
+    await g.js("GH.story.giveUp(); window.KCH.tick(60)")
+    await restore_checks(g, 'idle')
+
 async def snap(g, n):
     await g.js('window.__snapRender()'); await asyncio.sleep(0.8); await g.shot(n); await g.js('window.__renderOff()')
     print('KQ', n, flush=True)
@@ -187,6 +209,8 @@ async def until(g, e, n=3600):
 
 async def scen_shots(g):
     if not await boot(g): return
+    # VIEC: ảnh ĐOẠN THỬ ngay khi vào trận — 2 phím ← → khổng lồ + chữ hướng dẫn
+    await snap(g, 'keoco_0_tut')
     print('KQ 1_kéo', await until(g, "G.phase==='pull'&&G.combo>=2&&G.x>0.15")); await snap(g, 'keoco_1_ken')
     # bot chuẩn thắng quá nhanh (<~12s) nên hiệp có thể hết trước cú 'Hò dô!' đầu
     # (2.5–4.5s) -> tạm thay policy bằng bản "đứng trụ" (không bấm, chỉ giữ ↓ khi bị
@@ -196,11 +220,14 @@ async def scen_shots(g):
                "if(G.phase!=='pull'){PILOT.relAll();return;}PILOT.hold('ArrowDown',!!G.shout.on);};1")
     print('KQ 2_don', await until(g, "G.shout.on")); await snap(g, 'keoco_2_don')
     await g.js("PILOT.policy.ch1_keoco=window.__kcGood;1")
-    print('KQ 3_nga', await until(g, "G.phase==='matchEnd'"))
+    # VIEC: ảnh THẮNG — lúc hết hiệp ta thắng, toast 'Hiệp N: mình thắng!' còn trên màn
+    print('KQ 3_thang', await until(g, "G.phase==='end'&&G.myW>G.opW"))
+    await snap(g, 'keoco_3_thang')
+    print('KQ 4_nga', await until(g, "G.phase==='matchEnd'"))
     # snapRender không tới sim: nhích ~0.75s để animation ngã ngồi bệt chạy được
     # (vẫn trong cửa sổ winT 2.2s trước khi succeed dọn sân)
     await g.js("window.KCH.play(0.75,false)")
-    await snap(g, 'keoco_3_nga')
+    await snap(g, 'keoco_4_nga')
     # thắng nốt -> nhiệm vụ xong, dọn sạch
     await g.js("window.KCH.play(30,false)")
     j = await info_j(g)
@@ -208,7 +235,7 @@ async def scen_shots(g):
     await restore_checks(g, 'shots')
 
 async def run(g):
-    scens = ['win', 'lose', 'replay', 'abort', 'shots'] if SCEN == 'all' else [SCEN]
+    scens = ['win', 'lose', 'replay', 'abort', 'idle', 'shots'] if SCEN == 'all' else [SCEN]
     for s in scens:
         t0 = time.time()
         print('=== SCEN %s' % s, flush=True)

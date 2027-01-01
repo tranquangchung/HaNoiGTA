@@ -36,7 +36,8 @@ pol.ch1_batga = (c, o) => {
 };
 pol.ch1_keoco = (c, o) => {
   const kc = c.st && c.st.kc, G = kc && kc.G; if (!G) return;
-  if (G.phase !== 'pull') { kcT = 0; kcNext = 0; kcKey = 'L'; P.relAll(); return; }
+  // 'tut': bot phải bấm đủ 6 lần để vào đếm 3-2-1-KÉO (đứng im = chờ vô hạn)
+  if (G.phase !== 'pull' && G.phase !== 'tut') { kcT = 0; kcNext = 0; kcKey = 'L'; P.relAll(); return; }
   const rate = o.bad ? 1.3 : 5;
   kcT += 1 / 60;
   if (kcT >= kcNext) {

@@ -186,32 +186,36 @@ const CH1 = {
         spot: 'hangda',
       },
       intro: [
-        { sp: 'Chú bảo vệ', vi: 'Minh ơi, xe cháu đỗ đè vạch trắng, công an sắp cẩu kìa!' },
-        { sp: 'Anh Phong', vi: 'Đè vạch trắng, cẩu!' },
-        { sp: 'Minh', vi: 'Em mới đỗ có năm phút!' },
-        { sp: 'Anh Phong', vi: 'Đội anh đang thiếu đối thủ kéo co. Thắng thì anh tha xe!' },
+        { sp: 'Chú bảo vệ', vi: 'Minh ơi, xe cháu đỗ dưới lòng đường, công an đang buộc dây kéo đi kìa!', en: 'Minh! Your bike is parked in the middle of the road — the police are tying a rope to drag it away!' },
+        { sp: 'Anh Phong', vi: 'Xe này đỗ sai chỗ, anh đưa về phường.', en: 'This bike is parked in the wrong spot. It is going to the precinct.' },
+        { sp: 'Minh', vi: 'Em có mỗi cái xe để chạy Grap, anh tha em lần này với!', en: 'This is the only bike I have for my Grap job — please let me off this once!' },
+        { sp: 'Anh Phong', vi: 'Mai đội anh thi kéo co mà chưa ai chịu tập cùng. Dây đây, xe đây, kéo được về bên em thì anh trả.', en: 'My team has a tug-of-war match tomorrow and nobody wants to practice. Rope here, bike here — drag it to your side and it is yours.' },
+        { sp: 'Minh', vi: 'Bốn anh công an với một mình em á?', en: 'Four police officers against me alone?' },
+        { sp: 'Béo', vi: 'Có tao đây! Sáng nay tao ăn hai bát phở rồi.', en: 'I am here! I already had two bowls of pho this morning.' },
       ],
       objective: {
-        vi: 'Bấm ← → đổi qua đổi lại thật nhanh để kéo. Thắng 2 trong 3 hiệp.',
-        en: 'Tap ← → back and forth as fast as you can to pull. Win 2 of 3 rounds.',
+        vi: 'Kéo xe về vạch xanh: bấm lần lượt ← → ← →, càng nhanh càng khỏe. Thắng 2 trong 3 hiệp.',
+        en: 'Drag the bike to the green line: tap ← → ← → in turn, faster is stronger. Win 2 of 3 rounds.',
       },
-      // lần gặp đầu tiên với anh Phong — thắng thì được tha xe, thua thì đấu lại
+      // lần gặp đầu tiên với anh Phong — thắng thì được trả xe, thua thì kéo lại
       success: [
-        { sp: 'Anh Phong', vi: 'Thôi, tha xe! Nhưng anh nhớ mặt em rồi đấy.' },
+        { sp: 'Anh Phong', vi: 'Chịu rồi. Xe đây, lần sau đỗ vào chỗ có vạch kẻ nhé.', en: 'You win. Here is the bike — next time park where the lines are painted.' },
+        { sp: 'Béo', vi: 'Mai anh thi, bọn em ra cổ vũ!', en: 'You are playing tomorrow — we will come and cheer!' },
       ],
       fail: [
-        { sp: '', vi: 'Thua kéo co. Chú bảo vệ thì thào: "Bạn ơi... công an cẩu xe kìa."' },
+        { sp: 'Chú bảo vệ', vi: 'Nghỉ tay một tí rồi kéo lại, xe vẫn còn kia kìa!', en: 'Rest a bit then pull again — the bike is still right there!' },
       ],
       joke: '',
       // 📒: ghi hồ sơ anh Phong khi xong nhiệm vụ (story.js ghi qua hosoVi/hosoEn)
-      hosoVi: 'Đỗ xe đè vạch trắng, được tha vì kéo co giỏi',
-      hosoEn: 'Parked over the white line; released for winning the tug of war',
+      hosoVi: 'Đỗ xe dưới lòng đường, được trả xe vì kéo co giỏi',
+      hosoEn: 'Parked on the roadway; got the bike back for winning the tug of war',
       captions: [
         {
-          text: 'Kéo co thắng công an phường. Xe còn, tay thì không nhấc nổi.',
+          text: 'Đỗ xe sai chỗ, phải kéo co với bốn anh công an để lấy xe về. Lấy được xe, mất hai cái tay.',
+          en: 'Parked in the wrong spot, had to tug-of-war four police officers to win my bike back. Got the bike, lost both arms.',
           comments: [
-            { user: '@anhPhong_CSKV', text: 'lần sau đỗ xe cho đúng' },
-            { user: '@beo_tahien', text: 'tao kéo chính đấy nhé' },
+            { user: '@anhPhong_CSKV', text: 'mai thi thật, hôm nay coi như khởi động', en: 'the real match is tomorrow — today was just a warm-up' },
+            { user: '@beo_tahien', text: 'một nửa công là của tao nhé', en: 'half the work was mine, you know' },
           ],
         },
       ],

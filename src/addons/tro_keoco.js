@@ -1,22 +1,30 @@
 // tro_keoco.js — minigame "Kéo co với công an phường" (nhiệm vụ ch1m4).
-// 1 file, 0 import: lõi kéo co thuần (giữ được replays) + mount 3D + glue story.
+// 1 file, 1 dynamic import (muon_xe — model kho): lõi kéo co thuần (giữ được
+// replays) + mount 3D + glue story. Dynamic import để bài thử lõi chạy trong node.
 //
-// Luật — MỘT quy tắc bấm duy nhất (bỏ hết nhịp trống / trượt chân / phím ↓):
-//  - Kéo co 4 đấu 4: đội ta (Minh, Béo, Còi, chú bảo vệ) gặp anh Phong + 3 CSGT.
-//  - Bấm ← → đổi qua đổi lại thật nhanh. Mỗi lần bấm KHÁC phím lần trước =
-//    một cú giật dây về phía ta (+PULL_W). Bấm TRÙNG phím cũ = không tính,
-//    KHÔNG phạt. Bắt đầu bằng phím nào cũng được.
-//  - Đối thủ kéo đều mỗi giây (opp). Hết 16s: bên x lớn hơn thắng hiệp.
-//  - Thỉnh thoảng đối thủ hô "Hò dô!" kéo mạnh hơn SHOUT_F lần trong 1s cho có
-//    kịch tính: chỉ là hình + tiếng + nơ đỏ nhích, KHÔNG có phím riêng.
+// Luật — MỘT quy tắc bấm duy nhất, DẠY CHƠI NGAY TRONG TRÒ (chủ game không hiểu
+// cách chơi với lời thoại cũ => làm lại theo VIEC):
+//  - Kéo co 4 đấu 4 quanh CÁI XE MÁY của Minh buộc giữa dây (thay nơ đỏ).
+//    Đội ta ở s>0 (màn hình TRÁI, vạch XANH "XE CỦA MINH"), công an ở s<0
+//    (màn hình PHẢI, vạch VÀNG "VỀ PHƯỜNG"). Xe trượt theo dây, qua vạch nào
+//    bên đó thắng hiệp (|x| >= WIN_X).
+//  - Bấm ← → đổi qua đổi lại. Mỗi lần bấm KHÁC phím lần trước = một cú giật
+//    (+PULL_W). Bấm TRÙNG phím cũ = phím kia nháy báo, KHÔNG phạt. Bắt đầu bằng
+//    phím nào cũng được.
+//  - Trước hiệp 1 có ĐOẠN THỬ (phase 'tut'): công an cầm dây chưa kéo, bấm đúng
+//    6 lần => đếm 3,2,1,KÉO (phase 'count') => vào hiệp 1. Không bấm thì cứ chờ,
+//    KHÔNG bao giờ thua. Đấu lại (replayGame) bỏ qua đoạn thử.
+//  - Đối thủ kéo đều mỗi giây (opp). Hết 16s: bên x lớn hơn (xe nghiêng về bên
+//    đó) thắng hiệp. Thỉnh thoảng hô "Hò dô!" kéo mạnh hơn SHOUT_F lần trong 1s.
 //  - Thắng 2/3 hiệp. Thua trận => đấu lại từ đầu (glue), không fail nhiệm vụ.
-// Cân bằng (bảng thật in bởi tools/keoco_core_test.mjs): 3,5 lần/s thắng hiệp
-// 1; 4 lần/s thắng hiệp 2; 4,5 lần/s thắng hiệp 3; 6 lần/s thắng mọi hiệp trong
-// 5–8s; 2–3 lần/s thua; đứng im thua sau ~6–8s.
+// Cân bằng (bảng thật in bởi tools/keoco_core_test.mjs): 3 lần/s thắng hiệp 1;
+// 3,5 lần/s thắng hiệp 2; 4 lần/s thắng hiệp 3; 6 lần/s thắng mọi hiệp trong
+// 5–9s; 2 lần/s không thắng hiệp nào; 3 lần/s thua hiệp 2-3; đứng im thua.
 //
 // Giao ước CHUNG_TRO: không vay hình/sound addon khác; trống tự tạo bằng
 // AudioContext (như tro_nemdep); người chơi dùng K.realPerson (story_cast).
-// Toạ độ cục bộ: s = dọc dây (ta ở s<0, bạn ở s>0), lat = ngang (camera ở lat+).
+// Toạ độ cục bộ: s = dọc dây (ta ở s>0 = màn hình trái, bạn ở s<0), lat = ngang
+// (camera ở lat+; màn hình phải = −s nên đội ta đứng s>0 theo yêu cầu VIEC).
 // Lõi không chạm DOM/THREE — chỉ số, chạy được cả trong node (smoke test).
 
 export function mulberry32(a) {
@@ -33,9 +41,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // thông số theo hiệp: đối thủ kéo đều, hiệp sau khỏe hơn một chút.
 // x > 0 = lệch về phía ta. Mỗi cú giật hợp lệ +PULL_W; đối thủ kéo -opp mỗi giây.
 const ROUND_P = {
-  1: { limit: 16, opp: 0.155 },
-  2: { limit: 16, opp: 0.160 },
-  3: { limit: 16, opp: 0.165 },
+  1: { limit: 16, opp: 0.13 },   // 3 lần/s đủ thắng (VIEC: hiệp 1 dễ)
+  2: { limit: 16, opp: 0.155 },  // cần 3,5 lần/s
+  3: { limit: 16, opp: 0.18 },   // cần 4 lần/s
 };
 const WIN_X = 1.0;        // lệch đủ xa => hết hiệp
 const PULL_W = 0.05;      // mỗi cú giật hợp lệ (đơn vị x)
@@ -46,18 +54,18 @@ export function newGame(seed) {
   const G = {
     seed: seed | 0, replays: 0, rnd: null,
     round: 1, myW: 0, opW: 0,
-    phase: 'ready',      // ready | pull | end | matchEnd
+    phase: 'tut',        // tut | count | pull | end | matchEnd
     t: 0, x: 0, combo: 0,
+    tutN: 0, tutNeed: 6, countN: 3,   // đoạn thử: bấm đúng 6 lần => đếm 3,2,1,KÉO
     lastPress: -9, lastKey: null,
     shout: { on: false, t: 0, dur: 0, next: 0 },
-    limit: 16, opp: 0.155,
+    limit: ROUND_P[1].limit, opp: ROUND_P[1].opp,
     winBy: null,         // kết quả trận: 'us' | 'them'
     events: [],
     // trường di sản (test cũ đọc): không còn vai trò trong luật mới
     beatT: 0, beatN: 0, want: 'L', stun: 0, dn: false,
   };
   G.rnd = mulberry32(G.seed);
-  applyRound(G);
   return G;
 }
 
@@ -71,11 +79,22 @@ function applyRound(G) {
 }
 
 // MỘT quy tắc: bấm khác phím lần trước = một cú giật về phía ta.
-// Bấm trùng phím = không tính, không phạt. Bắt đầu bằng phím nào cũng được.
+// Bấm trùng phím = sự kiện 'wrong' (phím cần bấm nháy báo), không tính, không phạt.
+// Trong đoạn thử 'tut': bấm đúng 6 lần liên tiếp => đếm ngược rồi vào hiệp 1.
 export function press(G, key) {
-  if (G.phase !== 'pull') return;
   if (key !== 'L' && key !== 'R') return;
-  if (G.lastKey === key) return;
+  if (G.phase === 'tut') {
+    if (G.lastKey === key) { G.events.push({ k: 'wrong', key }); return; }
+    G.lastKey = key; G.tutN++;
+    G.events.push({ k: 'tut', n: G.tutN, key });
+    if (G.tutN >= G.tutNeed) {
+      G.phase = 'count'; G.t = 0; G.countN = 3; G.lastKey = null;
+      G.events.push({ k: 'count', n: 3 });
+    }
+    return;
+  }
+  if (G.phase !== 'pull') return;
+  if (G.lastKey === key) { G.events.push({ k: 'wrong', key }); return; }
   G.lastKey = key; G.lastPress = G.t; G.combo++;
   G.x = clamp(G.x + PULL_W, -1.6, 1.6);
   G.events.push({ k: 'pull', n: G.combo, key });
@@ -123,12 +142,21 @@ export function setRound(G, r) { G.round = clamp(r | 0, 1, 3); applyRound(G); }
 // dt bất kỳ; ghi đè mảng events của bước này (glue tự đọc và xoá)
 export function stepGame(G, dt) {
   G.events.length = 0;
+  if (G.phase === 'count') { // đếm 3, 2, 1 rồi KÉO (3s); không bấm gì cũng không sao
+    G.t += dt;
+    if (G.t >= 1) {
+      G.t -= 1;
+      if (G.countN > 1) { G.countN--; G.events.push({ k: 'count', n: G.countN }); }
+      else { G.events.push({ k: 'go' }); applyRound(G); }
+    }
+    return G.events;
+  }
   if (G.phase === 'end') { // nghỉ giữa các hiệp ~1.6s rồi tự vào hiệp sau
     G.t += dt;
     if (G.t > 1.6) { G.round++; applyRound(G); }
     return G.events;
   }
-  if (G.phase !== 'pull') return G.events;
+  if (G.phase !== 'pull') return G.events; // 'tut': không đồng hồ, không thua — cứ chờ bấm
   G.t += dt;
   // đối thủ thỉnh thoảng hô "Hò dô!": kéo mạnh hơn một chút trong 1s (chỉ hình + tiếng)
   const sh = G.shout;
@@ -157,8 +185,9 @@ export function kcLog(G) {
 // ====================== MOUNT 3D (chỉ chạy trong trình duyệt) ======================
 // Toạ độ cục bộ (thân root): x = lat (về phía máy quay), z = s (dọc dây).
 // _slot[0] phía ta là Minh (người chơi thật, mount teleport vào); còn lại opts.ours.
-export const OUR_SLOTS = [-1.0, -1.9, -2.8, -3.7];
-export const OPP_SLOTS = [1.0, 1.9, 2.8, 3.7];
+// Màn hình phải = −s (camera nhìn từ lat+): đội ta s>0 => màn hình TRÁI (theo VIEC).
+export const OUR_SLOTS = [1.0, 1.9, 2.8, 3.7];
+export const OPP_SLOTS = [-1.0, -1.9, -2.8, -3.7];
 const PLAT = -0.32;       // người đứng lùi sau dây 0.28–0.35m (XA phía máy quay):
                           // dây nằm NGOÀI bụng, máy quay thấy dây liền một mạch
 const ROPE_Y = 1.12;      // dây ngang hông~bụng (cũ 0.85 ngang gối, 1.06 vẫn thấp
@@ -208,24 +237,54 @@ export function mount(K, opts) {
   // KHÔNG gắn DirectionalLight/HemisphereLight riêng: đèn phụ làm máy yếu giật
   // khung; ánh sáng của cảnh sẵn đủ sáng.
 
-  // overlay DOM: tỉ số + bảng phím NHỎ sát mép dưới, chỉ ← → (phím vừa bấm sáng lên)
+  // overlay DOM (VIEC: dạy chơi ngay trong trò) — đúng 2 khối, bỏ mọi thanh/số khác:
+  //  1) elTop trên giữa: MỘT thanh, chấm hình XE MÁY chạy giữa vạch xanh (trái,
+  //     phía ta) và vạch vàng (phải, công an) + đồng hồ đếm giờ của hiệp.
+  //  2) elInstr dưới giữa: chữ hướng dẫn + 2 phím ← → VÔ CÙNG to; phím CẦN BẤM
+  //     TIẾP THEO sáng + nhún, phím vừa bấm đúng nhấp sáng 0.3s, bấm sai phím
+  //     (trùng phím cũ) => phím cần bấm nháy đỏ 0.6s, không phạt.
   const domSt = 'position:fixed;left:50%;transform:translateX(-50%);pointer-events:none;' +
     'font:700 13px system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000;' +
-    'background:rgba(8,10,20,.55);border:1px solid rgba(255,255,255,.22);border-radius:9px;' +
-    'padding:4px 12px;z-index:46;white-space:nowrap;display:none;text-align:center;';
+    'z-index:46;white-space:nowrap;text-align:center;';
+  const panelSt = domSt + 'background:rgba(8,10,20,.55);border:1px solid rgba(255,255,255,.22);border-radius:9px;padding:4px 12px;';
+  // thanh trên: canvas 420x34 — đường ray, 2 vạch đích, chấm xe, số giây
+  const elTop = document.createElement('div');
+  elTop.id = 'kcTop';
+  elTop.style.cssText = panelSt + 'top:10px;display:none;padding:3px 8px;';
+  const cvTop = document.createElement('canvas');
+  cvTop.width = 420; cvTop.height = 34;
+  cvTop.style.cssText = 'width:420px;height:34px;display:block;';
+  elTop.append(cvTop);
+  document.body.appendChild(elTop);
+  const topC = cvTop.getContext('2d');
+  // chấm hình xe máy vẽ sẵn (44x26): 2 bánh + khung + ghi đông, đầu xe hướng TRÁI
+  // (xe bị kéo về phía vạch xanh bên trái khi ta thắng)
+  const cvBike = document.createElement('canvas');
+  cvBike.width = 44; cvBike.height = 26;
+  const bc = cvBike.getContext('2d');
+  bc.strokeStyle = '#fff'; bc.lineWidth = 2.4;
+  bc.beginPath(); bc.arc(9, 18, 5.4, 0, 7); bc.stroke();          // bánh trước (trái)
+  bc.beginPath(); bc.arc(35, 18, 5.4, 0, 7); bc.stroke();         // bánh sau (phải)
+  bc.beginPath(); bc.moveTo(9, 18); bc.lineTo(17, 9); bc.lineTo(29, 9); bc.lineTo(35, 18); bc.stroke();
+  bc.beginPath(); bc.moveTo(13, 12); bc.lineTo(8, 5); bc.stroke(); // ghi đông
+  bc.fillStyle = '#fff'; bc.fillRect(18, 5.5, 10, 3.4);            // yên
+  // chữ + 2 phím lớn dưới màn hình
   const elInstr = document.createElement('div');
   elInstr.id = 'kcInstr';
-  elInstr.style.cssText = domSt + 'bottom:6px;';
-  const elScore = document.createElement('div');
-  elScore.style.cssText = 'margin-bottom:3px;';
+  elInstr.style.cssText = domSt + 'bottom:16px;display:none;';
+  const elTut = document.createElement('div');
+  elTut.textContent = 'Bấm lần lượt ← rồi →';   // nguyên văn VIEC (đoạn thử trước hiệp 1)
+  elTut.style.cssText = 'margin-bottom:8px;font-size:22px;color:#ffd166;background:rgba(8,10,20,.7);border-radius:9px;padding:6px 18px;display:none;';
   const keysEl = document.createElement('div'), caps = {};
-  keysEl.style.cssText = 'display:flex;gap:10px;justify-content:center;';
+  keysEl.style.cssText = 'display:flex;gap:20px;justify-content:center;';
   for (const [n, t] of [['L', '←'], ['R', '→']]) {
     const c = caps[n] = document.createElement('div'); c.textContent = t;
-    c.style.cssText = 'width:44px;height:34px;line-height:30px;font-size:20px;border-radius:8px;border:2px solid #8fa0c8;background:#1c2646;box-sizing:border-box;opacity:.6;';
+    c.style.cssText = 'width:88px;height:62px;line-height:56px;font-size:36px;border-radius:12px;' +
+      'border:3px solid #54608a;background:#1c2646;box-sizing:border-box;opacity:.4;' +
+      'box-shadow:0 3px 10px rgba(0,0,0,.5);';
     keysEl.append(c);
   }
-  elInstr.append(elScore, keysEl);
+  elInstr.append(elTut, keysEl);
   document.body.appendChild(elInstr);
 
   const lam = (c) => new T.MeshLambertMaterial({ color: c });
@@ -236,12 +295,34 @@ export function mount(K, opts) {
     (parent || root).add(m); return m;
   };
 
-  // dải sân + vạch sơn hai bên + vạch giữa
+  // dải sân + vạch sơn hai đầu + 2 vạch đích (VIEC): XANH phía ta (s>0, màn hình
+  // trái) chữ "XE CỦA MINH", VÀNG phía công an (s<0, màn hình phải) chữ "VỀ
+  // PHƯỜNG". Xe (buộc giữa dây) trượt qua vạch nào => bên đó thắng hiệp.
   mesh(new T.BoxGeometry(3.4, 0.05, 9.4 * k), lam(0x565c64), 0, 0.025, 0);
   const lineM = lam(0xf0efe8);
   mesh(new T.BoxGeometry(3.4, 0.06, 0.16), lineM, 0, 0.03, -4.3 * k);
   mesh(new T.BoxGeometry(3.4, 0.06, 0.16), lineM, 0, 0.03, 4.3 * k);
-  mesh(new T.BoxGeometry(3.4, 0.06, 0.1), lam(0xffd166), 0, 0.03, 0);
+  const WIN_S = 1.15 * k;   // = WIN_X * 1.15k: khớp đúng vị trí x trong lõi
+  mesh(new T.BoxGeometry(3.4, 0.06, 0.12), lam(0x3ddc6a), 0, 0.032, WIN_S);
+  mesh(new T.BoxGeometry(3.4, 0.06, 0.12), lam(0xffd166), 0, 0.032, -WIN_S);
+  // chữ trên đất: canvas phẳng nằm ngang, chữ chạy dọc màn hình (local x =>
+  // root −z = màn hình phải), đọc được từ vị trí camera. Đặt lệch về phía
+  // vạch của mình để không che giữa sân nơi xe nằm.
+  const groundText = (txt, col, s) => {
+    const cvT = document.createElement('canvas'); cvT.width = 512; cvT.height = 160;
+    const g2 = cvT.getContext('2d');
+    g2.fillStyle = col; g2.font = '700 64px system-ui, sans-serif';
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.fillText(txt, 256, 84);
+    const tx = track(new T.CanvasTexture(cvT)); tx.colorSpace = T.SRGBColorSpace;
+    const m = track(new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false }));
+    const p = new T.Mesh(track(new T.PlaneGeometry(1.5, 0.47)), m);
+    p.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+    p.position.set(1.05, 0.062, s);
+    root.add(p);
+  };
+  groundText('XE CỦA MINH', '#8dffab', WIN_S + 0.85);
+  groundText('VỀ PHƯỜNG', '#ffe28a', -WIN_S - 0.85);
   // dây thừng ngang bụng: lõi + 2 dải xoắn quanh lõi => đúng kiểu dây bện;
   // bán kính ngoài ~0.03 (vừa cỡ nắm). Chùng nhẹ khi thả, căng khi giật:
   // visuals() đổi sagCur rồi gọi lại buildRope khi độ chùng đổi đủ nhiều.
@@ -267,15 +348,44 @@ export function mount(K, opts) {
     }
   };
   buildRope();
-  const knotG = new T.Group(); root.add(knotG);
-  const knotM = lam(0xe0304e);
-  mesh(new T.SphereGeometry(0.09, 8, 6), knotM, 0, 0, -0.07, knotG);
-  mesh(new T.SphereGeometry(0.09, 8, 6), knotM, 0, 0, 0.07, knotG);
-  mesh(new T.BoxGeometry(0.05, 0.22, 0.05), knotM, 0, -0.13, 0, knotG);
+  // XE CỦA MINH buộc giữa dây (VIEC): dùng NGUYÊN chiếc xe thật của người chơi
+  // (opts.bike = xe đã xuống, hoặc ctx.startVehicle) — không dựng xe bằng khối,
+  // không nhân đôi xe. Đầu xe hướng +s (về phía đội ta). visuals() trượt xe dọc
+  // dây theo G.x; bánh xe miết để lại vệt trên nhựa. Hết trận dispose() trả xe
+  // về chỗ cũ (bikeHome) nên người chơi lên đi được ngay.
+  const ropeV = (opts.bike && opts.bike.group && opts.bike.state) ? opts.bike
+    : (ctx.startVehicle && ctx.startVehicle.group && ctx.startVehicle.state) ? ctx.startVehicle : null;
+  const bikeHome = ropeV ? { x: ropeV.state.x, z: ropeV.state.z, h: ropeV.state.heading } : null;
+  const bikeRY = Math.atan2(ux, uz);              // đầu xe quay về phía +s (đội ta)
+  // 2 dây thừng buộc xe vào dây kéo (segment ống nhỏ, cùng chất liệu dây)
+  const strapG = new T.Group(); root.add(strapG);
+  const strapM = track(lam(0xcdb891));
+  for (const pts of [
+    [[0, 1.10, 0.33], [0, 0.98, 0.30]],           // dây buộc qua ghi đông
+    [[0, 1.10, -0.30], [0, 0.80, -0.26]],         // dây buộc qua yên
+  ]) {
+    const g = track(new T.TubeGeometry(
+      new T.LineCurve3(new T.Vector3(pts[0][0], pts[0][1], pts[0][2]),
+        new T.Vector3(pts[1][0], pts[1][1], pts[1][2])), 4, 0.013, 5));
+    strapG.add(new T.Mesh(g, strapM));
+  }
+  // vệt bánh xe: pool 18 mạt tối, hiện ra khi xe trượt >= 0.16m, mờ dần ~3.5s
+  const skidGeo = new T.PlaneGeometry(0.16, 1.2);
+  const skids = [];
+  let lastSkidS = 0;
+  for (let i = 0; i < 18; i++) {
+    const sm = track(new T.MeshBasicMaterial({ color: 0x14161a, transparent: true, opacity: 0, depthWrite: false }));
+    const m = new T.Mesh(track(skidGeo), sm);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(0, 0.057, 0);
+    m.visible = false;
+    root.add(m);
+    skids.push({ m, life: 0 });
+  }
 
   // người: đặt vào slot (group do story spawn, mount chỉ đặt vị trí — dispose để story lo)
-  // dir: +1 phía ta, -1 phía bạn. Cache xương tay + độ dài xương cho IK 2 đoạn
-  // mỗi khung hình (mẫu: gripBars ở 35_chars.js).
+  // dir: hướng mặt theo trục s (ta -1, bạn +1). Cache xương tay + độ dài xương
+  // cho IK 2 đoạn mỗi khung hình (mẫu: gripBars ở 35_chars.js).
   const V3 = () => new T.Vector3();
   const boneSet = (g) => {
     if (!g) return null;
@@ -364,8 +474,11 @@ export function mount(K, opts) {
       skin: skinOf(g), hdBase, lgB, lgBase };
   };
   const names = opts.names || {};
-  const ours = (opts.ours || []).map((g, i) => put(g, OUR_SLOTS[i + 1] * k, faceUs, 1, (names.ours || [])[i]));
-  const opps = (opts.opps || []).map((g, i) => put(g, OPP_SLOTS[i] * k, faceThem, -1, (names.opps || [])[i]));
+  // ta ở s>0 facing công an (faceThem), dir=-1 (hướng mặt theo trục s);
+  // công an ở s<0 facing ta, dir=+1. Các công thức nghiêng/nắm dây suy ra
+  // theo dir nên tự khớp (xem leanOf, gripOne).
+  const ours = (opts.ours || []).map((g, i) => put(g, OUR_SLOTS[i + 1] * k, faceThem, -1, (names.ours || [])[i]));
+  const opps = (opts.opps || []).map((g, i) => put(g, OPP_SLOTS[i] * k, faceUs, 1, (names.opps || [])[i]));
   const crew = ours.concat(opps);
 
   // khán giả hai bên sân (SPEC): người thật của story_cast, đứng sau lưng hai
@@ -386,13 +499,29 @@ export function mount(K, opts) {
     specs.push({ g, B, len, ph: i * 1.3 });
   }
 
-  // biểu ngữ + dây cờ: hai đầu sân, mặt hướng về máy quay; chữ nguyên văn
+  // Trang trí theo KHO.md — đồ có trong kho phải lấy từ kho, không tự dựng hình:
+  // màn chiếu (man_chieu) thay 2 cột sắt + khung biểu ngữ (chữ nguyên văn giữ lại,
+  // dán lên mặt trước màn), dây đèn (den_day) thay dây cờ tam giác, cuộn dây thừng
+  // (cuon_day) hai đầu dây, rào công an (rao_cong_an) sau lưng đội công an, cọc
+  // tiêu giao thông (coc_giao_thong) hai góc sân. Model tải bất đồng bộ bằng dynamic
+  // import (bài thử lõi import file này trong node nên không được import tĩnh):
+  // nhiệm vụ kết thúc trước khi tải xong thì root đã rời scene => bỏ, không add.
+  // Geometry/material của muon là dùng chung toàn app => KHÔNG dispose ở đây.
   const banG = new T.Group(); root.add(banG);
-  const poleM = track(lam(0x9aa0a8));
-  const poleGeo = track(new T.CylinderGeometry(0.035, 0.045, 3.0, 6));
-  for (const s of [-3.0 * k, 3.0 * k]) {
-    const p = new T.Mesh(poleGeo, poleM); p.position.set(-2.9, 1.8, s); p.scale.y = 1.2; banG.add(p);
-  }
+  let muonAPI = null;
+  const khoGet = (name, place) => {
+    import('./muon_xe.js').then((m) => {
+      if (!muonAPI) muonAPI = m.createMuon(ctx);
+      muonAPI.get('kho/' + name, (r) => {
+        if (!r || !root.parent) return;
+        try { place(r); banG.add(r); } catch (e) { /* thiếu model: sân vắng đồ, không sập */ }
+      });
+    }).catch(() => { /* không tải được: chơi bình thường */ });
+  };
+  khoGet('man_chieu', (r) => {
+    r.position.set(-2.9, 0, 0);          // mặt màn vuông góc trục lat, hướng về máy quay
+    r.scale.setScalar(1.3);              // rộng 6.0 x cao 3.12 (kho: 4.62 x 2.4) — cao để dây đèn nằm trọn trên màn
+  });
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 140;
   const c2 = cv.getContext('2d');
   c2.fillStyle = '#b3202e'; c2.fillRect(0, 0, 1024, 140);
@@ -403,24 +532,21 @@ export function mount(K, opts) {
   c2.fillText(BANNER_TXT, 512, 74);
   const banTx = track(new T.CanvasTexture(cv)); banTx.colorSpace = T.SRGBColorSpace;
   const banM = track(new T.MeshBasicMaterial({ map: banTx, side: T.DoubleSide }));
-  const ban = new T.Mesh(track(new T.PlaneGeometry(5.4 * k, 0.72)), banM);
-  ban.position.set(-2.88, 2.5, 0); ban.rotation.y = Math.PI / 2; banG.add(ban);
-  // dây cờ rơi hình catenary + cờ tam giác nhỏ đủ màu
-  const flagMats = [0xe53935, 0xfdd835, 0x43a047, 0x1e88e5, 0xf5f0e0].map((c) => track(lam(c)));
-  const flagGeo = track(new T.PlaneGeometry(0.26, 0.32));
-  const strPts = [];
-  for (let i = 0; i <= 16; i++) {
-    const t = i / 16;
-    strPts.push(new T.Vector3(-2.86, 3.56 - 0.35 * (1 - Math.pow(2 * t - 1, 2)), (-3.0 + 6.0 * t) * k));
+  const ban = new T.Mesh(track(new T.PlaneGeometry(4.3 * k, 0.62)), banM);
+  ban.position.set(-2.68, 1.5, 0); ban.rotation.y = Math.PI / 2; banG.add(ban);
+  khoGet('den_day', (r) => {
+    r.rotation.y = Math.PI / 2;          // dây đèn chạy dọc trục dây (s)
+    r.scale.set((6.0 * k) / 3.96, 1, 1); // dài 6.0k, bóng đèn không dẹt theo
+    // vắt thấp trước màn chiếu: bóng đèn + dây nổi bật trên nền trắng của màn,
+    // không trôi lơ lửng trên trời như để y=2.45
+    r.position.set(-2.86, 1.7, 0);
+  });
+  for (const cs of [-4.55 * k, 4.55 * k]) {
+    khoGet('cuon_day', (r) => { r.position.set(-0.75, 0, cs); r.scale.setScalar(2); });
   }
-  banG.add(new T.Mesh(track(new T.TubeGeometry(new T.CatmullRomCurve3(strPts), 24, 0.008, 4)), track(lam(0xf5f0e0))));
-  const nFl = 13;
-  for (let i = 0; i < nFl; i++) {
-    const t = (i + 0.5) / nFl;
-    const f = new T.Mesh(flagGeo, flagMats[i % flagMats.length]);
-    f.position.set(-2.86, 3.56 - 0.35 * (1 - Math.pow(2 * t - 1, 2)) - 0.16, (-3.0 + 6.0 * t) * k);
-    f.rotation.y = Math.PI / 2;   // mặt cờ hướng về máy quay
-    banG.add(f);
+  khoGet('rao_cong_an', (r) => { r.position.set(-0.15, 0, -4.9 * k); });
+  for (const cs of [-4.2 * k, 4.2 * k]) {
+    khoGet('coc_giao_thong', (r) => { r.position.set(0.9, 0, cs); r.scale.setScalar(0.7); });
   }
 
   // sân kéo co theo trục cục bộ: dài phủ 2 đội + 2m, ngang từ máy quay ra
@@ -442,7 +568,8 @@ export function mount(K, opts) {
     const hasHips = (o) => { let h = false; o.traverse((x) => { if (x.name === 'Hips') h = true; }); return h; };
     const mcount = (o) => { let n = 0; o.traverse((x) => { if (x.isMesh) n++; }); return n; };
     const scan = (o, depth) => {
-      if (!o || depth > 6 || o === root || isRootKin(o) || parked.some((q) => q.o === o)) return;
+      if (!o || depth > 6 || o === root || o === (ropeV && ropeV.group) || isRootKin(o)
+        || parked.some((q) => q.o === o)) return;   // xe của Minh trên dây: không quét
       if (o.isGroup || o.isObject3D) {
         if (hasHips(o)) return;   // subtree có người (crew/Minh/khán giả/công an): bỏ qua luôn, không quét xuống
         const n = mcount(o);
@@ -561,19 +688,19 @@ export function mount(K, opts) {
     }
   };
 
-  // ghim Minh vào đầu đội ta, quay mặt về phía bạn
+  // ghim Minh vào đầu đội ta, quay mặt về phía công an (đối thủ ở s<0)
   const anchor = wlat(PLAT, OUR_SLOTS[0] * k);
   const freeze = () => {
     const ps = ctx.player && ctx.player.state;
     if (!ps || ps.health <= 0) return;
     const dx = ps.x - anchor.x, dz = ps.z - anchor.z;
-    if (dx * dx + dz * dz > 4e-4 || Math.abs(ps.vx || 0) + Math.abs(ps.vz || 0) > 0.05 || ps.heading !== faceUs) {
-      try { ctx.player.teleport(anchor.x, anchor.z, faceUs); } catch (e) { /* ignore */ }
+    if (dx * dx + dz * dz > 4e-4 || Math.abs(ps.vx || 0) + Math.abs(ps.vz || 0) > 0.05 || ps.heading !== faceThem) {
+      try { ctx.player.teleport(anchor.x, anchor.z, faceThem); } catch (e) { /* ignore */ }
     }
   };
-  try { ctx.player.teleport(anchor.x, anchor.z, faceUs); } catch (e) { /* ignore */ }
+  try { ctx.player.teleport(anchor.x, anchor.z, faceThem); } catch (e) { /* ignore */ }
 
-  // máy quay cao + xa hơn một chút: cả 8 người, dây và nơ đỏ lọt khung,
+  // máy quay cao + xa hơn một chút: cả 8 người, dây và xe máy của Minh lọt khung,
   // không bị bảng nhiệm vụ (góc dưới-trái) và bảng phím (mép dưới) che
   const CAM_LAT = 6.8 * Math.max(k, 0.8);
   // lệch tâm về phía bạn: đội hình nằm giữa vùng an toàn giữa 2 panel HUD
@@ -647,14 +774,19 @@ export function mount(K, opts) {
   };
 
   let fallT = -1, fallSide = null;                 // ngã ngồi bệt khi hết trận
-  let jerkT = 0, flashT = 0, flashKey = '';        // giật dây + phím vừa sáng
+  let jerkT = 0, flashT = 0, flashKey = '', wrongT = 0;  // giật dây / phím sáng / phím sai nháy
   const fxEvent = (ev) => {
-    if (ev.k === 'pull') {
-      drum(ev.n % 2 === 0);                        // tiếng trống mỗi cú giật
+    if (ev.k === 'pull' || ev.k === 'tut') {
+      // cú giật dây (đoạn thử cũng giật cho xe nhích thấy rõ) + phím đúng sáng
+      drum(ev.n % 2 === 0);
       jerkT = 1; flashT = 0.3; flashKey = ev.key;
       const c = ours.filter((p) => p && p.g);      // bụi chân dưới đội ta
       if (c.length) { const p = c[(Math.random() * c.length) | 0]; puffAt(PLAT, p.s); }
+    } else if (ev.k === 'wrong') {
+      wrongT = 0.6;                                // bấm trùng phím: phím cần bấm nháy đỏ
     } else if (ev.k === 'shout') drum(false, 40);
+    else if (ev.k === 'count') drum(false, 90);    // đếm 3, 2, 1
+    else if (ev.k === 'go') drum(true, 140);       // KÉO!
     else if (ev.k === 'matchEnd') { fallT = 0; fallSide = ev.us ? 'opp' : 'our'; }
   };
   // trả xương Hips của Minh về pose gốc (bỏ nghiêng kéo co)
@@ -678,10 +810,12 @@ export function mount(K, opts) {
     if (ud.kcHips || B) pg.updateWorldMatrix(false, true);
   };
   const resetVisuals = () => {
-    fallT = -1; fallSide = null; jerkT = 0; flashT = 0;
+    fallT = -1; fallSide = null; jerkT = 0; flashT = 0; wrongT = 0;
     crewUnPose();
     sagCur = SAG;
-    knotG.position.set(0, ropeY(0), 0);
+    strapG.position.set(0, 0, 0);
+    lastSkidS = 0;
+    for (const q of skids) { q.life = 0; q.m.visible = false; q.m.material.opacity = 0; }
     for (const p of crew) {
       if (!p || !p.g) continue;
       p.slide = 0; p.fall = 0;
@@ -852,7 +986,7 @@ export function mount(K, opts) {
         for (const key in lgB) if (lgB[key]) pg.userData.kcLegBase[key] = lgB[key].quaternion.clone();
       }
       if (!pg.userData.kcLen) pg.userData.kcLen = armLens(pg.userData.kcB);
-      gripOne(pg.userData.kcB, pg.userData.kcLen, 1, release, 'Minh',
+      gripOne(pg.userData.kcB, pg.userData.kcLen, -1, release, 'Minh',
         pg.userData.kcFists, pg.userData.kcHdBase);
     }
   };
@@ -864,32 +998,82 @@ export function mount(K, opts) {
     p.slide += (slideT * p.dir - p.slide) * Math.min(1, 6 * d);
     p.g.rotation.x += (target - p.g.rotation.x) * Math.min(1, 8 * d);
     p.g.rotation.z += ((falling ? 0 : -p.dir * ROLL) - p.g.rotation.z) * Math.min(1, 6 * d);
-    const w = wlat(PLAT, p.s + p.slide + H.G.x * -0.5 * k);
+    // x>0 (ta đang thắng): cả sân nhích nhẹ về phía ta (s>0) cho xe tới vạch
+    const w = wlat(PLAT, p.s + p.slide + H.G.x * 0.5 * k);
     p.g.position.x += (w.x - p.g.position.x) * Math.min(1, 8 * d);
     p.g.position.z += (w.z - p.g.position.z) * Math.min(1, 8 * d);
     const sink = falling ? -0.45 : 0;
     p.g.position.y += (gy(w.x, w.z) + sink - p.g.position.y) * Math.min(1, 5 * d);
   };
 
+  // thanh trên duy nhất (VIEC): đường ray + vạch XANH (trái, phía ta) + vạch
+  // VÀNG (phải, công an); chấm hình xe máy chạy dọc ray; đồng hồ giây còn lại.
+  const drawTop = (G) => {
+    topC.clearRect(0, 0, 420, 34);
+    const x0 = 34, x1 = 330;
+    topC.strokeStyle = 'rgba(255,255,255,.35)'; topC.lineWidth = 3;
+    topC.beginPath(); topC.moveTo(x0, 13); topC.lineTo(x1, 13); topC.stroke();
+    topC.fillStyle = '#43d04a'; topC.fillRect(x0 - 3, 3, 6, 20);   // vạch xanh
+    topC.fillStyle = '#ffd600'; topC.fillRect(x1 - 3, 3, 6, 20);   // vạch vàng
+    const fx = clamp((G.x + 1) / 2, 0, 1);         // x>0 (ta thắng) => chấm về vạch xanh
+    topC.drawImage(cvBike, x1 - fx * (x1 - x0) - 22, 1);
+    if (G.phase === 'pull' || G.phase === 'end') {
+      const left = Math.max(0, Math.ceil(G.limit - G.t));
+      topC.fillStyle = '#fff'; topC.font = '700 20px system-ui,sans-serif';
+      topC.textAlign = 'right'; topC.textBaseline = 'middle';
+      topC.fillText(left + 's', 414, 14);
+    }
+  };
+
   const visuals = (G, d) => {
     if (fallT >= 0) fallT += d;
     jerkT = Math.max(0, jerkT - d * 3.5);
     flashT = Math.max(0, flashT - d);
+    wrongT = Math.max(0, wrongT - d);
     // giật dây => dây căng ngay (SAG_TAUT); thả tay => chùng nhẹ lại (SAG)
     const sagWant = jerkT > 0.05 ? SAG_TAUT : SAG;
     sagCur += (sagWant - sagCur) * Math.min(1, 9 * d);
     if (Math.abs(sagCur - sagBuilt) > 0.006) { sagBuilt = sagCur; buildRope(); }
-    const kz = clamp(-G.x * 1.15 * k - 0.05 * jerkT * k, -L * 0.92, L * 0.92);
-    knotG.position.set(0, ropeY(kz), kz);   // nơ đỏ nhích theo lực kéo + cú giật
+    const inTut = G.phase === 'tut' || G.phase === 'count';
     const tG = performance.now() / 1000;
     const pulling = G.phase === 'pull';
+    // XE của Minh trượt dọc dây: x>0 => xe về phía ta (s>0, màn hình trái, vạch
+    // xanh). Mỗi cú giật (kể cả đoạn thử) xe nhích rõ + nghiêng theo lực kéo.
+    const lurch = (inTut ? 0.2 : 0.05) * jerkT * k;
+    const kz = clamp(G.x * 1.15 * k + lurch, -L * 0.92, L * 0.92);
+    strapG.position.set(0, 0, kz);
+    if (ropeV) {                                   // xe thật trượt dọc dây theo G.x
+      const bw = wlat(0, kz);
+      ropeV.group.position.set(bw.x, gy(bw.x, bw.z), bw.z);
+      ropeV.group.rotation.y = bikeRY;
+      if (ropeV.state) { ropeV.state.x = bw.x; ropeV.state.z = bw.z; }
+    }
+    // vệt bánh xe: xe trượt >= 0.16m để lại một mạt, mờ dần trong 3.5s
+    if ((pulling || inTut) && Math.abs(kz - lastSkidS) > 0.16) {
+      lastSkidS = kz;
+      for (const q of skids) if (q.life <= 0) {
+        q.life = 3.5; q.m.visible = true;
+        q.m.position.set(0, 0.057, kz);
+        q.m.material.opacity = 0.55;
+        break;
+      }
+    }
+    for (const q of skids) if (q.life > 0) {
+      q.life -= d;
+      if (q.life <= 0) { q.m.visible = false; q.m.material.opacity = 0; continue; }
+      q.m.material.opacity = 0.55 * Math.min(1, q.life / 1.2);
+    }
     // ta ngả ra sau = rotation.x âm; mỗi cú giật nhún thêm theo jerkT
     // ngả sâu (>0.45rad) làm vai XÔNG ngang qua dây (đo thực tế: slat văng
     // +0.45 khi gx=-0.53) → giới hạn ngả vừa phải, vẫn thấy rõ dáng kéo
     // ngả vừa phải: vai giữ ở lat <= -0.10 (đo bằng gripDebug) để dây chạy
     // NGOÀI bụng; cả hai đội giật chung nhịp theo jerkT
-    const ourLean = pulling ? -(0.16 + 0.08 * clamp(G.combo / 8, 0, 1)) - 0.08 * jerkT : 0;
-    const oppLean = (G.shout.on ? -0.30 : pulling ? -0.18 : -0.05) - (G.shout.on ? 0.10 * jerkT : 0);
+    // đoạn thử: hai đội chỉ CẦM DÂY chờ (công an chưa kéo), mỗi lần bấm đúng
+    // thì cả sân giật một cái cho người chơi thấy "bấm = kéo được ngay"
+    const ourLean = inTut ? -(0.10 + 0.22 * jerkT)
+      : pulling ? -(0.16 + 0.08 * clamp(G.combo / 8, 0, 1)) - 0.08 * jerkT : 0;
+    const oppLean = inTut ? -(0.03 + 0.20 * jerkT)
+      : (G.shout.on ? -0.30 : pulling ? -0.18 : -0.05) - (G.shout.on ? 0.10 * jerkT : 0);
     const ourFall = fallT >= 0 && fallSide === 'our';
     const oppFall = fallT >= 0 && fallSide === 'opp';
     for (const p of ours) {
@@ -948,14 +1132,33 @@ export function mount(K, opts) {
       }
     }
     updPuffs(d);
-    elScore.textContent = 'Hiệp ' + G.round + ' · Ta ' + G.myW + ' — ' + G.opW + ' Công an';
+    drawTop(G);
+    elTop.style.display = G.phase === 'matchEnd' ? 'none' : 'block';
+    // cửa sổ hẹp: cụm nút VI/?/tạm dừng nằm ngay giữa-top => hạ thanh một hàng
+    // xuống dưới để số giây + vạch đích không bị nút che (ở 1280 không chồng)
+    elTop.style.top = (window.innerWidth < 1100 ? 54 : 10) + 'px';
     elInstr.style.display = G.phase === 'matchEnd' ? 'none' : 'block';
-    for (const n of ['L', 'R']) {           // phím vừa bấm sáng lên 0.3s
-      const on = flashT > 0 && flashKey === n, c = caps[n].style;
-      c.background = on ? '#1fae54' : '#1c2646';
-      c.borderColor = on ? '#d6ffe4' : '#8fa0c8';
-      c.opacity = on ? 1 : 0.6;
-      c.transform = on ? 'scale(1.1)' : 'scale(1)';
+    elTut.style.display = G.phase === 'tut' ? 'block' : 'none';
+    // phím CẦN BẤM tiếp theo: sáng + nhún; phím khác mờ; bấm trùng phím =>
+    // phím cần bấm nháy đỏ 0.6s (không phạt); phím vừa bấm đúng: sáng xanh 0.3s
+    const nextK = G.lastKey === 'L' ? 'R' : 'L';
+    const blinkOn = wrongT > 0 && Math.floor(wrongT * 9) % 2 === 0;
+    const bounce = 1 + 0.06 * Math.sin(tG * 9);
+    for (const n of ['L', 'R']) {
+      const c = caps[n].style;
+      if (flashT > 0 && flashKey === n) {
+        c.background = '#1fae54'; c.borderColor = '#d6ffe4';
+        c.opacity = '1'; c.transform = 'scale(1.1)';
+      } else if (blinkOn && n === nextK) {
+        c.background = '#c62828'; c.borderColor = '#ff8a80';
+        c.opacity = '1'; c.transform = 'scale(1.05)';
+      } else if (n === nextK) {
+        c.background = '#3949ab'; c.borderColor = '#c5cae9';
+        c.opacity = '1'; c.transform = 'scale(' + bounce.toFixed(3) + ')';
+      } else {
+        c.background = '#1c2646'; c.borderColor = '#54608a';
+        c.opacity = '0.4'; c.transform = 'scale(1)';
+      }
     }
   };
 
@@ -1036,7 +1239,7 @@ export function mount(K, opts) {
       if (i >= 0) ctx.addons.splice(i, 1);
       if (ctx.freeCam && ctx.freeCam.keoco) ctx.freeCam = null;
       if (root.parent) root.parent.remove(root);
-      try { elInstr.remove(); elScore.remove(); } catch (e) { /* ignore */ }
+      try { elInstr.remove(); elTop.remove(); } catch (e) { /* ignore */ }
       try { if (actx) actx.close(); } catch (e) { /* ignore */ }
       // Minh + 8 người trở lại tư thế thường (nghiêng/khuỵu kéo co chỉ là hiệu
       // ứng thị giác); nắm đấm bị ẩn, xương bàn tay đã trả scale khi nhả
@@ -1065,6 +1268,18 @@ export function mount(K, opts) {
       // xe đã chuyển ra sau máy quay: trả về chỗ cũ
       for (const q of parked) { try { q.o.position.copy(q.p); } catch (e) { /* ignore */ } }
       parked.length = 0;
+      // XE CỦA MINH: trả về đúng chỗ cũ (VIEC: thắng xong lên đi được, không
+      // nhân đôi xe — vẫn là NGUYÊN chiếc instance đó, không clone mới)
+      if (ropeV && bikeHome && ropeV.state) {
+        try {
+          ropeV.state.x = bikeHome.x; ropeV.state.z = bikeHome.z;
+          ropeV.state.heading = bikeHome.h;
+          ropeV.state.vx = ropeV.state.vz = 0; ropeV.state.speed = 0;
+          ropeV.state.y = gy(bikeHome.x, bikeHome.z);
+          ropeV.group.position.set(bikeHome.x, ropeV.state.y, bikeHome.z);
+          ropeV.group.rotation.y = bikeHome.h;
+        } catch (e) { /* ignore */ }
+      }
       pinned.clear();   // xe traffic tự đi tiếp sau khi addon rời sân
       // instance instanced đã dịch: slot nào đang giữ ô đỗ thì trả ma trận cũ
       for (const o of instMeshes) {
@@ -1122,19 +1337,14 @@ function kcEn(K) {
   try { return !!(K.ctx && K.ctx.state && K.ctx.state.lang === 'en'); } catch (e) { return false; }
 }
 
+// xuống xe (nếu đang cưỡi) và trả về XE CỦA MINH để buộc lên dây kéo: chính là
+// ctx.startVehicle — cùng một instance, không clone; visuals() giữ vị trí trên
+// dây mỗi khung, dispose() trả xe về chỗ cũ nên lên đi được ngay.
 function kcGetOff(st, K) {
   const pl = K.ctx && K.ctx.player, ps = pl && pl.state;
-  if (!ps) return;
-  const v = !ps.onFoot && ps.vehicle;
-  if (v && pl.detachVehicle) {
-    pl.detachVehicle();
-    if (v.group && v.state) {
-      const b = kcAt(st, -1.3, -(4.3 * st.kk + 1.8));   // dựng xe ra sau đội mình
-      v.state.x = b.x; v.state.z = b.z; v.state.heading = Math.atan2(st.ux, st.uz);
-      v.group.position.x = b.x; v.group.position.z = b.z;
-      v.group.rotation.y = v.state.heading;
-    }
-  }
+  if (ps && !ps.onFoot && ps.vehicle && pl.detachVehicle) pl.detachVehicle();
+  const sv = K.ctx && K.ctx.startVehicle;
+  return (sv && sv.group && sv.state) ? sv : null;
 }
 
 function initKeoco(st, def, spot, K) {
@@ -1151,7 +1361,7 @@ function initKeoco(st, def, spot, K) {
   if (!pt) pt = { x: spot.x, z: spot.z, fx: 1, fz: 0 };
   st.ox = pt.x; st.oz = pt.z; st.ux = pt.fx || 1; st.uz = pt.fz || 0;
   st.kk = clamp((rad + 1.1) / 4.3, 0.55, 1);            // sân co khi chỗ hẹp
-  kcGetOff(st, K);
+  const bike = kcGetOff(st, K);
   // người: 3 đội mình (Minh là người chơi) + 4 công an, anh Phong đứng đầu
   const ours = [];
   for (let i = 0; i < KC_OURS.length; i++) {
@@ -1168,19 +1378,20 @@ function initKeoco(st, def, spot, K) {
     opps.push(g);
   }
   const G = newGame((Math.random() * 1e9) | 0);
-  st.kc = { G, handle: null, winT: 0, done: false };
+  st.kc = { G, handle: null, winT: 0, replayT: 0, done: false };
   if (K.ctx && K.ctx.scene && typeof document !== 'undefined') {
     st.kc.handle = mount(K, {
       O: { x: st.ox, z: st.oz }, u: { x: st.ux, z: st.uz }, G,
-      ours, opps, scale: st.kk,
+      ours, opps, scale: st.kk, bike,
       names: { ours: KC_OURS.map((o) => o.who), opps: ['anh Phong', 'CA2', 'CA3', 'CA4'] },
       onEvent: (ev, g) => kcEvent(st, def, K, ev, g),
     });
     st.kc.G = st.kc.handle.G;
   }
   K.setBeacon([]);
-  K.toast('Bấm ← → đổi qua đổi lại thật nhanh để kéo. Thắng 2 trong 3 hiệp.',
-    kcEn(K) ? 'Tap ← → back and forth as fast as you can to pull. Win 2 of 3 rounds.' : '', '#ffd166');
+  // mục tiêu nguyên văn VIEC
+  K.toast('Kéo xe về vạch xanh: bấm lần lượt ← → ← →, càng nhanh càng khỏe. Thắng 2 trong 3 hiệp.',
+    kcEn(K) ? 'Drag the bike to the green line: tap ← → ← → in turn, faster is stronger. Win 2 of 3 rounds.' : '', '#ffd166');
 }
 
 function kcEvent(st, def, K, ev, G) {
@@ -1189,16 +1400,22 @@ function kcEvent(st, def, K, ev, G) {
   if (ev.k === 'shout') {
     // chỉ là cảnh cho đã: công an hét "Hò dô!" dồn mạnh 1s — không cần bấm phím
     try { K.cue('HÒ DÔ!', kcEn(K) ? 'They surge!' : '', '#ff4d6d', 0.9, 0.6); } catch (e) { /* ignore */ }
+  } else if (ev.k === 'count') {
+    try { K.cue(String(ev.n), kcEn(K) ? '' : '', '#ffd166', 0.9, 0.9); } catch (e) { /* ignore */ }
+  } else if (ev.k === 'go') {
+    try { K.cue('KÉO!', kcEn(K) ? 'PULL!' : '', '#8aff6a', 1.0, 0.9); } catch (e) { /* ignore */ }
   } else if (ev.k === 'roundEnd') {
-    if (ev.by === 'us') K.toast('Hiệp ' + G.round + ': TA THẮNG! ' + ev.myW + '–' + ev.opW, kcEn(K) ? 'Round won! ' + ev.myW + '-' + ev.opW : '', '#8aff6a');
-    else K.toast('Hiệp ' + G.round + ': thua ' + ev.myW + '–' + ev.opW + '.', kcEn(K) ? 'Round lost.' : '', '#ff4d6d');
+    // nguyên văn VIEC
+    if (ev.by === 'us') K.toast('Hiệp ' + G.round + ': mình thắng!', kcEn(K) ? 'Round ' + G.round + ': we win!' : '', '#8aff6a');
+    else K.toast('Hiệp ' + G.round + ': công an thắng.', kcEn(K) ? 'Round ' + G.round + ': the police win.' : '', '#ff4d6d');
   } else if (ev.k === 'matchEnd') {
     if (ev.us) {
       kc.winT = 2.2;                                    // cho công an ngã ngồi bệt rồi mới thắng
     } else {
-      K.toast('Thua rồi! Đấu lại từ đầu.', kcEn(K) ? 'You lost the match. Rematch from the start.' : '', '#ff4d6d');
-      const ng = kc.handle ? kc.handle.replay() : replayGame(G);
-      if (ng) kc.G = ng;
+      // thua: nguyên văn lời chú bảo vệ, 2s sau đấu lại tại chỗ (DEP)
+      K.toast('Chú bảo vệ: "Nghỉ tay một tí rồi kéo lại, xe vẫn còn kia kìa!"',
+        kcEn(K) ? 'Security guard: "Take a breather then pull again, the bike is still over there!"' : '', '#ffd166');
+      kc.replayT = 2.0;
     }
   }
 }
@@ -1211,6 +1428,14 @@ function tickKeoco(h, st, def, K) {
     kc.winT -= h;
     if (kc.winT <= 0 && !kc.done) { kc.done = true; K.succeed('keoco'); return; }
   }
+  if (kc.replayT > 0) {                                 // thua: đợi 2s rồi đấu lại tại chỗ
+    kc.replayT -= h;
+    if (kc.replayT <= 0) {
+      kc.replayT = 0;
+      const ng = kc.handle ? kc.handle.replay() : replayGame(G);
+      if (ng) kc.G = ng;
+    }
+  }
   if (!kc.handle) {                                     // headless (node smoke): tự chạy lõi
     let rem = h;
     while (rem > 1e-6) { const s = Math.min(rem, 1 / 30); stepGame(G, s); rem -= s; }
@@ -1219,13 +1444,8 @@ function tickKeoco(h, st, def, K) {
 }
 
 function hudKeoco(st, def) {
-  const kc = st && st.kc;
-  if (!kc) return {};
-  const G = kc.G;
-  return {
-    prog: 'Hiệp ' + G.round + ' · Thắng ' + G.myW + '/2 hiệp',
-    bar: clamp((G.x + 1.6) / 3.2, 0.02, 0.98),
-  };
+  // VIEC: MỘT thanh duy nhất ở trên (elTop trong mount) — bỏ mọi thanh/số khác
+  return {};
 }
 
 function endKeoco(st, def, K) {

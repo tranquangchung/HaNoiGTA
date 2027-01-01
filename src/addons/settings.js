@@ -4,6 +4,7 @@
 // (button injected into the HUD's pause card) and from the help overlay.
 // Saved in hanoi36_settings and applied at boot. Graphics quality is owned by
 // the perf addon (its own key hanoi36_gfx); language by the HUD.
+import { coverArt } from './radio.js';
 const SAVE_KEY = 'hanoi36_settings';
 const DEF = { sens: 1, invertX: false, invertY: false, fov: 62, vol: { master: 1, music: 1, sfx: 1, voice: 1 } };
 const QUAL = [['auto', 'Tự động (mát máy)', 'Auto (cool)'], ['low', 'Thấp', 'Low'], ['med', 'Trung bình', 'Medium'], ['high', 'Cao (nóng máy)', 'High (runs hot)']];
@@ -75,7 +76,42 @@ export function create(ctx) {
 #st-p input[type=range]{flex:1;min-width:0}#st-p .row{display:flex;flex-wrap:wrap;gap:6px}
 #st-p button{font:600 13px system-ui;color:#eee;background:#2a3147;border:1px solid #556;border-radius:7px;padding:7px 12px;cursor:pointer}
 #st-p button.on{border-color:#ffd166;background:#4a3b10}#st-p button.danger{background:#5a1a1a;border-color:#a44}
-#st-p .bar{display:flex;justify-content:flex-end;margin-top:14px}#st-p .cf{margin-top:8px;padding:10px;border:1px solid #a44;border-radius:8px;background:rgba(90,26,26,.4);font-size:13px}`;
+#st-p .bar{display:flex;justify-content:flex-end;margin-top:14px}#st-p .cf{margin-top:8px;padding:10px;border:1px solid #a44;border-radius:8px;background:rgba(90,26,26,.4);font-size:13px}
+#st-p .st-radhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 6px}#st-p .st-radhead h3{margin:0}
+#st-p .st-sw{position:relative;flex:0 0 auto;width:40px;height:22px;padding:0;border-radius:12px;background:#2a3147;border:1px solid #556;cursor:pointer;transition:background .2s,border-color .2s}
+#st-p .st-sw i{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#9aa3b8;transition:left .2s,background .2s}
+#st-p .st-sw.on{background:#4a3b10;border-color:#ffd166}#st-p .st-sw.on i{left:20px;background:#ffd166}
+#st-p .st-sw:focus-visible{outline:2px solid #ffd166;outline-offset:2px}
+#st-radio{margin:2px 0 10px}
+#st-radio .st-face{position:relative;border-radius:10px;padding:8px 10px 9px;background:linear-gradient(#232a3d,#171c2b);border:1px solid #3a4158;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+#st-radio .st-face-top{display:flex;justify-content:space-between;margin:0 2px 5px;font:600 9px system-ui;letter-spacing:.14em;color:#8b93a8}
+#st-radio .st-lamp{color:#5a6175}#st-radio .st-lamp.on{color:#ffd166}
+#st-radio .st-dial{position:relative;height:34px;border-radius:6px;background:#0c0f18;border:1px solid #343b52;overflow:hidden}
+#st-radio .st-tick{position:absolute;top:6px;width:1px;height:8px;background:#6b7389}
+#st-radio .st-tick.M{top:4px;width:2px;height:12px;background:#aeb6c9}
+#st-radio .st-num{position:absolute;bottom:2px;transform:translateX(-50%);font:600 9px system-ui;color:#aeb6c9}
+#st-radio .st-needle{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#ff4747;box-shadow:0 0 6px rgba(255,71,71,.8);transition:left .5s cubic-bezier(.3,.8,.3,1)}
+#st-radio .st-needle.off{opacity:.3;box-shadow:none}
+#st-radio .st-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+#st-radio .st-card{position:relative;display:flex;gap:8px;align-items:flex-start;text-align:left;padding:8px 24px 8px 8px;border-radius:10px;background:#151a2a;border:1px solid #333a52;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
+#st-radio .st-card:hover{transform:translateY(-2px);border-color:var(--ac)}
+#st-radio .st-card.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac),0 4px 14px rgba(0,0,0,.45)}
+#st-radio .st-card:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+#st-radio .st-cov{flex:0 0 44px;width:44px;height:44px}#st-radio .st-cov svg{display:block}
+#st-radio .st-info{min-width:0;display:flex;flex-direction:column;gap:1px}
+#st-radio .st-name{font:700 11.5px system-ui;color:#eee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#st-radio .st-fm{font:600 9.5px system-ui;color:var(--ac);letter-spacing:.06em}
+#st-radio .st-song{font:500 10px/1.25 system-ui;color:#c6cbdb;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:25px}
+#st-radio .st-eq{position:absolute;top:7px;right:7px;display:flex;gap:2px;align-items:flex-end;height:13px}
+#st-radio .st-eq i{width:3px;height:3px;border-radius:1px;background:var(--ac)}
+#st-radio .st-card.on .st-eq i{animation:st-eq .7s ease-in-out infinite alternate}
+#st-radio .st-card.on .st-eq i:nth-child(2){animation-delay:.15s}
+#st-radio .st-card.on .st-eq i:nth-child(3){animation-delay:.3s}
+#st-radio .st-card.on .st-eq i:nth-child(4){animation-delay:.45s}
+#st-radio .st-disc{transform-box:fill-box;transform-origin:center}
+#st-radio .st-card.on .st-disc{animation:st-spin 3.5s linear infinite}
+@keyframes st-eq{from{height:3px}to{height:13px}}
+@keyframes st-spin{to{transform:rotate(1turn)}}`;
   function el(tag, cls, parent, text) {
     const e = document.createElement(tag); if (cls) e.className = cls;
     if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e;
@@ -88,6 +124,93 @@ export function create(ctx) {
     r.addEventListener('input', () => { const x = +r.value; v.textContent = fmt(x); on(x); save(); });
     return r;
   }
+
+  // ---- "Nhạc trên xe" radio picker -----------------------------------------
+  // Old bike-radio face: FM 88-108 dial with a red needle that slides (CSS
+  // transition) to the chosen station, then one card per station. Station
+  // changes go through syncRadio() so the needle animates instead of the whole
+  // panel re-rendering. Last-on station is remembered for the "Tắt nhạc" switch.
+  let lastOn = -1, radUI = null;
+  function syncRadio() {
+    if (!radUI) return;
+    const { rad, offIdx, needle, lamp, sw, cards } = radUI;
+    const st = rad.stations[rad.index], off = rad.index === offIdx;
+    const f = parseFloat(st.freq);
+    needle.classList.toggle('off', off);
+    if (!off && Number.isFinite(f)) needle.style.left = ((f - 88) / 20 * 100).toFixed(2) + '%';
+    lamp.classList.toggle('on', !off);
+    lamp.textContent = off ? 'OFF' : 'ON AIR';
+    sw.classList.toggle('on', !off);   // lit = music is on
+    sw.setAttribute('aria-checked', String(!off));
+    const np = rad.nowPlaying || { title: '' };   // getter on the radio addon, not a function
+    for (const c of cards) {
+      const on = !off && c.i === rad.index;
+      c.el.classList.toggle('on', on);
+      c.el.setAttribute('aria-pressed', String(on));
+      c.song.textContent = on ? np.title : rad.stations[c.i].songs[0][0];
+    }
+  }
+  function buildRadio(rad) {
+    const offIdx = rad.stations.findIndex((s) => s.id === 'off');
+    if (rad.index !== offIdx) lastOn = rad.index;
+    const head = el('div', 'st-radhead', panel);
+    el('h3', null, head, T('Nhạc trên xe', 'Car radio'));
+    const sw = el('button', null, head);            // music on/off, corner
+    sw.className = 'st-sw'; sw.type = 'button'; sw.dataset.st = 'off';
+    sw.setAttribute('role', 'switch');
+    el('i', null, sw);
+    const box = el('div', null, panel); box.id = 'st-radio';
+    const face = el('div', 'st-face', box);
+    const ft = el('div', 'st-face-top', face);
+    el('span', null, ft, 'FM 88 - 108 MHz');
+    const lamp = el('span', 'st-lamp', ft, 'ON AIR');
+    const dial = el('div', 'st-dial', face);
+    for (let f = 88; f <= 108; f++) {               // ticks every 1 MHz, labels every 4
+      const p = ((f - 88) / 20 * 100).toFixed(2) + '%';
+      el('div', f % 4 === 0 ? 'st-tick M' : 'st-tick', dial).style.left = p;
+      if (f % 4 === 0) {
+        const n = el('div', 'st-num', dial, String(f));
+        n.style.left = p;
+        // edge labels would hang off the dial half-centered
+        if (f === 88) n.style.transform = 'none';
+        else if (f === 108) n.style.transform = 'translateX(-100%)';
+      }
+    }
+    const needle = el('div', 'st-needle', dial);
+    const grid = el('div', 'st-cards', box);
+    radUI = { rad, offIdx, needle, lamp, sw, cards: [] };
+    rad.stations.forEach((s, i) => {
+      if (s.id === 'off') return;                   // the switch above owns "off"
+      const c = el('button', 'st-card', grid);
+      c.type = 'button'; c.dataset.st = s.id; c.style.setProperty('--ac', s.color);
+      const cov = el('span', 'st-cov', c);
+      cov.innerHTML = coverArt(s.id, s.color, 44);
+      const info = el('span', 'st-info', c);
+      el('span', 'st-name', info, T(s.vi, s.en));
+      el('span', 'st-fm', info, 'FM ' + s.freq);
+      const song = el('span', 'st-song', info);
+      const eq = el('span', 'st-eq', c);
+      eq.innerHTML = '<i></i><i></i><i></i><i></i>';
+      c.onclick = () => { rad.setStation(i); syncRadio(); };
+      radUI.cards.push({ i, el: c, song });
+    });
+    sw.onclick = () => {                             // off <-> last station heard
+      if (rad.index === offIdx) rad.setStation(lastOn >= 0 ? lastOn : 0);
+      else { lastOn = rad.index; rad.setStation(offIdx); }
+      syncRadio();
+    };
+    grid.addEventListener('keydown', (e) => {        // arrows walk the 4 cards
+      if (!/Arrow(Right|Left|Up|Down)/.test(e.key)) return;
+      const list = radUI.cards.map((c) => c.el);
+      const at = list.indexOf(document.activeElement);
+      if (at < 0) return;
+      e.preventDefault();
+      const d = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+      list[(at + d + list.length) % list.length].focus();
+    });
+    syncRadio();
+  }
+
   function render() {
     panel.textContent = '';
     el('h2', null, panel, T('Cài đặt', 'Settings'));
@@ -108,18 +231,12 @@ export function create(ctx) {
     const pct = (x) => Math.round(x * 100) + '%';
     slider(panel, T('Âm lượng chung', 'Master volume'), 0, 1, 0.05, S.vol.master, pct, (x) => { S.vol.master = x; applyVolume(); }).id = 'st-master';
     slider(panel, T('Nhạc / radio', 'Music / radio'), 0, 1, 0.05, S.vol.music, pct, (x) => { S.vol.music = x; applyVolume(); }).id = 'st-music';
-    // pick the radio station here (Q while riding still works)
-    const rad = find('radio');
-    if (rad && rad.stations && rad.setStation) {
-      const rr = el('div', 'row', panel); rr.id = 'st-radio'; rr.style.margin = '2px 0 8px';
-      rad.stations.forEach((s, i) => {
-        const b = el('button', rad.index === i ? 'on' : null, rr, s.id === 'off' ? T('Tắt nhạc', 'No music') : T(s.vi, s.en));
-        b.dataset.st = s.id;
-        b.onclick = () => { rad.setStation(i); render(); };
-      });
-    }
     slider(panel, T('Hiệu ứng', 'Sound effects'), 0, 1, 0.05, S.vol.sfx, pct, (x) => { S.vol.sfx = x; applyVolume(); }).id = 'st-sfx';
     slider(panel, T('Tiếng nói nhân vật', 'Character voices'), 0, 1, 0.05, S.vol.voice, pct, (x) => { S.vol.voice = x; applyVolume(); }).id = 'st-voice';
+    // pick the radio station here (Q while riding still works): bike-radio face
+    // with the FM needle + one card per station, built by buildRadio below
+    const rad = find('radio');
+    if (rad && rad.stations && rad.setStation) buildRadio(rad);
     const perf = find('perf');
     if (perf && typeof perf.setQuality === 'function') {
       el('h3', null, panel, T('Đồ họa', 'Graphics'));
@@ -225,6 +342,12 @@ export function create(ctx) {
     key(e) {
       if (!isOpen()) return false;
       if (e.code === 'Escape') { if (confirmOn) { confirmOn = false; render(); } else close(); }
+      if (e.code === 'Tab') return false;   // let the browser move focus itself
+      if (e.code === 'Enter' || e.code === 'Space') {
+        // main.js preventDefaults consumed keys, so fire focused buttons ourselves
+        const a = document.activeElement;
+        if (a && panel.contains(a) && a.tagName === 'BUTTON') { a.click(); return true; }
+      }
       return true;                       // panel owns the keyboard while open
     },
     start() { applyAll(); },

@@ -51,6 +51,39 @@ const POP_ROOT = [45, 41, 48, 43];
 const PHACH = [1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0];   // ca trù clapper figure per 16th
 const JINGLE = [72, 76, 79, 84, 79, 84, 88, -1, 84, -1, 79, -1, -1, -1, -1, -1];            // bars per "song" before the now-playing title changes
 
+// Album cover per station, drawn inline (no images): the corner card and the
+// settings panel share this art (settings.js imports it). Spins only when the
+// owning element carries .on/.rst-on (see the injected style below).
+export function coverArt(id, color, px) {
+  const p = px || 64;
+  const disc = (x, y, r) => '<g class="st-disc"><circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#0b0d14" stroke="#3a4158"/>' +
+    '<circle cx="' + x + '" cy="' + y + '" r="' + (r * 0.62).toFixed(1) + '" fill="none" stroke="#20263a"/>' +
+    '<circle cx="' + x + '" cy="' + y + '" r="' + (r * 0.34).toFixed(1) + '" fill="' + color + '"/><circle cx="' + x + '" cy="' + y + '" r="1.6" fill="#0b0d14"/></g>';
+  let art;
+  if (id === 'lofi') art =   // rainy window + coffee cup
+    '<rect x="6" y="6" width="28" height="32" rx="3" fill="#182036" stroke="#39415a"/><path d="M20 6v32M6 22h28" stroke="#39415a"/>' +
+    '<path d="M10 10l4 6M17 9l4 6M24 10l4 6M10 26l4 6M17 25l4 6M24 26l4 6" stroke="#7f8db0" stroke-opacity=".7"/>' +
+    '<rect x="9" y="44" width="18" height="12" rx="2" fill="' + color + '"/><path d="M27 46h3a4 4 0 0 1 0 8h-3" fill="none" stroke="' + color + '"/>' +
+    '<path d="M14 40c2-3-2-5 0-8M21 40c2-3-2-5 0-8" stroke="#cfd6ea" stroke-opacity=".6" fill="none"/>' + disc(47, 20, 12);
+  else if (id === 'vpop') art =   // speaker + pink stage lights
+    '<path d="M22 3L12 26h20zM46 3L36 26h20z" fill="' + color + '" opacity=".3"/>' +
+    '<rect x="8" y="22" width="32" height="36" rx="4" fill="#182036" stroke="#39415a"/>' +
+    '<circle cx="24" cy="33" r="4" fill="#0b0d14" stroke="' + color + '"/>' +
+    '<circle cx="24" cy="47" r="8" fill="#0b0d14" stroke="' + color + '"/><circle cx="24" cy="47" r="3" fill="' + color + '"/>' + disc(49, 40, 12);
+  else if (id === 'catru') art =   // đàn đáy + phách
+    '<circle cx="22" cy="44" r="11" fill="#241a10" stroke="' + color + '"/><circle cx="22" cy="44" r="3.5" fill="#0b0d14"/>' +
+    '<rect x="20" y="8" width="4" height="28" fill="#3a2c1a" stroke="#57452c"/><path d="M21 10v30M23 10v30" stroke="#c9b280" stroke-opacity=".7"/>' +
+    '<rect x="40" y="10" width="3.5" height="24" rx="1.5" fill="' + color + '" transform="rotate(16 42 22)"/>' +
+    '<rect x="46" y="10" width="3.5" height="24" rx="1.5" fill="#c9b280" transform="rotate(-12 48 22)"/>' + disc(46, 48, 11);
+  else if (id === 'traffic') art =   // traffic light + microphone
+    '<rect x="12" y="8" width="18" height="40" rx="4" fill="#182036" stroke="#39415a"/>' +
+    '<circle cx="21" cy="17" r="4.5" fill="#ff4747"/><circle cx="21" cy="28" r="4.5" fill="#ffcc33"/><circle cx="21" cy="39" r="4.5" fill="#35d07f"/>' +
+    '<ellipse cx="45" cy="18" rx="5" ry="7" fill="#cfd6ea"/><path d="M39 18a6 6 0 0 0 12 0M45 25v9M40 36h10" stroke="#cfd6ea" fill="none"/>' + disc(46, 50, 10);
+  else art = disc(32, 32, 14) + '<path d="M22 22l20 20" stroke="#ff4747" stroke-width="3"/>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="' + p + '" height="' + p + '">' +
+    '<rect x="1" y="1" width="62" height="62" rx="10" fill="#10141f" stroke="' + color + '" stroke-opacity=".35"/>' + art + '</svg>';
+}
+
 export function create(ctx) {
   const gs = ctx.state;
   let idx = 0;
@@ -444,6 +477,12 @@ export function create(ctx) {
     'padding:9px 14px 10px;border-radius:12px;background:rgba(10,12,20,.78);backdrop-filter:blur(6px);' +
     'border-left:4px solid #b59cff;color:#eee;font:500 12px/1.35 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)';
   document.body.appendChild(card);
+  // cover art needs a transform box to spin; CSS only, no rAF anywhere
+  const cardCss = document.createElement('style');
+  cardCss.textContent = '.st-disc{transform-box:fill-box;transform-origin:center}' +
+    '@keyframes st-spin{to{transform:rotate(1turn)}}' +
+    '.rst-on .st-disc{animation:st-spin 3.5s linear infinite}';
+  document.head.appendChild(cardCss);
   let cardT = 0;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function nowPlaying() {
@@ -456,13 +495,18 @@ export function create(ctx) {
     if (storyPanelUp()) { card.style.opacity = '0'; card.style.transform = 'translateY(10px)'; cardT = 0; return; }
     const def = STATIONS[idx], np = nowPlaying();
     card.style.borderLeftColor = def.color;
+    // same album cover as the settings panel; disc spins while a station is on
+    const cov = '<span style="flex:0 0 auto;display:inline-flex">' + coverArt(def.id, def.color, 46) + '</span>';
     card.innerHTML = def.id === 'off'
       // LOI #25: always-visible chrome card — 📻 rendered as a tofu box in QA
-      ? '<div style="font-size:10px;letter-spacing:2px;opacity:.6">RADIO</div><div style="font-size:16px;font-weight:800">Tắt radio</div><div style="opacity:.6;font-size:11px">Radio off — Q để bật</div>'
-      : `<div style="font-size:10px;letter-spacing:2px;opacity:.65">FM ${esc(def.freq)}</div>` +
+      ? '<div style="display:flex;gap:10px;align-items:center">' + cov +
+        '<div><div style="font-size:10px;letter-spacing:2px;opacity:.6">RADIO</div><div style="font-size:16px;font-weight:800">Tắt radio</div><div style="opacity:.6;font-size:11px">Radio off — Q để bật</div></div></div>'
+      : '<div style="display:flex;gap:10px;align-items:center">' + cov +
+        `<div style="min-width:0"><div style="font-size:10px;letter-spacing:2px;opacity:.65">FM ${esc(def.freq)}</div>` +
         `<div style="font-size:16px;font-weight:800;color:${def.color}">${esc(def.vi)}</div>` +
         `<div style="opacity:.6;font-size:10.5px;margin-bottom:3px">${esc(def.en)}</div>` +
-        `<div>♪ ${esc(np.title)}</div><div style="opacity:.7;font-size:11px">${esc(np.artist)}</div>`;
+        `<div>♪ ${esc(np.title)}</div><div style="opacity:.7;font-size:11px">${esc(np.artist)}</div></div></div>`;
+    card.classList.toggle('rst-on', def.id !== 'off');
     card.style.opacity = '1'; card.style.transform = 'none';
     cardT = 4.5;
     dbg.cards++;
