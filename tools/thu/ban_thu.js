@@ -28,7 +28,7 @@ const btn = (t, f, c) => { const x = document.createElement('button'); x.textCon
 const sec = (t, list) => { const h = document.createElement('h3'), g = document.createElement('div'); h.textContent = t; g.className = 'g'; g.append(...list); p.append(h, g); };
 // green ticks: missions the owner has played and approved; kept in this browser only
 // OK0 = approved by message; {on, off} = clicks in this browser, so a longer OK0 still shows up later
-const OK0 = [1, 2, 3, 5, 6, 11, 12, 13, 15, 16, 17, 26, 31, 32, 33, 34, 36, 41], rows = [];
+const OK0 = [1, 2, 3, 5, 6, 11, 12, 13, 14, 15, 16, 17, 19, 20, 22, 23, 24, 26, 28, 31, 32, 33, 34, 36, 41, 42, 44], rows = [];
 let sv = null; try { sv = JSON.parse(localStorage.getItem('thuDuyet')); } catch (e) { /* private window */ }
 if (Array.isArray(sv)) sv = { on: sv, off: [] };
 sv = sv && sv.on && sv.off ? sv : { on: [], off: [] };
@@ -110,7 +110,7 @@ sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ
   btn('Đóng (F2)', () => open(false))]);
 { const c = document.createElement('div'); c.id = 'thuDem'; c.style.cssText = 'margin-top:12px;color:#7dffab;font-weight:700'; p.append(c); }
 // every mission has one row; paint() sorts them into the two groups. The newest ones come first.
-const FIRST = [53, 54];
+const FIRST = [54, 53, 39, 21];
 M.slice().sort((x, y) => (FIRST.includes(y[0]) - FIRST.includes(x[0])) || x[0] - y[0]).forEach(mb);
 for (const k of ['no', 'ok']) { sec(' ', []); GR[k] = { h: p.children[p.children.length - 2], g: p.lastChild }; }
 sec('Nhiệm vụ bí ẩn của "Số lạ" (bấm là tới nơi, F3 nhảy tới bước kế)', [['tau_dien', '☂️ Chiếc ô đỏ'], ['dep', '🩴 Chiếc dép tổ ong'], ['thung', '📦 Ba thùng xốp'],
