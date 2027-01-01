@@ -5,8 +5,9 @@ const PLACES = [['Cà phê đường tàu', 557, -762, 10], ['Thả diều', 975
   ['Rối nước (20h)', 196, -142, 20], ['Bia hơi (20h)', 614, -300, 20], ['Trạm đo cồn (20h)', 256, 110, 20], ['Ga Cát Linh', -632, 396, 10]];
 const G = () => window.GH, info = () => G().story.debug.info();
 const hour = (h) => { G().state.dayT = (((h - 6) % 24) + 24) % 24 / 24; };
-const go = (n) => { sessionStorage.setItem('thu', n); location.reload(); };
-const last = () => +(sessionStorage.getItem('thuDang') || 0);
+const go = (n) => { try { sessionStorage.setItem('thu', n); } catch (e) { /* storage blocked */ } location.reload(); };
+const ss = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* storage blocked */ } return null; };
+const last = () => +(ss('thuDang') || 0);
 const css = document.createElement('style');
 css.textContent = '#thuB{position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:99998;background:#ffd166;color:#1a1a1a;border:0;border-radius:9px;padding:7px 14px;font:700 14px system-ui;cursor:pointer}' +
  '#thuP{position:fixed;inset:4vh 6vw;z-index:99999;background:#10162af5;color:#fff;border:2px solid #ffd166;border-radius:14px;padding:16px;overflow:auto;font:15px system-ui;display:none}' +
@@ -125,9 +126,9 @@ window.addEventListener('keydown', (e) => {
   else if (p.style.display === 'block') { e.stopImmediatePropagation(); if (e.code === 'Escape') open(false); }
 }, true);
 // after the reload: put the story just before mission n, then start the game
-const n = +(sessionStorage.getItem('thu') || 0);
+const n = +(ss('thu') || 0);
 if (n) {
-  sessionStorage.removeItem('thu'); sessionStorage.setItem('thuDang', n);
+  ss('thu', null); ss('thuDang', n);
   const t = setInterval(() => {
     if (!G() || !G().story || !G().player || !window.ghStart) return;
     clearInterval(t);
