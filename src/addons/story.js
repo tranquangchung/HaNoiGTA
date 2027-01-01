@@ -14,6 +14,8 @@ import { makeFlag, makeGate, makePaint, makeTag, kerbSpot, clearSpot } from './w
 import { banhMi, midBlock } from './tro_banhmi.js';
 // dep01 (ch1m1 visuals): xe bánh mì của Cô Lụa — chỉ nhiệm vụ bread dùng
 import { HINH01 } from './hinh_m01.js';
+// VIEC kho (ch1m5 visuals): cảnh trà đá/bến xe quanh 5 điểm đón — chỉ nhiệm vụ taxi_chain5
+import { HINH05 } from './hinh_ch1m5.js';
 import { KIT, LAYOUT, clamp } from '../core/00_const.js';
 import { getLib } from '../world/35_chars.js';
 import { buildBiker } from '../world/37_scootfleet.js';
@@ -196,6 +198,13 @@ export function create(ctx) {
     });
   }
   function clearProps() { while (propObjs.length) dropProp(propObjs[propObjs.length - 1]); }
+  // hinh_ch1m5: detach WITHOUT disposing — the scenery owns its own dispose()
+  // (dropProp would kill the shared muon atlas material and char-lib materials)
+  function detachProp(obj) {
+    const i = propObjs.indexOf(obj);
+    if (i >= 0) propObjs.splice(i, 1);
+    if (obj.parent) obj.parent.remove(obj);
+  }
 
   // VIEC 2026-12-26: hết cột sáng/vòng sáng trên trời. Marker = vật có thật dùng
   // chung bộ waymark.js: cờ mép đường (mặc định), cổng 2 cờ (gate:true, đường đua/
@@ -1486,6 +1495,7 @@ export function create(ctx) {
   let giverSpot = null;
   let giverNpc = null;
   let giverCart = null;   // dep01: xe bánh mì của Cô Lụa (chỉ def.type === 'bread')
+  let chainScenery = null; // VIEC kho: cảnh ch1m5 (chỉ def.type === 'taxi_chain5')
   let nearGiverNow = false;
   let placePending = false;  // mở game → đặt người chơi ~60 m quanh giver
   let placeDone = false;
@@ -1783,6 +1793,12 @@ export function create(ctx) {
     }
     // LOI #56: không để sót người trên yên — mọi đường kết thúc nhiệm vụ dispose hết pax.
     while (paxes.length) { try { paxes[paxes.length - 1].dispose(); } catch (e) { paxes.length--; } }
+    // VIEC kho: detach TRƯỚC clearProps (dropProp sẽ dispose vật liệu shared của muon/char)
+    if (chainScenery) {
+      for (const pt of chainScenery.points) detachProp(pt.group);
+      try { chainScenery.dispose(); } catch (e) { /* dọn dẹp không bao giờ làm kẹt game */ }
+      chainScenery = null;
+    }
     setBeacon([]); clearProps();
   }
   function failToIdle() { cur = null; phase = 'idle'; }
@@ -1902,7 +1918,9 @@ export function create(ctx) {
     makeNpc, makeParkedScooter, makePoliceCar,
     tag: (text) => { try { return makeTag(THREE, text); } catch (e) { return null; } },
     biker: (o) => { try { return getLib() ? buildBiker(THREE, o) : null; } catch (e) { return null; } },
-    realPerson: (shirt, who) => cast.make(shirt, false, who), dressPlayer: cast.dressPlayer,
+    realPerson: (shirt, who, opts) => cast.make(shirt, false, who, opts), dressPlayer: cast.dressPlayer,
+    castSit: (g, on) => { try { cast.sit(g, on); } catch (e) { /* headless */ } },
+    castWave: (g, on) => { try { on ? cast.waver(g) : cast.unwave(g); } catch (e) { /* headless */ } },
     // LOI #56 (GOPY.md mục C): hệ khách lên xe thật — xem paxSpawn phía trên.
     // Chapter gọi K.pax({x,z,tpl,palette,name,slot,...}) => handle {board,alight,respawn,dispose,st}.
     // Headless không scene: trả null, chapter phải tự fallback tiến trình thẳng.
@@ -2199,11 +2217,12 @@ export function create(ctx) {
     st.npcs = [];
     st.h = [];
     const TPL = [3, 1, 6, 0, 4];   // 5 hình dạng khác nhau; cuối là "người kính đen" (suit)
+    const HAT = [1, 2, 0, 1, 2];   // VIEC kho: "khách đủ kiểu" — nón lá / mũ bảo hiểm (chỉ hình)
     for (let i = 0; i < 5; i++) {
       const hh = paxSpawn({
         x: st.pax[i].x, z: st.pax[i].z, tpl: TPL[i],
         palette: { shirt: KIT.shirt[(i + 3) % KIT.shirt.length] },
-        satchel: i === 2, name: (def.quirks && def.quirks[i] && def.quirks[i].name) || '',
+        hat: HAT[i], satchel: i === 2, name: (def.quirks && def.quirks[i] && def.quirks[i].name) || '',
       });
       st.h.push(hh);
       if (hh) { st.npcs.push(null); continue; }
@@ -2215,6 +2234,29 @@ export function create(ctx) {
                 (pois.lanterns && pois.lanterns[0]) || st.pax[2];
     const td = dryPoint(tea.x, tea.z);
     st.teaPt = snapPoint(td.x, td.z);
+    // VIEC kho: dựng cảnh quanh 7 điểm (5 đón + trà đá + trả cuối) — CHỈ hình,
+    // luật/lời thoại/tiền không đổi. Lỗi tải model → cảnh thiếu, nhiệm vụ vẫn chạy.
+    if (ctx.scene && typeof HINH05 !== 'undefined' && !window.__NOHINH5) {
+      try {
+        const KIND = ['bus', 'cart', 'market', 'radio', 'suit'];
+        const list = [];
+        for (let i = 0; i < 5; i++) {
+          const p = st.pax[i];
+          // quay mặt ra ngoài hồ (+z cục bộ hướng ra xa tâm hồ)
+          list.push({ x: p.x, z: p.z, ry: Math.atan2(p.x - lake.x, p.z - lake.z), kind: KIND[i] });
+        }
+        list.push({ x: st.teaPt.x, z: st.teaPt.z, ry: 0.6, kind: 'tea' });
+        list.push({ x: st.finalDrop.x, z: st.finalDrop.z, ry: 2.1, kind: 'final' });
+        chainScenery = HINH05.chain(THREE, ctx, list);
+        for (const pt of chainScenery.points) {
+          pt.group.rotation.y = pt.ry;
+          addProp(pt.group, pt.x, pt.z);
+        }
+        chainScenery.mountInst(chainScenery.points[0]);
+      } catch (e) {
+        chainScenery = null;   // cảnh đẹp không bao giờ được làm kẹt nhiệm vụ
+      }
+    }
     chainBeacon();
   }
   function chainBeacon() {
@@ -2908,6 +2950,7 @@ export function create(ctx) {
     if (!ready) return;   // main.js steps addons from page load, before start()
     ensureGiver();
     if (giverCart) giverCart.tick(h);   // dep01: hơi nóng bốc lên xe bánh mì Cô Lụa
+    if (chainScenery) chainScenery.tick(h);   // VIEC kho: khói ấm phả từ ấm trà
     // VIEC 2026-12-26: nhãn "Tên !" chỉ hiện khi gần ≤ 30 m (trước: kim cương xoay)
     if (giverMark && giverSpot) {
       giverMark.visible = Math.hypot(px() - giverSpot.x, pz() - giverSpot.z) < 30;

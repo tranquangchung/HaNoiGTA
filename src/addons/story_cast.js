@@ -74,6 +74,8 @@ const CAST = {
   'cô Hồng': { tpl: 6, shirt: 0xe0607a, pants: 0x2c2c34, hair: BLACK, add: ['bun'] },
   'chú Bình': { tpl: 4, shirt: 0x3f7fb5, pants: 0x2f3a4a, hair: GREY, add: ['cap'], cap: 0x2f3a4a },
   'bác Sen': { tpl: 6, shirt: 0xe0a23a, pants: 0x1f1f24, hair: GREY, add: ['bun'], sy: 0.95 },
+  'Dân văn phòng': { tpl: 4, shirt: 0x5a7fb5, pants: 0x2b3240, hair: BLACK, add: ['bag'] },
+  'Bác xe ôm': { tpl: 1, shirt: 0x8a9a5b, pants: 0x3a3f47, hair: BLACK, add: ['cap'], cap: 0x3a6ea8 },
 };
 const NAMES = Object.keys(CAST).sort((a, b) => b.length - a.length);      // 'Bà bán quà' before 'Bà'
 export function lookOf(who) {
@@ -163,9 +165,10 @@ export function createCast(ctx, THREE, getLib, KIT) {
   // time a mission was entered/left
   const numTex = new Map();
   // group, or null when the character models are not there (tests without a browser)
-  function make(shirt, bag, who) {
+  function make(shirt, bag, who, opts) {
     const lib = getLib && getLib();
     if (!lib || !lib.spawn) return null;
+    opts = opts || {};
     let L = lookOf(who), n = serial++;
     if (shirt === KIT.copCloth || shirt === KIT.police) L = CAST['anh Phong'];
     if (!L) L = { tpl: [0, 6, 1, 7, 3, 6, 2][n % 7], shirt, add: bag ? ['bag'] : [] };
@@ -176,7 +179,7 @@ export function createCast(ctx, THREE, getLib, KIT) {
     for (const k of ['skin', 'shirt', 'pants', 'hair']) if (look[k] !== undefined) pal[k] = look[k];
     const add = look.add || [];
     let char;
-    try { char = lib.spawn(look.tpl, { palette: pal, hat: add.includes('cone') ? 'cone' : add.includes('helmet') ? 'helmet' : undefined, hatColor: look.cap, shadow: true }); }
+    try { char = lib.spawn(look.tpl, { palette: pal, hat: add.includes('cone') ? 'cone' : add.includes('helmet') ? 'helmet' : undefined, hatColor: look.cap, shadow: true, pose: opts.pose }); }
     catch (e) { return null; }
     // the cull sphere is worked out from the first pose, before the body is in place: people blinked out
     char.group.traverse((o) => { if (o.isSkinnedMesh) o.frustumCulled = false; });
@@ -191,7 +194,7 @@ export function createCast(ctx, THREE, getLib, KIT) {
       if (on) on.add(piece(THREE, k, look));
     }
     char.mixer.setTime(Math.random() * 3);                    // no two people breathe in step
-    list.push({ g, char, arm: char.group.getObjectByName('UpperArmR') || null, x: 0, z: 0, seen: false, gone: 0, spd: 0, ry: 0, own: false, wave: false, k: 0, t: Math.random() * 6 });
+    list.push({ g, char, arm: char.group.getObjectByName('UpperArmR') || null, x: 0, z: 0, seen: false, gone: 0, spd: 0, ry: 0, own: false, wave: false, k: 0, t: Math.random() * 6, sit: !!opts.sit });
     return g;
   }
   // kit halves: every pixel painted in the shirt colour takes `base` on one side
@@ -257,6 +260,9 @@ export function createCast(ctx, THREE, getLib, KIT) {
     };
   }
   const waver = (g) => { const p = list.find((q) => q.g === g); if (p) p.wave = true; };
+  const unwave = (g) => { const p = list.find((q) => q.g === g); if (p) { p.wave = false; if (p.arm) p.arm.rotation.set(0, 0, 0); } };
+  // missions seat people: flip the pose flag so tick() keeps Sitting_Idle_Loop
+  const sit = (g, on) => { const p = list.find((q) => q.g === g); if (!p) return; p.sit = !!on; try { p.char.setPose(on ? 'sit' : 'stand', 0.25); } catch (e) { /* headless */ } };
   function tick(dt) {
     if (!list.length || !(dt > 0)) return;
     const ps = ctx.player && ctx.player.state, at = ctx.player && ctx.player.group && ctx.player.group.position;
@@ -272,7 +278,7 @@ export function createCast(ctx, THREE, getLib, KIT) {
       const dx = X - o.x, dz = Z - o.z, d2 = dx * dx + dz * dz;
       if (d2 > 90 * 90) { p.ry = g.rotation.y; continue; }
       const go = p.spd > 0.25;
-      p.char.setPose(!go ? 'stand' : p.spd > 2.2 ? 'jog' : 'walk', 0.25); p.char.setSpeed(p.spd);
+      p.char.setPose(p.sit ? 'sit' : !go ? 'stand' : p.spd > 2.2 ? 'jog' : 'walk', 0.25); p.char.setSpeed(p.spd);
       if (!p.own && (go || d2 < 14 * 14 || p.wave)) {
         let a = (go ? Math.atan2(mx, mz) : Math.atan2(dx, dz)) - g.rotation.y;
         a = Math.atan2(Math.sin(a), Math.cos(a));
@@ -286,5 +292,5 @@ export function createCast(ctx, THREE, getLib, KIT) {
       }
     }
   }
-  return { make, dressPlayer, waver, tick, list };
+  return { make, dressPlayer, waver, unwave, sit, tick, list };
 }
