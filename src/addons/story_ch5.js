@@ -169,8 +169,8 @@ export const CHAPTER = {
         { sp: 'Hội fan', vi: 'Không ai biết! Mày cứ chạy trước, cả phố chạy theo!' },
       ],
       objective: {
-        vi: 'Chạy gần nhóm fan thì bấm Space để bấm còi rủ họ theo. Gom đủ 20 xe.',
-        en: 'Roll up near a fan group and press Space to honk them in. Gather 20 bikes.',
+        vi: 'Chạy gần nhóm fan thì bấm Space để bấm còi rủ họ theo. Gom đủ 20 xe rồi dẫn cả đoàn chạy một vòng hồ Gươm, một vòng Hồ Tây.',
+        en: 'Roll up near a fan group and press Space to honk them in. Gather 20 bikes, then lead them round Hoan Kiem lake and round West Lake.',
       },
       params: { goal: 20, pickR: 16, fastKmh: 60, idleT: 6, homeR: 24, sizes: [4, 4, 4, 4, 4, 4, 4, 4] },
       success: [

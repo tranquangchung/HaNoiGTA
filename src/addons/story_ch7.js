@@ -667,7 +667,7 @@ export const CHAPTER = {
         { sp: 'Minh', vi: 'Đua thì đua. Xe tao hôm nay khỏe lắm, vừa thay cái chuông.' },
       ],
       objective: {
-        vi: 'Đua một vòng Hồ Tây, đi đúng thứ tự các mốc vàng. Về nhất trước cả ba là thắng; để bất kỳ ai về trước là thua.',
+        vi: 'Đua một vòng Hồ Tây, chạy lần lượt qua từng lá cờ. Về nhất trước cả ba là thắng; để bất kỳ ai về trước là thua.',
         en: 'Race one lap of West Lake, passing the gold flags in order. Finish ahead of all three rivals = win; if any rival finishes first = lose.',
       },
       params: { laps: 1, cpR: 14, baseSpd: 13, skills: [1.0, 0.96, 0.92], cd: 3.2 },

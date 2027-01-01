@@ -7,7 +7,8 @@
 // function-scoped dynamic import of muon_xe.js, so node never sees three.js.
 // Scene contract: own freeCam (flag xepdo), keys in capture phase, end() restores
 // player + camera. Setting: a scrap yard (sân vựa) on flat grass, close side camera.
-export const DT = 1 / 120, GRAV = -9.8, MU = 0.95, BETA = 0.08, SLOP = 0.003,
+export const DT = 1 / 120, GRAV = -9.8, MU = 0.7, MU_SIDE = 0.08, LEAN = 0.96,   // cardboard on cardboard; sides slide past each other or a box jams in mid-air
+  BETA = 0.08, SLOP = 0.003,
   MAXPEN = 0.02, VEL_IT = 16, BED_W = 3.06, BED_Y = 0.85, WALL_H = 2.25, WALL_T = 0.09,
   HOOK_SPAN = 1.3, N_ITEMS = 16, MAX_BAD = 4, MOVE_SPD = 0.8, SNAP = 0.16, ROT_SPD = 2.0;
 export const RED_Y = BED_Y + WALL_H;   // vạch đỏ ở miệng container: thùng nào đỉnh vượt qua là hỏng
@@ -73,6 +74,13 @@ export function makeBody(parts, x, y, a, m, stat) {
     id: BID++, parts, x, y, a, vx: 0, vy: 0, w: 0, stat: !!stat,
     sleep: false, still: 0, item: -1, wv: [], ab: [], settled: false, restY: 0,
   };
+  b.cy = 0;
+  if (!stat) {   // items are drawn from their bottom centre, but a box turns about its middle
+    let lo = 1e9, hi = -1e9; for (const vs of parts) for (const v of vs) { lo = Math.min(lo, v[1]); hi = Math.max(hi, v[1]); }
+    b.cy = (lo + hi) / 2;
+    parts = b.parts = parts.map((vs) => vs.map(([px, py]) => [px, py - b.cy]));
+    b.x = x - Math.sin(a) * b.cy; b.y = y + Math.cos(a) * b.cy;
+  }
   let A = 0, I = 0;
   for (const vs of parts) { const s = area(vs) < 0 ? -1 : 1; A += Math.abs(area(vs)); I += s * inertia(vs); }
   b.area = A;
@@ -82,6 +90,7 @@ export function makeBody(parts, x, y, a, m, stat) {
   updateWorld(b);
   return b;
 }
+export const baseOf = (b) => ({ x: b.x + Math.sin(b.a) * b.cy, y: b.y - Math.cos(b.a) * b.cy });   // where the drawing hangs: bottom centre
 export function updateWorld(b) {
   const ca = Math.cos(b.a), sa = Math.sin(b.a);
   b.wv = []; b.ab = [];
@@ -203,7 +212,7 @@ export function stepWorld(W, dt) {
           const old = W.mm.get(key);
           if (old) {   // warm start: carry impulses over to matching points
             for (let k = 0; k < m.pts.length; k++) {
-              let best = null, bd = 0;
+              let best = null, bd = 0.06;
               for (let q = 0; q < old.pts.length; q++) {
                 const d = Math.hypot(old.pts[q].x - m.pts[k].x, old.pts[q].y - m.pts[k].y);
                 if (d < bd) { bd = d; best = old.pts[q]; }
@@ -252,7 +261,7 @@ export function stepWorld(W, dt) {
         vy = (B.stat ? 0 : B.vy) + (B.stat ? 0 : B.w * (p.x - B.x)) - ((A.stat ? 0 : A.vy) + (A.stat ? 0 : A.w * (p.x - A.x)));
         const vt = vx * tx + vy * ty;
         let dT = p.mt * -vt;
-        const max = MU * p.pn, t0 = p.pt;
+        const max = (Math.abs(ny) < 0.5 ? MU_SIDE : MU) * p.pn, t0 = p.pt;
         p.pt = Math.max(-max, Math.min(max, t0 + dT)); dT = p.pt - t0;
         Px = dT * tx; Py = dT * ty;
         if (!A.stat) { A.vx -= Px * A.invM; A.vy -= Py * A.invM; A.w -= A.invI * (p.rax * Py - p.ray * Px); }
@@ -281,23 +290,41 @@ export function stepWorld(W, dt) {
   }
   // rest damping: kill the micro-buzz of contacting slow bodies so stacks can sleep
   if (W.mm.size) {
-    const touch = new Set();
-    for (const m of W.mm.values()) { touch.add(m.a.id); touch.add(m.b.id); }
+    // a box counts as resting only when its middle is above what holds it up; one that
+    // hangs over an edge must be free to tip and fall
+    const lo = new Map(), hi = new Map();
+    for (const m of W.mm.values()) {
+      if (Math.abs(m.ny) < 0.6) continue;
+      const up = m.ny > 0 ? m.b : m.a;          // the normal points from a to b
+      for (const p of m.pts) {
+        lo.set(up.id, Math.min(lo.get(up.id) ?? 1e9, p.x)); hi.set(up.id, Math.max(hi.get(up.id) ?? -1e9, p.x));
+      }
+    }
+    const touch = new Set(), lean = new Set();
+    for (const m of W.mm.values()) { lean.add(m.a.id); lean.add(m.b.id); }
+    for (const b of bs) if (lo.has(b.id) && b.x > lo.get(b.id) + 0.01 && b.x < hi.get(b.id) - 0.01) touch.add(b.id);
     for (const b of bs) {
-      if (b.stat || b.sleep || !touch.has(b.id)) continue;
+      if (b.stat || b.sleep || !lean.has(b.id)) continue;
+      if (!touch.has(b.id)) { b.vx *= LEAN; b.vy *= LEAN; b.w *= LEAN; continue; }   // leaning or tipping: a little drag only
       const sp2 = b.vx * b.vx + b.vy * b.vy, w2 = b.w * b.w;
       if (sp2 < 2.56e-2 && w2 < 0.16) { b.vx *= 0.35; b.vy *= 0.35; b.w *= 0.35; }     // rest buzz: crush
       else if (sp2 < 0.36 && w2 < 6.25) { b.vx *= 0.85; b.vy *= 0.85; b.w *= 0.85; }   // slow creep: bleed off
     }
   }
+  let calm = true;
   for (const b of bs) {
     if (b.stat) continue;
     updateWorld(b);
     const sp2 = b.vx * b.vx + b.vy * b.vy;
-    if (sp2 < 3.6e-3 && b.w * b.w < 4e-2) {   // gate 0.06 m/s / 0.2 rad/s: covers solver chatter at rest
-      b.still += dt;
-      if (b.still > 0.55) { b.sleep = true; b.vx = b.vy = b.w = 0; b.settled = true; b.restY = b.y; }
-    } else b.still = Math.max(0, b.still - 2 * dt);   // decay, don't reset: rare stick-slip spikes must not block sleep forever
+    if (sp2 < 3.6e-3 && b.w * b.w < 4e-2) b.still += dt;   // gate 0.06 m/s / 0.2 rad/s: covers solver chatter at rest
+    else b.still = Math.max(0, b.still - 2 * dt);   // decay, don't reset: rare stick-slip spikes must not block sleep forever
+    if (b.still <= 0.55) calm = false;
+  }
+  // the whole pile goes to sleep together: a box never stays in the air after the one under it slid away
+  for (const b of bs) {
+    if (b.stat) continue;
+    b.sleep = calm;
+    if (calm) { b.vx = b.vy = b.w = 0; b.settled = true; b.restY = b.y; }
   }
 }
 
@@ -378,7 +405,7 @@ function spawnHeld(G) {
 }
 function clearStack(G) {   // more than 3 hỏng: everything comes back down, she restacks from zero
   for (const b of [...G.bodies]) removeBody(G.world, b);
-  G.bodies = []; G.bad = 0; G.queue = G.init.slice();
+  G.bodies = []; G.bad = 0; G.queue = G.init.slice(); G.dropU = null; G.dropT = null;
 }
 function checkFalls(G) {
   for (const b of [...G.bodies]) {
@@ -407,15 +434,17 @@ function checkFalls(G) {
   }
 }
 export function xepdoRot(G) {
-  if (G.phase !== 'aim') return;
+  if (G.phase !== 'aim' || G.dropU != null) return;
   G.rotT += Math.PI / 2; G.ev.push(['rot']);   // one tap = 90°
 }
-export function xepdoDrop(G) {
-  if (G.phase !== 'aim' || G.held < 0) return;
+export function xepdoDrop(G) {   // Space: the crane first brings the box over its place, then lets go
+  if (G.phase !== 'aim' || G.held < 0 || G.dropU != null) return;
+  G.dropU = snapU(G);
+}
+function letGo(G) {
   const it = ITEMS[G.held];
-  const u = snapU(G);
-  const b = makeBody(it.parts, u, hangY(G, u), G.hookRot, it.m, false);
-  b.item = G.held;
+  const b = makeBody(it.parts, G.hookU, G.hangY, G.hookRot, it.m, false);
+  b.item = G.held; G.dropU = null;
   addBody(G.world, b); G.bodies.push(b);
   G.held = -1; G.phase = 'settle'; G.settleT = 0;
   G.ev.push(['drop', b.item]);
@@ -430,7 +459,14 @@ function xstep(G, dt) {
   G.t += dt;
   if (G.phase === 'won') return;
   if (G.phase === 'aim') {
-    const dir = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0);
+    const turning = Math.abs(G.rotT - G.hookRot) > 1e-3;
+    if (G.dropU != null && !turning) {
+      if (G.dropT == null) { G.dropU = snapU(G); G.dropT = 0; }
+      const du = G.dropU - G.hookU;
+      G.hookU += Math.sign(du) * Math.min(Math.abs(du), 0.9 * dt);
+      G.dropT += dt;
+    }
+    const dir = G.dropU != null ? 0 : (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0);
     G.hookU = Math.max(-HOOK_SPAN, Math.min(HOOK_SPAN, G.hookU + dir * MOVE_SPD * dt));
     const d = G.rotT - G.hookRot;
     G.hookRot += Math.sign(d) * Math.min(Math.abs(d), ROT_SPD * dt);
@@ -462,7 +498,9 @@ function xstep(G, dt) {
   for (const b of G.bodies) { M += b.m; MX += b.m * b.x; }
   G.comX = M > 0 ? MX / M : 0;
   G.tilt = Math.max(-0.0524, Math.min(0.0524, -G.comX * 0.03));
-  G.hangY = hangY(G);   // for the crane visual + ghost marker
+  const hy = hangY(G), dy = hy - G.hangY;   // the crane lifts fast, lowers gently
+  G.hangY += dy > 0 ? Math.min(dy, 9 * dt) : Math.max(dy, -2.6 * dt);
+  if (G.phase === 'aim' && G.held >= 0 && G.dropT != null && Math.abs(G.dropU - G.hookU) < 1e-4 && Math.abs(hy - G.hangY) < 0.01) { G.dropT = null; letGo(G); }
 }
 // Expert lookup, NO computation: walk the written slot list and take the FIRST slot
 // that matches the held box (upright only — the list is written for rot 0), is not
@@ -479,7 +517,7 @@ export function nextSlot(G) {
     // centroid test (not AABB): a leaning neighbour or a box resting on top never
     // falsely blocks this slot — only a box whose centre sits inside it does
     for (const b of G.bodies)
-      if (b.x > s.x0 + m && b.x < s.x1 - m && b.y + h / 2 > s.y0 + m && b.y + h / 2 < s.y1 - m) { free = false; break; }
+      if (b.x > s.x0 + m && b.x < s.x1 - m && b.y > s.y0 + m && b.y < s.y1 - m) { free = false; break; }
     if (!free) continue;
     if (topUnder(G, s.x0 + 0.03, s.x1 - 0.03) < s.y0 - 0.015) continue;   // row below still empty
     return s;
@@ -600,7 +638,7 @@ function itemVis(K, i) {
   }
   const cap = t ? new T.MeshLambertMaterial({ map: t }) : sm(K, it.col);
   const side = sm(K, shade(it.col, 0.62));
-  const ghost = new T.MeshLambertMaterial({ color: it.col, transparent: true, opacity: 0.24, depthWrite: false });
+  const ghost = new T.MeshLambertMaterial({ color: it.col, transparent: true, opacity: 0.09, depthWrite: false });
   // every crate renders as a carton BoxGeometry with six printed faces (node has no
   // canvas, so the extruded shapes stay as the fallback there)
   let boxGeo = null, mats6 = null;
@@ -1096,7 +1134,7 @@ function syncBodies(st, K) {
     seen.add(b.id);
     let m = st.imOf.get(b.id);
     if (!m) { m = mkItemM(K, b.item); m.userData.it = b.item; st.cartG.add(m); st.imOf.set(b.id, m); }
-    m.position.set(b.x, b.y, 0); m.rotation.z = b.a; m.visible = true;
+    const o = baseOf(b); m.position.set(o.x, o.y, 0); m.rotation.z = b.a; m.visible = true;
   }
   for (const [id, m] of st.imOf) if (!seen.has(id)) { st.cartG.remove(m); st.imOf.delete(id); }
 }

@@ -663,22 +663,24 @@ export function mount(K, opts) {
     p: [cp0.x, rootY + 1.5, cp0.z], l: [cl0.x, rootY + 1.25, cl0.z], nemdep: true,
   };
 
-  // ghim Minh + xe sau chồng rơm; chạy né thì neo theo trục s, thân quay về hướng chạy
+  // ghim Minh + xe sau chồng rơm; chạy né thì neo theo trục s
   const heading = Math.atan2(ux, uz);
   const angDiff = (a) => { let d = (a + Math.PI) % (Math.PI * 2); if (d < 0) d += Math.PI * 2; return d - Math.PI; };
   const freeze = () => {
     const ps = ctx.player && ctx.player.state;
     if (!ps || ps.health <= 0) return;
     const G = H.G;
-    const canRun = G.phase === 'villWind' || G.phase === 'villFly';
-    const mv = G.runDir || (!canRun ? Math.sign(GEO.minhS - G.minhS) : 0);
-    const hd = mv ? heading + (mv > 0 ? 0 : Math.PI) : heading;
+    const hd = heading;   // always faces the village boys: runs forward or backs away, never spins round
     const a = wlat(0, G.minhS);
     const dx = ps.x - a.x, dz = ps.z - a.z;
     if (dx * dx + dz * dz > 4e-4 || Math.abs(ps.vx || 0) + Math.abs(ps.vz || 0) > 0.05 ||
         Math.abs(angDiff(ps.heading - hd)) > 0.02) {
       try { ctx.player.teleport(a.x, a.z, hd); } catch (e) { /* ignore */ }
     }
+    // this runs once per DRAWN frame, after the engine smoothed the body between two physics
+    // steps: on a 120 Hz screen every other frame would show last step's place. Draw it here.
+    const pg = ctx.player.group;
+    if (pg) { pg.position.x = a.x; pg.position.z = a.z; pg.rotation.set(0, hd, 0); }
   };
   try { const a0 = wlat(0, H.G.minhS); ctx.player.teleport(a0.x, a0.z, heading); } catch (e) { /* ignore */ }
 
@@ -691,8 +693,8 @@ export function mount(K, opts) {
       if (c === 'KeyE' && !H.G.over) { e.preventDefault(); e.stopPropagation(); }
       return;
     }
+    e.preventDefault(); e.stopPropagation();   // key repeats too: one that slips through makes Minh walk off and turn
     if (e.repeat || held[c]) return;
-    e.preventDefault(); e.stopPropagation();
     held[c] = true;
     if (!H.G.over) press(H.G, c);
   };
@@ -706,6 +708,8 @@ export function mount(K, opts) {
     held.ArrowUp = held.ArrowDown = held.Space = held.ArrowLeft = held.ArrowRight = false;
     const G = H.G; G.upH = G.dnH = G.lH = G.rH = false; G.charging = false;   // blur: huỷ lấy lực, không ném
   };
+  // an arrow still held from the ride here must not keep driving Minh: let go of it first
+  for (const c in held) window.dispatchEvent(new KeyboardEvent('keyup', { code: c, key: c === 'Space' ? ' ' : c, bubbles: true }));
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('blur', onBlur);
@@ -960,7 +964,7 @@ export function mount(K, opts) {
       runK += ((spd > 0 ? 1 : 0) - runK) * Math.min(1, 10 * d);
       if (pb.UpperLegL) {
         if (runK > 0.01) {
-          runPh += spd * 2.35 * d;
+          runPh += spd * 2.35 * d * ((canRun ? G.runDir : Math.sign(GEO.minhS - G.minhS)) < 0 ? -1 : 1);   // backing away: legs go the other way
           const sw = Math.sin(runPh) * 0.8 * runK;
           pb.UpperLegL.rotation.x = sw; pb.UpperLegR.rotation.x = -sw;
           pb.LowerLegL.rotation.x = Math.max(0, Math.sin(runPh + 0.7)) * 0.9 * runK;

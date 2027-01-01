@@ -366,7 +366,7 @@ export const CHAPTER = {
       joke: 'Hôm sau Phế Lu nhắn tin: "Cái hồ kia còn két nào không em?"',
       captions: [
         CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@phelu_official', 'Giấy đấy là giả'),
-        CAP('Vớt kho báu ở Hồ Tây. Được một giấy nợ.', '@beo_doi_trua', 'Còn chiếc dép kia của tao đấy, trả đây'),
+        CAP('Một giờ thuê thuyền ở Hồ Tây. Vớt được một tờ giấy nợ với một chiếc dép.', '@beo_doi_trua', 'Còn chiếc dép kia của tao đấy, trả đây'),
       ],
     },
     {
@@ -436,8 +436,8 @@ export const CHAPTER = {
       giver: {
         name: 'Cô đồng nát', short: 'Cô đồng nát',
         where: { vi: 'bãi trống ven hồ Gươm', en: 'open ground by Hoan Kiem lake' }, spot: 'dongnat',
-        objVi: 'Giúp cô đồng nát xếp hàng lên xe. Xếp kín 10 hàng là xong',
-        objEn: 'Help the scrap dealer stack her goods. Crush 10 full rows to finish',
+        objVi: 'Giúp cô đồng nát xếp hàng lên xe. Xếp đủ 16 thùng là xong',
+        objEn: 'Help the scrap dealer stack her goods. Load 16 boxes to finish',
       },
       intro: [
         { sp: 'Cô đồng nát', vi: 'Cháu ơi, xếp hộ cô lên xe với! Cả phố dọn nhà!' },
