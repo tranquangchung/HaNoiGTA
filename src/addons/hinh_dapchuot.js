@@ -2,6 +2,56 @@
 // Builders return THREE.Group in local space (+y up, origin on the floor);
 // tro_dapchuot places them. Shared canvas textures + geometry cache, built once.
 // No real lights here: glow comes from MeshBasicMaterial (sign, bulbs, coals).
+// VIEC kho: yard props (shop row, crates, jar, gas bottles, chairs, table) come
+// from assets/muon/kho via muon; the rat is merged vertex-coloured fur geometry.
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createMuon } from './muon_xe.js';
+
+// ---- kho models (KHO.md): clone per placement, bake to one draw when possible
+let MUON = null;
+function own(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry = o.geometry.clone();
+    o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone();
+  });
+  return root;
+}
+// ctx is the game ctx; cb(root) fires with a deep-owned clone when the GLB lands
+export function khoLoad(ctx, name, cb) {
+  try {
+    if (!MUON && ctx) MUON = createMuon(ctx);
+    if (!MUON) return;
+    MUON.get('kho/' + name, (root) => { if (root) cb(own(root)); });
+  } catch (e) { /* no loader: prop simply does not appear */ }
+}
+// collapse a clone into ONE mesh on the shared atlas (1 draw); null = keep raw
+export function khoBake(root, rotY) {
+  try { if (MUON) return MUON.bake(root, rotY || 0); } catch (e) { /* raw clone */ }
+  return null;
+}
+const LIM = 60;
+function meshBox(T, root) {
+  const b = new T.Box3(), t = new T.Box3();
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    t.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+    if (Math.max(t.max.x - t.min.x, t.max.y - t.min.y, t.max.z - t.min.z) > LIM) return;
+    b.union(t);
+  });
+  return b;
+}
+// world-space box of a placed/ready kho root (for stacking things on top)
+export function khoBox(root, T) { return meshBox(T, root); }
+// put a model on the ground at (x,z), bottom at y, centred on that spot
+export function khoPlace(root, T, s, x, y, z) {
+  const b = meshBox(T, root), k = s || 1;
+  root.scale.setScalar(k);
+  root.position.set((x || 0) - ((b.min.x + b.max.x) / 2) * k, (y || 0) - b.min.y * k, (z || 0) - ((b.min.z + b.max.z) / 2) * k);
+  return root;
+}
 let H = null;
 function prep(K) {
   if (H) return H;
@@ -32,14 +82,16 @@ function texFloor(K) {
   const h = prep(K);
   return h.tex.floor || (h.tex.floor = (() => {
     const t = cv(K, 512, 512, (c) => {
-      c.fillStyle = '#b3a893'; c.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 260; i++) { c.fillStyle = 'rgba(90,80,66,' + (0.03 + Math.random() * 0.05) + ')'; c.beginPath(); c.ellipse(Math.random() * 512, Math.random() * 512, 6 + Math.random() * 26, 4 + Math.random() * 14, Math.random() * 3, 0, 7); c.fill(); }
-      c.strokeStyle = 'rgba(70,62,50,0.55)'; c.lineWidth = 3;
-      for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(i * 128, 0); c.lineTo(i * 128, 512); c.stroke(); c.beginPath(); c.moveTo(0, i * 128); c.lineTo(512, i * 128); c.stroke(); }
-      c.strokeStyle = 'rgba(60,52,42,0.5)'; c.lineWidth = 1.5;
-      for (let i = 0; i < 7; i++) { c.beginPath(); let x = Math.random() * 512, y = Math.random() * 512; c.moveTo(x, y); for (let j = 0; j < 5; j++) { x += (Math.random() - 0.5) * 70; y += (Math.random() - 0.5) * 70; c.lineTo(x, y); } c.stroke(); }
+      // worn night-market concrete: dark base, soot and oil patches, pale cement repairs
+      c.fillStyle = '#6f6759'; c.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 90; i++) { c.fillStyle = 'rgba(30,27,22,' + (0.05 + Math.random() * 0.10) + ')'; c.beginPath(); c.ellipse(Math.random() * 512, Math.random() * 512, 14 + Math.random() * 60, 10 + Math.random() * 40, Math.random() * 3, 0, 7); c.fill(); }
+      for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(148,136,112,' + (0.04 + Math.random() * 0.07) + ')'; c.beginPath(); c.ellipse(Math.random() * 512, Math.random() * 512, 20 + Math.random() * 70, 14 + Math.random() * 46, Math.random() * 3, 0, 7); c.fill(); }
+      c.strokeStyle = 'rgba(44,40,33,0.6)'; c.lineWidth = 4;
+      for (let i = 0; i <= 3; i++) { c.beginPath(); c.moveTo(i * 170 + 40, 0); c.lineTo(i * 170 + 40, 512); c.stroke(); c.beginPath(); c.moveTo(0, i * 170 + 60); c.lineTo(512, i * 170 + 60); c.stroke(); }
+      c.strokeStyle = 'rgba(38,34,28,0.55)'; c.lineWidth = 1.5;
+      for (let i = 0; i < 5; i++) { c.beginPath(); let x = Math.random() * 512, y = Math.random() * 512; c.moveTo(x, y); for (let j = 0; j < 4; j++) { x += (Math.random() - 0.5) * 60; y += (Math.random() - 0.5) * 60; c.lineTo(x, y); } c.stroke(); }
     });
-    t.wrapS = t.wrapT = K.THREE.RepeatWrapping; t.repeat.set(4, 3.5);
+    t.wrapS = t.wrapT = K.THREE.RepeatWrapping; t.repeat.set(3.5, 3);
     return t;
   })());
 }
@@ -117,19 +169,6 @@ export function signBoard(K, w) {
   g.children[1].scale.set(ww + 0.12, hh + 0.12, 0.06);
   return g;
 }
-// catenary of warm bulbs: one Line + one InstancedMesh = 2 draws
-export function stringLights(K, a, b, sag, n) {
-  const h = prep(K), g = new h.T.Group();
-  const pts = [], N = 24;
-  for (let i = 0; i <= N; i++) { const k = i / N; pts.push(new h.T.Vector3(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k - Math.sin(Math.PI * k) * sag, a[2] + (b[2] - a[2]) * k)); }
-  g.add(new h.T.Line(new h.T.BufferGeometry().setFromPoints(pts), new h.T.LineBasicMaterial({ color: 0x2a2a2a })));
-  const inst = new h.T.InstancedMesh(h.sph, bas(K, 0xffd98a), n);
-  const M = new h.T.Matrix4();
-  for (let i = 0; i < n; i++) { const p = pts[Math.round((i + 0.5) / n * N)]; M.makeScale(0.11, 0.13, 0.11); M.setPosition(p.x, p.y - 0.07, p.z); inst.setMatrixAt(i, M); }
-  g.add(inst);
-  return g;
-}
-
 // ------------------------------------------------------------------ manhole
 // dark hole + iron rim + patterned lid; userData.lid slides/tilts, eyes peek red
 export function manhole(K) {
@@ -207,22 +246,19 @@ export function bowls(K, n) {
   for (let i = 0; i < n2; i++) { M.makeScale(0.3 - i * 0.008, 0.09, 0.3 - i * 0.008); M.setPosition(0, 0.06 + i * 0.075, 0); inst.setMatrixAt(i, M); }
   const g = new h.T.Group(); g.add(inst); return g;
 }
-// the table with the plate of 10 cha; instanced so each steal hides one
-export function tablePlate(K) {
-  const h = prep(K), g = new h.T.Group();
-  const top = mesh(h, h.cyl, lam(K, 0x8a5a33), 0, 0.74, 0); top.scale.set(1.15, 0.07, 1.15); g.add(top);
-  const leg = mesh(h, h.cyl, lam(K, 0x6b4426), 0, 0.36, 0); leg.scale.set(0.16, 0.72, 0.16); g.add(leg);
-  const plate = mesh(h, h.cyl, lam(K, 0xf2efe4), 0, 0.8, 0); plate.scale.set(0.95, 0.05, 0.95); g.add(plate);
+// the plate of 10 cha: instanced, one piece hides per steal. Local to the group
+// tro puts on the kho table top; keep = shared cached geometry, never disposed.
+export function chaInst(K) {
+  const h = prep(K);
   const inst = new h.T.InstancedMesh(h.sph, lam(K, 0x8a4a26), 10);
   const M = new h.T.Matrix4(), pos = [];
   for (let i = 0; i < 10; i++) {
-    const p = [-0.32 + (i % 5) * 0.16, 0.87, i < 5 ? -0.11 : 0.11];
-    pos.push(p); M.makeScale(0.17, 0.08, 0.17); M.setPosition(p[0], p[1], p[2]); inst.setMatrixAt(i, M);
+    const p = [-0.28 + (i % 5) * 0.14, 0, i < 5 ? -0.1 : 0.1];
+    pos.push(p); M.makeScale(0.15, 0.07, 0.15); M.setPosition(p[0], p[1], p[2]); inst.setMatrixAt(i, M);
   }
   inst.instanceMatrix.setUsage(h.T.DynamicDrawUsage);
-  g.add(inst);
-  g.userData = { chaInst: inst, chaPos: pos };
-  return g;
+  inst.userData.keep = 1;
+  return { inst, pos };
 }
 // cutting board + knife for Cô Hạnh
 export function board(K) {
@@ -230,22 +266,6 @@ export function board(K) {
   const b = mesh(h, h.box, lam(K, 0xd9b98c), 0, 0.03, 0); b.scale.set(0.52, 0.05, 0.36); g.add(b);
   const k = mesh(h, h.box, lam(K, 0xb8c0c8), 0.08, 0.07, 0.05); k.scale.set(0.24, 0.015, 0.07); g.add(k);
   const hd = mesh(h, h.box, lam(K, 0x5a3a20), 0.24, 0.07, 0.05); hd.scale.set(0.1, 0.02, 0.03); g.add(hd);
-  return g;
-}
-// stack of plastic stools for the cat: 3 InstancedMesh = 3 draws
-export function chairStack(K) {
-  const h = prep(K), g = new h.T.Group();
-  const spots = [[0, 0, 0.12], [0, 0.535, 0.12], [-0.5, 0.05, 0.35]];
-  const mk = (geo, col, n) => { const m = new h.T.InstancedMesh(geo, lam(K, col), n); const M = new h.T.Matrix4(); for (let i = 0; i < n; i++) { const s = spots[i]; M.identity(); M.setPosition(s[0], s[1], s[2]); m.setMatrixAt(i, M); } return m; };
-  const seats = mk(h.cyl, 0x7a4fb8, 3);
-  const S = new h.T.Matrix4();
-  for (let i = 0; i < 3; i++) { S.makeScale(0.44, 0.07, 0.44); S.setPosition(spots[i][0], 0.5 + spots[i][1], spots[i][2]); seats.setMatrixAt(i, S); }
-  const legs = new h.T.InstancedMesh(h.cyl, lam(K, 0x5d3d92), 12);
-  let li = 0;
-  const L = new h.T.Matrix4();
-  for (let i = 0; i < 3; i++) for (const dx of [-0.14, 0.14]) for (const dz of [-0.14, 0.14]) { L.makeScale(0.05, 0.5, 0.05); L.setPosition(spots[i][0] + dx, 0.25 + spots[i][1], spots[i][2] + dz); legs.setMatrixAt(li++, L); }
-  g.add(seats, legs);
-  g.userData.topY = 0.56;
   return g;
 }
 // fat cat asleep on the chairs: belly heaves, nose bubble pumps, never wakes
@@ -265,35 +285,92 @@ export function catOnChairs(K) {
 }
 
 // ------------------------------------------------------------------ the rat
-// fat, funny sewer rat: big ears, buck teeth, long waggling tail, a piece of cha
-// in its mouth. v1 wears a rice bowl as a hat, v2 a red scarf. userData drives pose().
+// sewer rat in real-ish metres: merged vertex-coloured fur body (ONE draw),
+// two bead eyes that spin when whacked, one merged waggling tail, a piece of
+// cha in its mouth. Variants: 0 brown, 1 grey, 2 dark + red scarf. Geometry
+// and material are module-cached per variant; userData drives pose().
+function texFur(K) {
+  const h = prep(K);
+  return h.tex.fur || (h.tex.fur = (() => {
+    const t = cv(K, 128, 128, (c) => {
+      c.fillStyle = '#d8d2c6'; c.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 1100; i++) {
+        const g = 168 + (Math.random() * 74 | 0);
+        c.strokeStyle = 'rgba(' + g + ',' + (g - 10) + ',' + (g - 22) + ',0.55)';
+        c.lineWidth = 1;
+        const x = Math.random() * 128, y = Math.random() * 128, a = Math.random() * 3.14, l = 3 + Math.random() * 5;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke();
+      }
+    });
+    t.wrapS = t.wrapT = K.THREE.RepeatWrapping; t.repeat.set(2, 2);
+    return t;
+  })());
+}
+// one fur-coloured ellipsoid part with a constant vertex colour, baked in place
+function part(T, col, x, y, z, sx, sy, sz) {
+  const g = new T.SphereGeometry(0.5, 10, 8);
+  const m = new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion(), new T.Vector3(sx, sy, sz));
+  g.applyMatrix4(m);
+  const n = g.attributes.position.count, c = new Float32Array(n * 3), cc = new T.Color(col);
+  for (let i = 0; i < n; i++) { c[i * 3] = cc.r; c[i * 3 + 1] = cc.g; c[i * 3 + 2] = cc.b; }
+  g.setAttribute('color', new T.BufferAttribute(c, 3));
+  return g;
+}
+const RG = {};
+function ratGeo(K, T, v) {
+  if (RG['b' + v]) return RG['b' + v];
+  const fur = v === 2 ? 0x574838 : v === 1 ? 0x767065 : 0x695747;
+  const parts = [
+    part(T, fur, 0, 0.30, 0, 0.54, 0.46, 0.60),             // body
+    part(T, 0x99887a, 0, 0.21, 0.20, 0.38, 0.30, 0.38),     // lighter chest
+    part(T, fur, 0, 0.47, 0.30, 0.33, 0.31, 0.35),          // head
+    part(T, 0x8a7563, 0, 0.41, 0.52, 0.15, 0.13, 0.20),     // snout
+    part(T, 0x33231f, 0, 0.41, 0.63, 0.06, 0.05, 0.05),     // nose
+  ];
+  for (const s of [-1, 1]) {
+    parts.push(part(T, 0x8f6a63, s * 0.16, 0.68, 0.24, 0.16, 0.18, 0.06));       // ear
+    parts.push(part(T, 0xb08d84, s * 0.16, 0.66, 0.27, 0.09, 0.11, 0.04));       // inner ear
+    parts.push(part(T, 0xf0ead8, s * 0.045, 0.30, 0.585, 0.05, 0.09, 0.05));     // buck teeth
+    parts.push(part(T, 0xc9a0a0, s * 0.20, 0.05, 0.12, 0.11, 0.07, 0.15));       // feet
+  }
+  if (v === 2) {
+    parts.push(part(T, 0xa83232, 0, 0.37, 0.16, 0.30, 0.10, 0.30));              // scarf ring
+    parts.push(part(T, 0xa83232, 0.12, 0.23, 0.28, 0.08, 0.17, 0.04));           // scarf tail
+  }
+  const geo = mergeGeometries(parts, false);
+  const mat = new T.MeshLambertMaterial({ map: texFur(K), vertexColors: true });
+  return (RG['b' + v] = { geo, mat });
+}
+function eyeGeo(T) {
+  if (RG.eye) return RG.eye;
+  const w = part(T, 0xf2eee2, 0, 0, 0, 0.11, 0.12, 0.10);
+  const pu = part(T, 0x16110d, 0, 0.004, 0.042, 0.055, 0.06, 0.05);
+  return (RG.eye = mergeGeometries([w, pu], false));
+}
+function tailGeo(T) {
+  if (RG.tail) return RG.tail;
+  const ts = [];
+  for (let i = 0; i < 5; i++) ts.push(part(T, 0xbb867c, 0, -i * 0.045, -0.12 - i * 0.14, 0.085 - i * 0.013, 0.085 - i * 0.013, 0.16 - i * 0.02));
+  return (RG.tail = mergeGeometries(ts, false));
+}
 export function makeRat(K, v) {
-  const h = prep(K), g = new h.T.Group();
-  const m = (c) => new h.T.Mesh(h.sph, lam(K, c));
-  const body = m(0x6b5847); body.scale.set(0.56, 0.46, 0.62); body.position.y = 0.3; g.add(body);
-  const head = m(0x7b6857); head.scale.set(0.34, 0.32, 0.36); head.position.set(0, 0.44, 0.36); g.add(head);
-  const snout = m(0x9a8570); snout.scale.set(0.15, 0.13, 0.2); snout.position.set(0, 0.38, 0.55); g.add(snout);
-  const nose = m(0xd8688a); nose.scale.setScalar(0.06); nose.position.set(0, 0.38, 0.66); g.add(nose);
+  const h = prep(K), T = h.T;
+  const rg = ratGeo(K, T, v);
+  const g = new T.Group();
+  const body = new T.Mesh(rg.geo, rg.mat);
+  g.add(body);
   const eyes = [];
   for (const s of [-1, 1]) {
-    const ear = m(0xd98f86); ear.scale.set(0.21, 0.21, 0.07); ear.position.set(s * 0.18, 0.66, 0.26); g.add(ear);
-    const eg = new h.T.Group(); eg.position.set(s * 0.12, 0.5, 0.52);
-    const w = m(0xf5f2e6); w.scale.setScalar(0.1); eg.add(w);
-    const pu = m(0x111111); pu.scale.setScalar(0.05); pu.position.z = 0.05; eg.add(pu);
+    const eg = new T.Group(); eg.position.set(s * 0.115, 0.52, 0.485);
+    eg.add(new T.Mesh(eyeGeo(T), rg.mat));
     g.add(eg); eyes.push(eg);
-    const tooth = m(0xf5f2e6); tooth.scale.set(0.05, 0.08, 0.05); tooth.position.set(s * 0.04, 0.28, 0.64); g.add(tooth);
-    const foot = m(0xc9a0a0); foot.scale.set(0.11, 0.07, 0.14); foot.position.set(s * 0.19, 0.05, 0.14); g.add(foot);
   }
-  const tail = new h.T.Group(); tail.position.set(0, 0.22, -0.3);
-  for (let i = 0; i < 4; i++) { const t = m(0xc98f86); t.scale.setScalar(0.09 - i * 0.017); t.position.set(0, -i * 0.04, -0.12 - i * 0.16); tail.add(t); }
+  const tail = new T.Group(); tail.position.set(0, 0.24, -0.26);
+  tail.add(new T.Mesh(tailGeo(T), rg.mat));
   g.add(tail);
-  const cha = m(0x9a5a2a); cha.scale.set(0.14, 0.07, 0.18); cha.position.set(0, 0.26, 0.72); g.add(cha);
-  let hat = null;
-  if (v === 1) { hat = mesh(h, h.cyl, lam(K, 0xf2efe4), 0, 0.74, 0.3); hat.scale.set(0.26, 0.16, 0.26); g.add(hat); }
-  if (v === 2) {
-    const sc = mesh(h, h.cyl, lam(K, 0xc23b3b), 0, 0.36, 0.1); sc.scale.set(0.34, 0.1, 0.34); g.add(sc);
-    const sc2 = mesh(h, h.box, lam(K, 0xc23b3b), 0.14, 0.2, 0.3); sc2.scale.set(0.08, 0.2, 0.03); g.add(sc2);
-  }
-  g.userData = { body, head, eyes, tail, cha, hat };
+  const cha = new T.Mesh(h.sph, lam(K, 0x9a5a2a));
+  cha.scale.set(0.13, 0.06, 0.17); cha.position.set(0, 0.27, 0.68);
+  g.add(cha);
+  g.userData = { body, eyes, tail, cha, hat: null };
   return g;
 }

@@ -8,6 +8,7 @@
 //     plastic stool with a funny line. No hospital, no money lost, no death flag.
 // Phây posts: first hit (tag 'thuoclao' → achievement), perfect streak, cough,
 // collapse. Save: localStorage 'hanoi36_thuoclao'. Debug: ctx.thuoclao.
+import { cam, tha } from './cam_do.js';
 const SAVE_KEY = 'hanoi36_thuoclao';
 const HIT_WINDOW = 45;        // s — rolling window for the collapse check
 const COLLAPSE_HITS = 4;      // hits inside the window that trigger a collapse
@@ -110,6 +111,7 @@ export function create(ctx) {
   pipeG.rotation.set(0.5, 0.3, 0.2);
   pipeG.visible = false;
   if (ctx.player && ctx.player.group) ctx.player.group.add(pipeG);
+  let pipeHeld = false;                            // cam_do holds the pipe while smoking
 
   // smoke puffs: tiny rising spheres from a pre-allocated pool (no per-frame allocs)
   const SMOKE_N = lowfx() ? 3 : 6;
@@ -266,6 +268,9 @@ export function create(ctx) {
       S.pipeT -= h;
       if (S.pipeT <= 0) { S.pipeT = 0; pipeG.visible = false; }
     }
+    const pfoot = ctx.player && ctx.player.state && ctx.player.state.onFoot;
+    if (pipeG.visible && pfoot && !pipeHeld) pipeHeld = !!cam(ctx.player, pipeG, { tay: 'P', diem: [0, 0, 0] });
+    else if ((!pipeG.visible || !pfoot) && pipeHeld) { tha(pipeG); pipeHeld = false; }
     if (S.phase === 'rhythm') {
       S.rhythmT -= h; S.rhythmClock += h;
       const b = Math.floor(S.rhythmClock / BEAT);

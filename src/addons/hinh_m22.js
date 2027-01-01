@@ -5,6 +5,7 @@
 // Không đèn thật: vật liệu tự sáng (MeshBasic, Points additive) + InstancedMesh
 // cho vật lặp. Geometry/material/texture cache ở module — tái dùng qua các
 // lượt chơi, không bao giờ dispose nên bộ đếm tài nguyên phẳng giữa các lượt.
+import { cam } from './cam_do.js';
 const CACHE = new Map();
 function cached(key, make) {
   let v = CACHE.get(key);
@@ -385,8 +386,10 @@ export function tayDecor(K, st, circ, TK) {
       const geo = cached('sfCloth', () => { const g2 = new T.PlaneGeometry(0.55, 0.36); g2.translate(0.275, 0, 0); return g2; });
       const cloth = new T.Mesh(geo, cached('sfClothMat', () => new T.MeshLambertMaterial({ map: flagTex(T, false), side: T.DoubleSide })));
       cloth.position.set(0.02, 1.6, 0); f.add(cloth);
-      f.position.set(0.3, 0.9, 0.12); f.rotation.z = -0.12;
-      p.add(f);
+      if (!cam(p, f, { tay: 'P', diem: [0, 0.3, 0] })) {   // fist grips the pole; headless fallback:
+        f.position.set(0.3, 0.9, 0.12); f.rotation.z = -0.12;   // float beside the seller
+        p.add(f);
+      }
     }
   }
 }

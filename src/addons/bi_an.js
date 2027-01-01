@@ -10,6 +10,7 @@
 import { getLib } from '../world/35_chars.js';
 import { createFishing } from './cau_dep.js';
 import { LAYOUT } from '../core/00_const.js';
+import { cam } from './cam_do.js';
 
 const KEY = 'hanoi36_bian';
 const ORDER = ['tau_dien', 'dep', 'thung', 'oto', 'truc_thang'];
@@ -315,8 +316,9 @@ export function create(ctx) {
   const GRANDMA = { skin: 0xD9A06B, shirt: 0x7B4B3A, pants: 0x2B2622, shoes: 0x3E2723, hair: 0xD8D8D8, hat: 'cone', hatColor: 0xE3CD9A, small: 0.9 };
   function cane(grp) {
     const c = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, 1.0, 6), lam(0x6D4C41));
-    c.position.set(0.34, 0.5, 0.14);
-    grp.add(c);
+    if (!cam(grp.children[0], c, { tay: 'P', diem: [0, 0.45, 0] })) {   // fist near the cane top
+      c.position.set(0.34, 0.5, 0.14); grp.add(c);
+    }
   }
   function chicken(grp) {                              // in the grandma's arms, held in front of her
     const hen = new T.Group(), ball = new T.SphereGeometry(1, 12, 9);
@@ -327,7 +329,9 @@ export function create(ctx) {
     add(ball, 0xD32F2F, 0.17, 0.32, 0, 0.055, 0.04, 0.015); add(ball, 0xD32F2F, 0.23, 0.18, 0, 0.018, 0.035, 0.015);   // comb, wattle
     add(new T.ConeGeometry(0.022, 0.07, 6), 0xF2A51A, 0.265, 0.235, 0, 1, 1, 1).rotation.z = -Math.PI / 2;
     for (const k of [-1, 1]) add(ball, 0x111111, 0.215, 0.255, k * 0.05, 0.012, 0.012, 0.012);
-    hen.position.set(0, 0.98, 0.27); grp.add(hen);
+    if (!cam(grp.children[0], hen, { tay: 'hai', diemP: [0.16, 0.02, 0], diemT: [-0.16, 0.02, 0], y0: 1.15, f0: 0.28 })) {   // hug: both hands on the two body edges
+      hen.position.set(0, 0.98, 0.27); grp.add(hen);
+    }
   }
 
   // the people models can still be loading right after a reload: try again next tick

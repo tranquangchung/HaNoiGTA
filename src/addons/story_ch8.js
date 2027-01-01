@@ -25,6 +25,7 @@ import { troXepDo } from './tro_xepdo.js';
 import { troKhobau } from './tro_khobau.js';
 import { troRongRan } from './tro_rongran.js';
 import { GATE } from './lang_battrang.js';
+import { cam, tha } from './cam_do.js';
 
 // ------------------------------------------------------------------ helper chung
 function dpt(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
@@ -110,19 +111,37 @@ function initLang(st, def, spot, K) {
   K.setBeacon([{ x: st.ox, z: st.oz, color: K.KIT.uiGreen, h: 16 }]);
   K.toast('Mang bó hoa về cổng làng cho Thắm!', 'Take the flowers to Tham at the village gate!', '#ffd166');
 }
-// bó hoa: trước ngực Minh -> đặt dưới đất lúc ném -> trên tay Thắm
+// bó hoa: trong tay Minh -> đặt dưới đất lúc ném -> tay Thắm (cam_do giữ đúng nắm tay)
 function carryHoa(st, K) {
   if (!st.hoa) return;
   const p = st.hoa.position;
-  if (st.phase === 'nemdep') { const a = langAt(st, 1.1, -2.2); p.set(a.x, 0.02, a.z); return; }
-  if (st.given && st.tham) {
-    const q = st.tham.position, h = st.tham.rotation.y;
-    p.set(q.x + Math.sin(h) * 0.32, 1.02, q.z + Math.cos(h) * 0.32); return;
-  }
   const ps = K.ctx && K.ctx.player && K.ctx.player.state;
+  if (st.phase === 'nemdep') {
+    if (st.hoaBy) { tha(st.hoa); st.hoaBy = null; }
+    const a = langAt(st, 1.1, -2.2); p.set(a.x, 0.02, a.z); return;
+  }
+  if (st.given && st.tham) {
+    if (st.hoaBy !== 'tham') {
+      if (st.hoaBy) { tha(st.hoa); st.hoaBy = null; }
+      st.hoaBy = cam(st.tham, st.hoa, { tay: 'P', diem: [0, 0.1, 0] }) ? 'tham' : null;
+    }
+    if (!st.hoaBy) {                                // headless: float in front of Thắm
+      const q = st.tham.position, h = st.tham.rotation.y;
+      p.set(q.x + Math.sin(h) * 0.32, 1.02, q.z + Math.cos(h) * 0.32);
+    }
+    return;
+  }
   if (!ps) return;
-  const v = !ps.onFoot && ps.vehicle, h = v ? v.state.heading : ps.heading || 0, f = v ? 0.62 : 0.34;
-  p.set(ps.x + Math.sin(h) * f, (ps.y || 0) + (v ? 0.95 : 1.0), ps.z + Math.cos(h) * f);
+  if (ps.onFoot) {
+    if (!st.hoaBy) {
+      st.hoaBy = cam(K.ctx.player, st.hoa, { tay: 'P', diem: [0, 0.1, 0] }) ? 'minh' : null;
+      if (!st.hoaBy) { const h = ps.heading || 0; p.set(ps.x + Math.sin(h) * 0.34, (ps.y || 0) + 1.0, ps.z + Math.cos(h) * 0.34); }
+    }
+    return;
+  }
+  if (st.hoaBy) { tha(st.hoa); st.hoaBy = null; }   // trên xe: hoa như trước, trước đầu xe
+  const v = ps.vehicle, h = v.state.heading;
+  p.set(ps.x + Math.sin(h) * 0.62, (ps.y || 0) + 0.95, ps.z + Math.cos(h) * 0.62);
 }
 // Minh dựng xe phía sau, đứng dưới đất ôm hoa
 function getOff(st, K) {
@@ -263,7 +282,7 @@ function hudLang(st, def, en) {
     : 'Ném dép: hạ ' + G.down + '/4 · dính ' + G.hits + '/3 · ' + sand.vi;
   return { prog, bar: G.charging ? Math.max(0, Math.min(1, G.power)) : G.down / 4 };
 }
-function endLang(st) { st.talking = false; st.over = true; dropNem(st); st.vtick = null; }
+function endLang(st) { if (st.hoa && st.hoaBy) { tha(st.hoa); st.hoaBy = null; } st.talking = false; st.over = true; dropNem(st); st.vtick = null; }
 
 // ------------------------------------------------------------------ SPOTS
 export const SPOTS = {

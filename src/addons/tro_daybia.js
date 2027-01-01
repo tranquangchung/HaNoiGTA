@@ -6,9 +6,10 @@
 // slides back and Minh must stand on that counter to catch it. 40 glasses = win;
 // 3 broken glasses, or a customer reaching the taps = lose. Rules are pure
 // (node-testable); the scene contract follows tro_dzo.js / tro_dapchuot.js.
-// Visuals (stall, glasses, FX) live in hinh_daybia.js — visuals only; the rules
-// below and the dialogue in onEv are untouched.
-import { buildStall, makeGlassSet, makeFx } from './hinh_daybia.js';
+// Visuals: stall + glasses rebuilt in hinh_ch5m21.js (kho-model sidewalk beer
+// stall); break/splash FX stay in hinh_daybia.js. Rules + dialogue untouched.
+import { buildStall, makeGlassSet } from './hinh_ch5m21.js';
+import { makeFx } from './hinh_daybia.js';
 export const WIN = 40, MAXVRO = 3, LANES = 4, CLEN = 11.5;
 export const GLV = 7.6, GLB = 6.2, DRINK = 0.7, RETV = 3.2, GRABW = 0.5;
 export const TAPU = CLEN - 0.55, S0 = CLEN - 0.3, SEND = CLEN - 0.25;
@@ -129,9 +130,10 @@ export function init(st, def, spot, K) {
   st.at = at;
   const add = (g, u, c, ry, h) => { const p = at(u, c); g.position.set(p.x, y + (h || 0), p.z); g.rotation.order = 'YXZ'; g.rotation.y = ry || 0; K.ctx.scene.add(g); st.mine.push(g); return g; };
   const face = Math.atan2(cx, cz);
-  // night sidewalk beer stall: all visuals come from hinh_daybia, built once in
-  // stall-local coords under one rotated group (cached — replays never grow it)
-  st.env = buildStall(T, st.f);
+  // night sidewalk beer stall: all visuals come from hinh_ch5m21, built once in
+  // stall-local coords under one rotated group (cached — replays never grow it);
+  // K is passed so the stall can pull kho models and place real drinking buddies
+  st.env = buildStall(T, st.f, K);
   K.ctx.scene.add(st.env.group); st.mine.push(st.env.group);
   // the beer glasses (1.5x the old size, instanced): 14 on the counters,
   // index 14 is Béo's own tasting glass
@@ -568,6 +570,8 @@ export function end(st, def, K) {
   if (st.beoChar) { try { st.beoChar.dispose(); } catch (e) { /* headless */ } st.beoChar = null; }
   // the customer pool was spliced out of the ambient cast: dispose their mixers here
   for (const pg of st.pool || []) { if (pg.char) { try { pg.char.dispose(); } catch (e) { /* headless */ } pg.char = null; } }
+  // the stall's own spliced buddies (hinh_ch5m21) dispose their mixers here too
+  if (st.env && st.env.dispose) { try { st.env.dispose(); } catch (e) { /* headless */ } }
   // hand back every stray pedestrian the sweep hid, and the orphan red shirt
   for (const o of (st.sw && st.sw.hid) || []) o.scale.setScalar(1);
   if (st.sw && st.sw.red) st.sw.red.visible = true;

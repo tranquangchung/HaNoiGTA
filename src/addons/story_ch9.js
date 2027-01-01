@@ -12,7 +12,7 @@
 // (Save xuyên chương cũ ch9.sulk/ch9.saved chỉ bài đã bỏ đọc/ghi — không còn dùng.)
 
 import { troNhaong } from './tro_nhaong.js';
-import { troMecung } from './tro_mecung.js';
+import { troDuoingo } from './tro_duoingo.js';
 
 // ------------------------------------------------------------------ caption helpers
 // Cùng shape với CAP bên story_data.js (khung đọc def.captions khi lên Phây).
@@ -340,9 +340,9 @@ export const CHAPTER = {
           { user: '@lan_shop', text: 'Anh ấy đang ở trên nóc hay dưới đất thế' }),
       ],
     },
-    // ---- 44. Mê cung trong ngõ ----
+    // ---- 44. Tóm ông bán đất — luật chơi nằm trong tro_duoingo.js ----
     {
-      id: 'ch9m44', num: 44, title: 'Mê cung trong ngõ', type: 'ch9_mecung', hoso: false,
+      id: 'ch9m44', num: 44, title: 'Tóm ông bán đất', type: 'ch9_duoingo', hoso: false,
       giver: {
         name: 'Lan',
         short: 'Lan',
@@ -352,24 +352,24 @@ export const CHAPTER = {
         spot: 'nghelo',
       },
       intro: [
-        { sp: 'Lan', vi: 'Anh Minh! Ông bán đất bỏ chạy, giấy tờ rơi khắp ngõ kìa!' },
-        { sp: 'Minh', vi: 'Thế thì nhặt lại làm bằng chứng!' },
-        { sp: 'Lan', vi: 'Cẩn thận, ba thằng đàn em của ông ấy cũng đang nhặt đấy!' },
+        { sp: 'Lan', vi: 'Anh Minh! Ông bán đất ôm tiền chạy vào ngõ kìa!' },
+        { sp: 'Minh', vi: 'Ông ấy bán cho em miếng đất à?' },
+        { sp: 'Lan', vi: 'Bán cho cả phố. Cùng một miếng!' },
       ],
       objective: {
-        vi: 'Dùng mũi tên chạy trong ngõ, nhặt hết giấy tờ. Đừng để đàn em tóm. Ăn bún đậu mắm tôm thì chúng nó phải chạy!',
-        en: 'Use the arrow keys to run the alley and pick up every sheet. Don\'t let the goons grab you. Grab a bun dau mam tom and they\'ll run!',
+        vi: 'Đuổi theo ông bán đất trong ngõ. Bấm ← → để lách, Space để nhảy qua đồ ông ấy hất ra. Đuổi kịp là tóm.',
+        en: 'Chase the land seller through the alley. Press ← → to dodge, Space to jump over what he hurls. Catch him to grab him.',
       },
       params: {},
       success: [
-        { sp: 'Minh', vi: 'Đủ rồi! Ơ, tờ nào cũng cùng một lô đất này!' },
-        { sp: 'Lan', vi: 'Một lô mà bán cho bốn mươi người cơ à?' },
-        { sp: 'Minh', vi: 'Bốn mươi mốt. Còn tờ này ghi tên Béo.' },
+        { sp: 'Ông bán đất', vi: 'Thôi thôi, tôi trả! Mà trả cho ai trước?' },
+        { sp: 'Minh', vi: 'Mời ông xếp hàng. Bốn mươi mốt người.' },
+        { sp: 'Béo', vi: 'Tao mua đầu tiên, tao đứng đầu!' },
       ],
       fail: [],
       joke: '',
       captions: [
-        CAP2('Nhặt được bốn mươi mốt cái sổ đỏ của cùng một mảnh đất.', { user: 'Béo', text: 'Tao mua trước mà' }, { user: 'Lan', text: 'Lần sau anh ăn mắm tôm xong đứng xa em ra nhé' }),
+        CAP2('Đuổi một ông, thu về bốn mươi mốt cái sổ đỏ của cùng một miếng đất.', { user: '@beo_tahien', text: 'Tao mua trước mà' }, { user: '@lan_shop', text: 'Mai em mở lớp dạy chạy, thầy Minh đứng lớp' }),
       ],
     },
   ],
@@ -569,6 +569,6 @@ export const TYPES = {
   // ---- 42. Nhà ống bốn mét vuông — cẩu thả tầng, rules ở tro_nhaong.js ----
   ch9_nhaong: troNhaong,
 
-  // ---- 44. Mê cung trong ngõ — luật chơi nằm cả trong tro_mecung.js ----
-  ch9_mecung: troMecung,
+  // ---- 44. Tóm ông bán đất — luật chơi nằm trong tro_duoingo.js ----
+  ch9_duoingo: troDuoingo,
 };

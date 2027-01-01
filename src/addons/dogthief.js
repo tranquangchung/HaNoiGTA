@@ -16,6 +16,7 @@ import { createMuon } from './muon_xe.js';
 // box rider (same pattern as nails.js).
 import { upgradeScooter } from '../world/36_scooter.js';
 import { seatRider, spokeBikeWheels } from './biker.js';
+import { cam, tha } from './cam_do.js';
 
 const SAVE_KEY = 'hanoi36_dogthief';
 const REWARD = 40000;           // base reward, + speed bonus up to +30k (below a story mission)
@@ -248,6 +249,7 @@ export function create(ctx) {
   // ---------------- run lifecycle ----------------
   function clearRun() {
     if (!m) return;
+    for (const v of (m.villagers || [])) if (v.stick) tha(v.stick);   // sticks off the fists first
     for (const p of m.people) disposePerson(p);
     for (const o of m.objs) if (o.parent) o.parent.remove(o);
     for (const o of obstacles) { o.live = false; o.g.visible = false; }
@@ -341,9 +343,11 @@ export function create(ctx) {
       root.add(v.group); people.push(v);
       const stick = new THREE.Mesh(box, M.stick);
       stick.scale.set(0.05, 1.1, 0.05);
-      stick.position.set(0.3, 1.05, 0.1);
-      stick.rotation.x = -0.5;
-      v.group.add(stick);            // shared geo — removed together with the person
+      if (!cam(v.char, stick, { tay: 'P', diem: [0, 0.4, 0] })) {   // fist grips the stick while running
+        stick.position.set(0.3, 1.05, 0.1);
+        stick.rotation.x = -0.5;
+        v.group.add(stick);
+      }            // shared geo — removed together with the person
       villagers.push({ p: v, stick, ph: Math.random() * 6.28, nextFlip: 2 + Math.random() * 4 });
     }
     // thief road-graph state: he starts on the spot's own edge, riding away

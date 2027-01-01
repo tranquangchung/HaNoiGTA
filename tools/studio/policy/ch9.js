@@ -141,11 +141,16 @@ const mcWay = (G, near) => {
   return best;
 };
 let mcT = 0;
-pol.ch9_mecung = (c, o) => {
+pol.ch9_duoingo = (c, o) => {
   const st = c.st, G = st && st.G;
   if (!G || G.over || o.bad) { P.relAll(); return; }
-  if ((mcT -= 1 / 60) > 0) return; mcT = 0.12;
-  const d = mcWay(G, 1); if (d >= 0 && d !== G.me.want) P.tap(['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'][d]);
+  const L = st.api.laneAt(G);
+  let tgt = 0, best = -1;
+  for (const [a, b] of L.gaps) { const w = b - a; if (w > best) { best = w; tgt = (a + b) / 2; } }
+  P.hold('ArrowLeft', G.x > tgt + 0.12);
+  P.hold('ArrowRight', G.x < tgt - 0.12);
+  const J = st.api.jumpAt(G);
+  if (J && J.d > 0.9 && J.d < 2.3 && G.y <= 0.01) P.tap('Space');
 };
 
 // m45 ruin — GOOD rides to the nearest ruin target; BAD rides to the farthest

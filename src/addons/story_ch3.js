@@ -1,4 +1,5 @@
 import { chickenProp } from './tro_batga.js';
+import { cam } from './cam_do.js';
 // story_ch3.js — Chương 3: Tắc đường & người thương (nhiệm vụ 11–15).
 // Nguồn kịch bản: KICH_BAN_50.md — tiêu đề/caption/bình luận/câu hài NGUYÊN VĂN;
 // lời thoại còn thiếu tự viết ngắn, cùng giọng, không đưa người thật vào.
@@ -19,6 +20,7 @@ import { chickenProp } from './tro_batga.js';
 //   đường Thanh Niên → vòng hồ Tây (LAYOUT.tayLake)
 
 import { rushHour } from './dong_xe.js';
+import { rushHinh } from './hinh_ch3m11.js';
 
 // mission 11: one bump too many, back to the start with the client still on the seat
 function rushAgain(st, def, K) {
@@ -513,7 +515,10 @@ function buyIce(h, st, def, K) {
   st.hudK = st.kem;
   if (st.h && st.h.grp && !st.h.gone && K.ctx.scene) {        // she really holds it
     const c = makeCone(K), side = st.kem === 1 ? 1 : -1;
-    c.scale.setScalar(1.5); c.position.set(0.26 * side, 1.12, 0.3); st.h.grp.add(c);
+    c.scale.setScalar(1.5);
+    if (!cam(st.h.char, c, { tay: side > 0 ? 'P' : 'T', diem: [0, 0.06, 0] })) {   // fist grips the cone
+      c.position.set(0.26 * side, 1.12, 0.3); st.h.grp.add(c);
+    }
   }
   return true;
 }
@@ -808,6 +813,9 @@ export const TYPES = {
       }
       try { st.dong = rushHour(K.ctx, st.start, st.dest); } catch (e) { st.dong = null; }
       try { st.cor = rushCor(K, st.start, st.dest); } catch (e) { st.cor = null; }
+      // VIEC ch3m11 (hình mới): phố giờ cao điểm từ kho — dãy cửa hàng, cột điện
+      // chằng dây, hàng rau, ô che, rào chắn, cọc tiêu + người bán. Headless trả null.
+      try { st.hinh = rushHinh(K, st); } catch (e) { st.hinh = null; }
       K.toast('8h sáng, đường đông nghẹt. Khách muộn họp rồi.',
         '8 AM rush hour — the client is already late.', '#ffd166');
     },
@@ -974,7 +982,7 @@ export const TYPES = {
       }
     },
 
-    end(st) { if (st.dong) st.dong.end(); st.dong = null; },
+    end(st) { if (st.dong) st.dong.end(); st.dong = null; if (st.hinh && st.hinh.dispose) st.hinh.dispose(); st.hinh = null; },
 
     hud(st, def, en) {
       const P = def.params;

@@ -7,6 +7,7 @@
 // Catch all 3 -> ông Tài counts -> the neighbour rushes out shouting "Trộm gà!" -> win.
 import { shadowUnder, chickenProp as henProp } from './hinh_m03.js';
 import { createMuon } from './muon_xe.js';
+import { cam, tha } from './cam_do.js';
 export const chickenProp = henProp;
 const N = 3, ROAM_R = 16;                  // roam radius around ông Tài (village yard)
 const POUNCE_R = 2.4, PECK_R = 3.4;        // lunge reach (wider while the chicken pecks)
@@ -79,7 +80,21 @@ function spawnChickens(st, K) {
     const tg = roamTarget(st); c.tx = tg.x; c.tz = tg.z;
     const place = (g) => { c.g = g; g.position.set(c.x, 0, c.z); g.rotation.y = c.h; K.addProp(g, c.x, c.z); };
     muon.get('kho/ga', (m) => {
-      if (m) { place(m); return; }
+      if (m) {
+        const cl = muon.clips('kho/ga'), pick = (n) => cl.find((a) => a.name.endsWith('|' + n));
+        if (cl.length) {
+          c.mix = new K.THREE.AnimationMixer(m); c.act = {};
+          for (const n of ['idle', 'pecking', 'walking']) { const a = pick(n); if (a) c.act[n] = c.mix.clipAction(a); }
+        }
+        // the model looks down -Z and stands off its own origin: turn it to +Z (the way the
+        // game walks) and put its feet on the spot, measured on the posed mesh
+        const w = new K.THREE.Group(); m.rotation.y += Math.PI; w.add(m);
+        if (c.act && c.act.idle) { c.act.idle.play(); c.cur = c.act.idle; c.mix.update(0); }
+        w.updateMatrixWorld(true);
+        const bx = new K.THREE.Box3().setFromObject(m, true), mid = bx.getCenter(new K.THREE.Vector3());
+        m.position.x -= mid.x; m.position.z -= mid.z; m.position.y -= bx.min.y;
+        place(w); return;
+      }
       const p = chickenProp(K, CH_COLS[i][0], CH_COLS[i][1]);   // fallback: old hand-made prop
       c.legs = p.legs; c.wings = p.wings; c.head = p.head; c.body = p.body; c.shadow = p.shadow;
       place(p.g);
@@ -143,6 +158,13 @@ function stepChicken(c, h, st, K) {
   }
   animChicken(c, h, st);
 }
+function chickenClip(c, name, speed, h) {                      // rigged hen: play one of her own clips
+  if (!c.mix) return;
+  const a = c.act[name];
+  if (a && c.cur !== a) { a.reset().play(); if (c.cur) a.crossFadeFrom(c.cur, 0.15, false); c.cur = a; }
+  if (a) a.timeScale = speed;
+  c.mix.update(h);
+}
 function animChicken(c, h, st) {
   if (!c.g) return;
   c.ph2 += h * (c.stt === 'panic' ? 22 : c.v > 2.5 ? 16 : c.v > 0.4 ? 10 : 3);
@@ -157,8 +179,9 @@ function animChicken(c, h, st) {
     } else { c.wings[0].rotation.z *= 0.8; c.wings[1].rotation.z *= 0.8; }
     c.head.rotation.x = c.stt === 'peck' ? 0.5 + Math.sin(c.t * 9) * 0.45 : 0;
   } else {
-    // kho ga: one rigged mesh, so the whole body does the acting
-    c.g.rotation.x = c.stt === 'peck' ? 0.45 + Math.sin(c.t * 9) * 0.35 : Math.sin(c.ph2 * 0.5) * 0.06;
+    const moving = c.v > 0.3;
+    chickenClip(c, moving ? 'walking' : c.stt === 'peck' ? 'pecking' : 'idle', moving ? Math.min(3.2, 0.6 + c.v * 0.7) : 1, h);
+    if (!c.mix) c.g.rotation.x = c.stt === 'peck' ? 0.45 + Math.sin(c.t * 9) * 0.35 : Math.sin(c.ph2 * 0.5) * 0.06;
     c.g.rotation.z = c.stt === 'panic' ? Math.sin(c.ph2 * 1.6) * 0.28 : c.g.rotation.z * 0.8;
   }
   let y = 0;
@@ -171,22 +194,21 @@ function animChicken(c, h, st) {
 function holdStep(c, h, st, K) {
   if (!c.g) return;                                          // kho ga still loading: nothing to animate
   const s = stateOf(K); if (!s) return;
-  const tx = s.x + Math.sin(s.heading) * 0.55, tz = s.z + Math.cos(s.heading) * 0.55;
-  const k = Math.min(1, 10 * h);
-  c.g.position.x += (tx - c.g.position.x) * k;
-  c.g.position.z += (tz - c.g.position.z) * k;
-  c.g.position.y += (0.85 - c.g.position.y) * k;
-  c.ph2 += h * 11;                                          // struggle harder in hand
-  if (c.legs) {
+  if (!c.held) {                           // cam_do drives the fist while attached
+    const tx = s.x + Math.sin(s.heading) * 0.55, tz = s.z + Math.cos(s.heading) * 0.55;
+    const k = Math.min(1, 10 * h);
+    c.g.position.x += (tx - c.g.position.x) * k;
+    c.g.position.z += (tz - c.g.position.z) * k;
+    c.g.position.y += (0.85 - c.g.position.y) * k;
     c.g.rotation.set(0.3, s.heading + Math.PI, 0);
-    c.legs[0].rotation.x = 0.6 + Math.sin(c.ph2) * 0.5;
-    c.legs[1].rotation.x = 0.6 - Math.sin(c.ph2) * 0.5;
-    const sw = Math.abs(Math.sin(c.ph2 * 0.7));
-    c.wings[0].rotation.z = 0.4 + sw * 0.9; c.wings[1].rotation.z = -0.4 - sw * 0.9;
-    c.body.rotation.z = Math.sin(c.ph2 * 0.9) * 0.14;       // twisted torso
-    c.head.rotation.x = 0; c.head.rotation.y = Math.sin(c.ph2 * 1.3) * 0.35;   // head shake
-  } else {
-    c.g.rotation.set(0.3, s.heading + Math.PI, Math.sin(c.ph2 * 0.7) * 0.35);  // wriggling as one piece
+  }
+  c.ph2 += h * 7;
+  chickenClip(c, 'idle', 1.6, h);                           // looks around while carried
+  const sw = Math.abs(Math.sin(c.ph2 * 0.7));
+  if (c.legs) {
+    c.legs[0].rotation.x = 0.5 + Math.sin(c.ph2) * 0.25;
+    c.legs[1].rotation.x = 0.5 - Math.sin(c.ph2) * 0.25;
+    c.wings[0].rotation.z = 0.3 + sw * 0.4; c.wings[1].rotation.z = -0.3 - sw * 0.4;
   }
   if (c.shadow) c.shadow.visible = false;                   // it's in the air now
 }
@@ -222,6 +244,7 @@ function pounce(st, K) {
 }
 function catchOne(c, st, K) {
   c.caught = true; c.stt = 'held'; st.caught++;
+  c.held = !!cam(K.ctx.player, c.g, { tay: 'hai', diemP: [0.17, 0.36, 0], diemT: [-0.17, 0.36, 0], y0: 0.84, f0: 0.30 });  // hug: both hands on the two wing edges
   quac(K, 1.4); featherBurst(st, K, c.x, c.z);
   K.cue('Bắt được ' + st.caught + '/3!', 'Caught ' + st.caught + '/' + N + '!', '#8aff6a', 1, 1.1);
   if (st.caught >= N) demStart(st, K);
@@ -484,6 +507,7 @@ function hud(st, def, en) {
 }
 function end(st, def, K) {
   st.over = true; st.talking = false;
+  for (const c of (st.chickens || [])) if (c.held) { c.held = false; tha(c.g); c.g.position.y = 0; }
   if (st.unmount) st.unmount();
   if (st.set) { st.set.dispose(); st.set = null; }
   if (K) freeCam(K);

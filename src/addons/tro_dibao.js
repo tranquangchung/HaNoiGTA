@@ -4,6 +4,7 @@
 // Hồ Tây; (3) màn kết tại điểm cuối: màn hình lớn, pháo hoa, vòng quanh máy quay.
 // Rules thuần ở đầu, test được bằng node.
 import { garlands, banners, tayDecor } from './hinh_m22.js';
+import { cam, tha } from './cam_do.js';
 export const GOAL = 20;
 export const PICK_R = 16;                 // mét — dưới này bấm Space rủ được
 export const MILES = [5, 10, 15, 20];
@@ -364,8 +365,9 @@ function crowdPerson(K, st, x, z, shirt, flag) {
   K.ctx.scene.add(p); st.mine.push(p); st.noDisp.add(p);
   const c = { g: p, ph: Math.random() * 6.28, base: y, flag: null };
   if (flag) {
-    const f = smallFlag(K); f.scale.setScalar(0.9); f.position.set(0.32, 0, 0.15);
-    p.add(f); c.flag = f;
+    const f = smallFlag(K); f.scale.setScalar(0.9);
+    if (!cam(p, f, { tay: 'P', diem: [0, 0.25, 0] })) { f.position.set(0.32, 0, 0.15); p.add(f); }   // fist on the pole
+    c.flag = f;
   }
   st.crowd.push(c);
   return c;
@@ -625,8 +627,14 @@ function flagTick(K, st, h, s) {
   const onV = !s.onFoot && s.vehicle;
   const hd = s.heading || 0, fx = Math.sin(hd), fz = Math.cos(hd);
   const y = groundAt(K, s.x, s.z);
-  if (onV) { g.position.set(s.x - fx * 1.05, y + 0.25, s.z - fz * 1.05); g.scale.setScalar(1); }
-  else { g.position.set(s.x + fz * 0.55, y + 0.8, s.z - fx * 0.55); g.scale.setScalar(0.72); }
+  if (onV) {
+    if (st.flagHeld) { tha(g); st.flagHeld = false; }        // on the scooter: flag rides the rack
+    g.position.set(s.x - fx * 1.05, y + 0.25, s.z - fz * 1.05); g.scale.setScalar(1);
+  } else {
+    if (!st.flagHeld) st.flagHeld = !!cam(K.ctx.player, g, { tay: 'P', diem: [0, 0.3, 0] });   // fist grips the pole
+    if (!st.flagHeld) g.position.set(s.x + fz * 0.55, y + 0.8, s.z - fx * 0.55);   // headless fallback
+    g.scale.setScalar(0.72);
+  }
   g.rotation.y = hd + Math.sin(st.time * 2.2) * 0.06;
   const t = st.time;
   for (const half of st.flagC) {
@@ -1031,8 +1039,9 @@ export function end(st, def, K) {
   st.over = true;
   K.setBeacon([]);   // like the other tro_* addons: no stray flag left on the map after the mission
   try { K.ctx.freeCam = null; } catch (e) { /* headless */ }
+  if (st.flagG && st.flagHeld) { tha(st.flagG); st.flagHeld = false; }   // big flag off Minh's fist
   for (const c of st.crowd || []) {   // cờ của người: dispose tay, người để char.dispose tự lo
-    if (c.flag) disposeDeep(K, st, c.flag);
+    if (c.flag) { tha(c.flag); disposeDeep(K, st, c.flag); }
     if (c.g && c.g.parent) c.g.parent.remove(c.g);
   }
   for (const gr of st.groups || []) detachPeople(st, gr.grp);   // gỡ người nhóm fan khỏi scene graph

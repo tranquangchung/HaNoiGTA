@@ -9,6 +9,7 @@
 // 35_chars.js); a failed name stays failed so we never hammer the network.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clone as skelClone } from 'three/addons/utils/SkeletonUtils.js';
 
 let THREE = null, loader = null, ctxRef = null, pumping = false;
 
@@ -127,6 +128,15 @@ const queue = [];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// a rigged model needs its own skeleton per copy: a plain clone keeps following the
+// bones of the hidden original and is drawn at the map origin instead of where it stands
+function copyOf(root) {
+  let skin = false;
+  root.traverse((o) => { if (o.isSkinnedMesh) skin = true; });
+  return skin ? skelClone(root) : root.clone(true);
+}
+function clips(name) { const e = cache[name]; return (e && e.clips) || []; }
+
 function arm(ctx) { ctxRef = ctx; }
 
 function get(name, cb) {
@@ -137,7 +147,7 @@ function get(name, cb) {
     queue.push(name);
     pump();
   }
-  if (e.status === 'ok') cb(e.root.clone(true));
+  if (e.status === 'ok') cb(copyOf(e.root));
   else if (e.status === 'fail') cb(null);
   else e.cbs.push(cb);
 }
@@ -215,10 +225,11 @@ function pump() {
       let root = null;
       for (let a = 0; a < 2 && !root; a++) {
         try {
-          root = (await Promise.race([
+          const gltf = await Promise.race([
             loader.loadAsync('assets/muon/' + name + '.glb'),
             sleep(30000).then(() => { throw new Error('timeout ' + name); }),
-          ])).scene;
+          ]);
+          root = gltf.scene; e.clips = gltf.animations || [];
         } catch (err) {
           console.warn('[muon] load fail', name, '-', err && err.message);
           if (a === 0) await sleep(1500);
@@ -226,7 +237,7 @@ function pump() {
       }
       if (root) { e.root = root; e.status = 'ok'; }
       else e.status = 'fail';
-      for (const cb of e.cbs) { try { cb(e.status === 'ok' ? root.clone(true) : null); } catch (_) {} }
+      for (const cb of e.cbs) { try { cb(e.status === 'ok' ? copyOf(root) : null); } catch (_) {} }
       e.cbs = [];
     }
     pumping = false;
@@ -237,5 +248,5 @@ export function createMuon(ctx) {
   THREE = ctx.THREE;
   loader = new GLTFLoader();
   arm(ctx);
-  return { arm, get, inst, bake };
+  return { arm, get, clips, inst, bake };
 }

@@ -7,6 +7,7 @@ import { KIT, LAYOUT, TUN, mulberry32, clamp } from './core/00_const.js';
 // của loader (HDR, GLB, texture). Cài trước boot() nên mọi fetch của game
 // đi qua lớp tự tải lại này.
 import './core/01_net.js';
+import { tick as camDoTick, reg as camDoReg } from './addons/cam_do.js';
 
 // Q1C mục 4: retry song song khi treo có thể dẫn tới hai thế hệ module cùng
 // chạy (attempt thứ nhất chậm nhưng vẫn sống — attempt ?r=N song song cũng
@@ -1188,6 +1189,9 @@ function frame(now) {
   // B7: mission mini-games stand still while the game is paused. Everything else keeps
   // its frame: phone, radio, engine hum and sirens hide or mute themselves in there.
   for (const a of addons) if (a.frame && (ran || !a.minigame)) a.frame(dt);
+  // cam_do: single LAST arm/grip pass right before draw — after every addon
+  // frame/tick and after the mixer, so mission code cannot override it.
+  camDoTick();
   if (paceDraw(now)) {
     pace.drawn++;
     if (ctx.gpuTimer) ctx.gpuTimer.begin();
@@ -1237,6 +1241,7 @@ window.__step = step;
 window.__frame = frame;
 window.__loop = loop;   // the paced browser loop (tools/studio/gpucost.py)
 window.__render = () => { ctx.zoom = ctx.zoom; frame(performance.now()); };
+window.__camDoReg = camDoReg;   // studio: bản ghi cam_do đang sống
 }
 
 // a boot() rejection (missing/corrupt core file, WebGL context failure) must

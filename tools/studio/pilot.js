@@ -40,7 +40,9 @@ function drive(t, max, stopR) {
   if (D < 25) v = Math.min(v, 2 + D * 0.3); if (D < (stopR || 3)) v = 0;
   if (!veh()) { if (st.yawFix == null) calibrateFoot(); // on foot: camera-relative; aim the camera at the target
     const cam = G().player.camera; cam.yaw = st.yawFix != null ? Math.atan2(w.x - p.x, w.z - p.z) + st.yawFix : cam.yaw; hold('ArrowUp', D > (stopR || 1.5)); hold('ArrowLeft', 0); hold('ArrowRight', 0); hold('ShiftLeft', max > 3); return D; }
-  if (st.rev > 0) { st.rev -= 1 / 60; hold('ArrowUp', 0); hold('ArrowDown', 1); hold('ArrowLeft', st.revS); hold('ArrowRight', !st.revS); if (st.rev <= 0) { st.tgt = null; } return D; }
+  if (st.rev > 0) { st.rev -= 1 / 60; hold('ArrowUp', 0); hold('ArrowDown', 1); hold('ArrowLeft', st.revS); hold('ArrowRight', !st.revS); if (st.rev <= 0) { st.tgt = null; st.dod = 1.6; } return D; }
+  // after backing off a tree or pole: pass it on one side instead of hitting it again
+  if (st.dod > 0) { st.dod -= 1 / 60; hold('ArrowDown', 0); hold('Space', 0); hold('ArrowUp', p.s < 5); hold('ArrowLeft', st.dod > 0.8 && !st.revS); hold('ArrowRight', st.dod > 0.8 && st.revS); return D; }
   hold('ArrowDown', p.s > v + 1.5); hold('ArrowUp', p.s < v); hold('ArrowLeft', a > 0.05); hold('ArrowRight', a < -0.05); hold('Space', p.s > v + 4);
   if (v > 1 && Math.abs(p.s) < 0.6) { st.stuck += 1 / 60; if (st.stuck > 1.5) { st.stuck = 0; st.rev = 1.2; st.revS = Math.random() < 0.5; st.crashes++; Pl.trace.push('  STUCK at ' + p.x.toFixed(1) + ',' + p.z.toFixed(1) + ' by ' + (G().city.colliders.query(p.x, p.z, 1.5) || []).slice(0, 3).map((c) => JSON.stringify(c).slice(0, 170)).join(' ')); } } else st.stuck = 0;
   return D;

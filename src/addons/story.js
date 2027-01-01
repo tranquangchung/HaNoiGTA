@@ -20,6 +20,7 @@ import { buildBiker } from '../world/37_scootfleet.js';
 import { upgradeScooter } from '../world/36_scooter.js';
 // VIEC code72: shared guide colours + one-route/one-needle arbitration
 import { GUIDE_COL, setGuide, clearGuide, isGuide } from './guide.js';
+// cam_do tick now runs once per frame from main.js right before draw
 
 const KEY = 'KeyQ';
 const SAVE_KEY = 'hanoi36_story'; // riêng — không đụng hanoi36_save của 40_missions.js
@@ -2965,6 +2966,7 @@ export function create(ctx) {
       }
     }
     cast.tick(Math.min(dt, 0.1));                    // people keep breathing while a talk box is open
+    // camDoTick moved to main.js: runs ONCE per frame right before draw
     if (!domBuilt) return;
     typeTick(dt);
     panelTick();

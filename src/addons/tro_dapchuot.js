@@ -94,7 +94,7 @@ const stand0 = (g) => { const c0 = g && g.children && g.children[0]; const ch = 
 // ---------------------------------------------------------------- scene
 // Lanes in (u, c) units around Minh: camera looks from +c straight down the axis
 // (no yaw), screen up = -c, so the ↑ key always points at the screen-up lid.
-const R = 2.35, BIG = 2.3;                 // cross size; how fat the rats are
+const R = 2.35, BIG = 2.0;                 // cross size; how fat the rats are
 const LPOS = [[0, -R - 0.7], [0, R], [-R, 0], [R, 0]];   // the up lid sits a bit farther so Minh's head never hides its action
 
 export function init(st, def, spot, K) {
@@ -112,8 +112,25 @@ export function init(st, def, spot, K) {
   const at = (u, c) => ({ x: p0.x + st.f.ux * u + cx * c, z: p0.z + st.f.uz * u + cz * c });
   const add = (g, u, c, ry, h) => { const p = at(u, c); g.position.set(p.x, y + (h || 0), p.z); g.rotation.order = 'YXZ'; g.rotation.y = ry || 0; K.ctx.scene.add(g); st.mine.push(g); return g; };
   const faceC = (u, c) => { const p = at(u, c); return Math.atan2(p0.x - p.x, p0.z - p.z); };
-  // warm night bun cha yard: tiled floor, old lime walls, the sign, strings of bulbs
+  // warm night bun cha yard: worn concrete, old lime walls, the sign, kho props.
+  // Every prop the catalog has comes from assets/muon/kho via HD.khoLoad (async):
+  // st.kneed counts the requests, st.kdone the landings, so tests can verify both.
   const face = Math.atan2(cx, cz);
+  st.kneed = 0; st.kdone = 0;
+  const khoAt = (name, u, c, s, ry, h, cb2) => {
+    st.kneed++;
+    const p = at(u, c);
+    HD.khoLoad(K.ctx, name, (root) => {
+      st.kdone++;
+      let obj = HD.khoBake(root, 0);            // one draw when the atlas allows it
+      if (obj) obj.userData.atlasMat = 1; else obj = root;
+      obj.userData.kho = 1;
+      HD.khoPlace(obj, T, s || 1, p.x, y + (h || 0), p.z);
+      obj.rotation.y = ry || 0;
+      K.ctx.scene.add(obj); st.mine.push(obj);
+      if (cb2) cb2(obj);
+    });
+  };
   const box = (w, h2, d, col, u, c, yy) => {
     const m = new T.Mesh(new T.BoxGeometry(w, h2, d), sm(K, col)), p = at(u, c);
     m.position.set(p.x, y + yy, p.z); m.rotation.y = face; K.ctx.scene.add(m); st.mine.push(m); return m;
@@ -125,50 +142,61 @@ export function init(st, def, spot, K) {
   add(HD.signBoard(K, 4.9), 0.2, -6.4, face, 1.45);
   box(1.6, 2.1, 0.12, 0x2f6b4f, -3.6, -6.4, 1.05);                       // door and window
   box(1.7, 0.95, 0.12, 0x2f6b4f, 4.4, -6.4, 1.6);
-  const la = at(-8.6, -6.3), lb = at(8.6, -6.3), lc = at(-8.6, -2.1), ld = at(8.6, -2.1);
-  for (const [a2, b2, yy, sag, n] of [[la, lb, 2.85, 0.65, 14], [lc, ld, 3.15, 0.5, 12]]) {
-    const sl = HD.stringLights(K, [a2.x, y + yy, a2.z], [b2.x, y + yy, b2.z], sag, n);
-    K.ctx.scene.add(sl); st.mine.push(sl);
-  }
-  // four big patterned cast-iron lids in a cross; they rattle and crack open before a rat pops
+  // real street behind the wall so the frame never shows empty sky
+  khoAt('day_pho', 0, -10.6, 1, face + Math.PI, 0);
+  // four patterned cast-iron lids in a cross; they rattle and crack open before a rat pops.
+  // A kho prop stands between each lid and the camera so rats pop from BEHIND objects.
   st.holes = []; st.lanePos = [];
   for (let i = 0; i < 4; i++) {
     const mh = HD.manhole(K);
     add(mh, LPOS[i][0], LPOS[i][1], face, 0);
     st.holes.push(mh); st.lanePos.push(at(LPOS[i][0], LPOS[i][1]));
   }
-  // bun cha corner: glowing charcoal stove + sizzling grill, fan, basket, bowls on a crate
+  khoAt('thung_go', 0.2, -2.2, 1, face + 0.25, 0);                       // lane ↑: crate + bowls
+  add(HD.bowls(K, 6), 0.2, -2.2, 0, 1.12);
+  khoAt('thung_xop_ho', 1.2, -2.55, 1, face - 0.4, 0);                   // lane ↑: styrofoam box
+  khoAt('chum_cu', 0.35, 3.05, 1, face + 0.15, 0);                       // lane ↓: old clay jars
+  khoAt('binh_ga', -2.7, 0.8, 1, face, 0);                               // lane ←: gas bottles
+  // lane →: stack of plastic chairs; the fat cat sleeps on the ground beside it
+  khoAt('ghe_chong', 2.7, 0.8, 1, face + 0.6, 0);
+  const cat = HD.catOnChairs(K);
+  cat.scale.setScalar(1.15);
+  const catP = at(2.0, 1.7);
+  cat.position.set(catP.x, y, catP.z); cat.rotation.y = face + 2.4;
+  K.ctx.scene.add(cat); st.mine.push(cat);
+  st.cat = cat.userData;
+  st.catPos = at(2.0, 1.7);
+  // bun cha corner: glowing charcoal stove + sizzling grill, fan, basket
   const stv = HD.stove(K); st.stoveG = stv.userData;
-  const stvP = add(stv, 4.6, -0.6, face + 0.35);
+  const stvP = add(stv, 5.6, -1.2, face + 0.35);
   st.smoke = [];
-  const smokeMat = new T.MeshLambertMaterial({ color: 0xc7ccd2, transparent: true, opacity: 0.55 });
+  const smokeMat = new T.MeshLambertMaterial({ color: 0x8d939b, transparent: true, opacity: 0.38 });
   for (let i = 0; i < 5; i++) {
     const m = new T.Mesh(sg(K).sph, smokeMat); m.userData.o = i / 5;
     m.position.set(stvP.position.x, y + 1.0, stvP.position.z);
     K.ctx.scene.add(m); st.mine.push(m); st.smoke.push(m);
   }
   add(HD.fan(K), -5.4, -5.6, face + 0.3);
-  add(HD.basket(K), 6.3, 1.6, 0);
-  box(0.7, 0.5, 0.7, 0x8a5a33, R + 2.4, -3.2, 0.25);
-  add(HD.bowls(K, 6), R + 2.4, -3.2, 0, 0.5);
-  // table with the plate of 10 chả (instanced, one hides per steal) + Cô Hạnh by the thớt
-  const tb = HD.tablePlate(K); st.tableG = tb.userData;
-  const bd = HD.board(K); bd.position.set(0.3, 0.79, 0.3); bd.rotation.y = 0.4; tb.add(bd);
-  add(tb, 4.2, 1.6, 0.2);
-  st.tablePos = at(4.2, 1.6);
-  st.hanh = add((K.realPerson && K.realPerson(0xd8483c, 'Cô Hạnh')) || new T.Group(), 3.6, 0.6, faceC(3.6, 0.6));
+  add(HD.basket(K), 6.6, -0.3, 0);
+  // plastic table (kho) with the plate of 10 chả on top (instanced, one hides per
+  // steal) + the thớt; Cô Hạnh stands by it
+  khoAt('ban_ghe_nhua', 4.7, 2.2, 1, face - 0.15, 0);
+  const cp = HD.chaInst(K);
+  const tb = new T.Group(), tp = at(4.7, 2.2);
+  tb.position.set(tp.x, y + 0.78, tp.z); tb.rotation.y = face - 0.15;
+  tb.add(cp.inst);
+  const bd = HD.board(K); bd.position.set(0.38, 0.03, 0.32); bd.rotation.y = 0.4; tb.add(bd);
+  K.ctx.scene.add(tb); st.mine.push(tb);
+  st.tableG = { chaInst: cp.inst, chaPos: cp.pos };
+  st.tablePos = tp;
+  st.hanh = add((K.realPerson && K.realPerson(0xd8483c, 'Cô Hạnh')) || new T.Group(), 3.2, 1.1, faceC(3.2, 1.1));
   st.hanhB = bones(st.hanh); stand0(st.hanh);
-  // fat cat asleep on a stack of plastic chairs: belly heaves, nose bubble pumps, never wakes
-  const ch = HD.chairStack(K); ch.scale.setScalar(1.35); add(ch, -2.6, -4.8, 0.5);
-  const cat = HD.catOnChairs(K); cat.position.set(0.02, 1.07, 0.12); cat.rotation.y = 0.83; ch.add(cat);
-  st.cat = cat.userData; st.catPos = at(-2.6, -4.8);
   // three customers standing around the yard, cheering every BỐP
   st.guests = [];
   const guest = (u, c, col) => { const p = (K.realPerson && K.realPerson(col, '')) || new T.Group(); add(p, u, c, faceC(u, c)); stand0(p); st.guests.push(p); };
   guest(-4.2, -4.4, 0x4fa36b);
-  guest(4.5, -2.0, 0x8a6fd1);
-  guest(3.5, -3.5, 0xd8843c);
-  const lamp = new T.PointLight(0xffe6bd, 26, 22, 1.3); add(lamp, 0, 1.0, 0, 5.2);
+  guest(4.6, -2.6, 0x8a6fd1);
+  guest(3.4, -3.6, 0xd8843c);
   // the dép tổ ong: green honeycomb sole, follows Minh's right hand
   st.dep = HD.depOng(K);
   K.ctx.scene.add(st.dep); st.mine.push(st.dep);
@@ -310,7 +338,7 @@ function pose(st, K, h) {
   for (const m of st.smoke) {
     const k = (st.time * 0.22 + m.userData.o) % 1;
     m.position.y = f.y + 1.0 + k * 2.4;
-    m.scale.setScalar(0.26 + k * 0.7);
+    m.scale.setScalar(0.2 + k * 0.5);
   }
   // the charcoal stove glows and spits: coals pulse, sparks hop off the grill
   if (st.stoveG) {
@@ -399,6 +427,15 @@ export function end(st, def, K) {
   if (K.ctx.freeCam && K.ctx.freeCam.dapchuot) K.ctx.freeCam = null;
   for (const id in st.vis || {}) { const g = st.vis[id]; if (g.parent) g.parent.remove(g); }
   st.vis = {};
+  // dispose the kho clones we own (story.js only frees its own propRoot); the shared
+  // atlas material and module-cached geometries survive, they live in the muon cache
+  for (const m of st.mine || []) if (m.userData && m.userData.kho) m.traverse((o) => {
+    if (!o.isMesh || o.userData.keep) return;
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    if (o.userData.atlasMat) return;                    // one shared atlas material, never dispose
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    for (const mm of ms) if (mm) mm.dispose();
+  });
   for (const m of [...(st.mine || []), ...(st.drops || [])]) if (m.parent) m.parent.remove(m);
   const ps = K.ctx.player && K.ctx.player.state;      // home to the shop, unless he has fainted or gone already
   if (st.back && ps && !ps.dead && st.stand && Math.hypot(ps.x - st.stand.x, ps.z - st.stand.z) < 3) { try { K.ctx.player.teleport(st.back.x, st.back.z, st.back.h); } catch (e) { /* headless */ } }

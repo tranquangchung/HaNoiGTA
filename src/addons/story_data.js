@@ -24,6 +24,7 @@ import { HOURS, GATES } from './story_pay.js';
 // minigame kéo co ch1m4: lõi + mount + glue nằm trong 1 file (0 import nội bộ)
 import { TYPES as TYPES_KEOCO } from './tro_keoco.js';
 import { troBatGa } from './tro_batga.js';
+import { CHAPTER as CHM53, SPOTS as SPOTSM53, TYPES as TYPESM53 } from './story_m53.js';
 
 // helper: caption + 1 bình luận (nguyên văn theo kịch bản)
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
@@ -277,7 +278,7 @@ const CH1 = {
 
 // ---- one flat list, no chapters: missions are simply numbered 1, 2, 3... (m.no) in this order.
 const ALL_MISSIONS = [];
-for (const ch of [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9]) ALL_MISSIONS.push(...ch.missions);
+for (const ch of [CH1, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9, CHM53]) ALL_MISSIONS.push(...ch.missions);
 ALL_MISSIONS.sort((a, b) => a.num - b.num).forEach((m, i) => { m.no = i + 1; });
 export const CHAPTERS = [{ id: 1, title: 'Nhiệm vụ', missions: ALL_MISSIONS }];
 
@@ -288,13 +289,13 @@ export const CHAPTERS = [{ id: 1, title: 'Nhiệm vụ', missions: ALL_MISSIONS 
 //   2) CHAPTERS = [CH1, ..., CHN]
 //   3) gộp SPOTS_N/ TYPES_N vào hai registry bên dưới
 // Tên spot và tên type phải duy nhất toàn game; type bắt buộc tiền tố `chN_`.
-export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9 };
+export const SPOTS = { ...SPOTS_CH2, ...SPOTS_CH3, ...SPOTS_CH4, ...SPOTS_CH5, ...SPOTS_CH6, ...SPOTS_CH7, ...SPOTS_CH8, ...SPOTS_CH9, ...SPOTSM53 };
 // Bát Tràng pottery village (lang_battrang.js): east yard mission spot, village
 // origin (1434,-148) + (17,27). PHẢI là hàm: story.js resolveSpot chỉ gọi entry
 // dạng function, object sẽ bị bỏ qua và nhiệm vụ rơi về tâm phố cổ. noSnap để
 // nhiệm vụ bắt đầu đúng chỗ viết, không lia về nút đường gần nhất.
 SPOTS.langbatga = () => ({ x: 1451, z: -121, name: 'Làng gốm Bát Tràng', noSnap: true });
-export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_KEOCO };
+export const TYPES = { ...TYPES_CH2, ...TYPES_CH3, ...TYPES_CH4, ...TYPES_CH5, ...TYPES_CH6, ...TYPES_CH7, ...TYPES_CH8, ...TYPES_CH9, ...TYPES_KEOCO, ...TYPESM53 };
 // ch1 lives inline in this file: register its mission types directly
 TYPES.ch1_batga = troBatGa;
 

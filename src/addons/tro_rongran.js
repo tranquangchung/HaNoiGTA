@@ -1,6 +1,7 @@
 // tro_rongran.js — "Rồng rắn lên mây" (mission 38). Snake game: Minh is the head,
 // caught kids grab the shirt behind him. Pure rules below, scene on top.
 import { yardScene, dragonHead, silk, vcMat, blobTex } from './hinh_m38.js';
+import { cam, tha } from './cam_do.js';
 export const KIDS = 14; // kids in the class
 const HL = 8.3; // inner fence limit
 const SP = 0.92; // spacing between kids in the chain
@@ -383,10 +384,13 @@ function beoGear(K, g) {   // rabbit-ear hat + milk carton, local to this missio
     head.add(hold);
   }
   if (hand) {
-    const hold = new T.Group(); hold.scale.setScalar(0.01);
+    const hold = new T.Group();
     const box = new T.Mesh(new T.BoxGeometry(0.08, 0.12, 0.06), sm(K, 0xf5f2ea)); hold.add(box);
     const cap = new T.Mesh(sg(K).sph, sm(K, 0x4fa3e8)); cap.scale.setScalar(0.06); cap.position.y = 0.07; hold.add(cap);
-    hand.add(hold);
+    g.userData.milk = hold;
+    if (!cam(g, hold, { tay: 'P', diem: [0, 0.02, 0] })) {   // Béo grips the carton; headless fallback:
+      hold.scale.setScalar(0.01); hand.add(hold);            // rigid on the wrist bone
+    }
   }
 }
 function kidGroup(st, K, k) {
@@ -504,7 +508,9 @@ export function hud(st, def, en) {
 export function end(st, def, K) {
   st.over = true; if (st.off) { st.off(); st.off = () => {}; }
   if (K.ctx.freeCam && K.ctx.freeCam.rongran) K.ctx.freeCam = null;
-  for (const id in st.vis || {}) { const g = st.vis[id]; if (g && g.parent) g.parent.remove(g); }
+  for (const id in st.vis || {}) { const g = st.vis[id]; if (!g) continue;   // milk carton off Béo's fist first
+    if (g.userData.milk) { tha(g.userData.milk); g.userData.milk = null; }
+    if (g.parent) g.parent.remove(g); }
   st.vis = {}; st.bfly = {};
   if (st.veh && st.veh.group) st.veh.group.visible = true;   // the scooter comes back
   if (st.silk) {
