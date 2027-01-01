@@ -1,6 +1,6 @@
 // ban_thu.js: mission picker for the TEST build only (injected by ban_thu.py, never in the real game).
 (() => {
-const M = /*M*/[], NEW = [11, 40, 37, 44, 28, 19, 21, 34, 38, 42, 20, 36, 25, 24, 22, 23, 3, 4, 6, 7, 9, 10, 21, 34, 39], FIX = [1, 11, 14, 15, 16, 17, 18, 19, 27, 28, 37, 48];
+const M = /*M*/[];
 const PLACES = [['Cà phê đường tàu', 557, -762, 10], ['Thả diều', 975, -176, 10], ['Lò cò', 726, -176, 10], ['Đá cầu', -17, -231, 10],
   ['Rối nước (20h)', 196, -142, 20], ['Bia hơi (20h)', 614, -300, 20], ['Trạm đo cồn (20h)', 256, 110, 20], ['Ga Cát Linh', -632, 396, 10]];
 const G = () => window.GH, info = () => G().story.debug.info();
@@ -28,12 +28,20 @@ const btn = (t, f, c) => { const x = document.createElement('button'); x.textCon
 const sec = (t, list) => { const h = document.createElement('h3'), g = document.createElement('div'); h.textContent = t; g.className = 'g'; g.append(...list); p.append(h, g); };
 // green ticks: missions the owner has played and approved; kept in this browser only
 // OK0 = approved by message; {on, off} = clicks in this browser, so a longer OK0 still shows up later
-const OK0 = [1, 2, 5, 12, 13, 15, 16, 17, 26, 31, 32, 33, 34, 36, 41], rows = [];
+const OK0 = [1, 2, 3, 5, 6, 11, 12, 13, 15, 16, 17, 26, 31, 32, 33, 34, 36, 41], rows = [];
 let sv = null; try { sv = JSON.parse(localStorage.getItem('thuDuyet')); } catch (e) { /* private window */ }
 if (Array.isArray(sv)) sv = { on: sv, off: [] };
 sv = sv && sv.on && sv.off ? sv : { on: [], off: [] };
 const OK = new Set([...OK0, ...sv.on].filter((n) => !sv.off.includes(n)));
-const paint = () => { for (const [n, d] of rows) { d.classList.toggle('x', OK.has(n)); d.lastChild.title = OK.has(n) ? 'Đã duyệt, bấm để bỏ tích' : 'Bấm để tích là được rồi'; } const c = document.getElementById('thuDem'); if (c) c.textContent = 'Đã duyệt ' + OK.size + '/' + M.length + '. Chơi xong thấy được thì bấm ô ✓ cạnh tên nhiệm vụ, bấm lại là bỏ tích.'; };
+const GR = {};   // the two groups of the list: still to play, approved
+const place = () => {   // a tick moves the mission down to the approved group at once, a second click brings it back
+  if (!GR.no) return;
+  for (const [n, d] of rows) GR[OK.has(n) ? 'ok' : 'no'].g.append(d);
+  const k = rows.filter((r) => OK.has(r[0])).length;
+  GR.no.h.textContent = '🎮 Chưa duyệt: chơi thử rồi chấm giúp (' + (rows.length - k) + ')';
+  GR.ok.h.textContent = '✅ Đã duyệt (' + k + ')';
+};
+const paint = () => { place(); for (const [n, d] of rows) { d.classList.toggle('x', OK.has(n)); d.lastChild.title = OK.has(n) ? 'Đã duyệt, bấm để bỏ tích' : 'Bấm để tích là được rồi'; } const c = document.getElementById('thuDem'); if (c) c.textContent = 'Đã duyệt ' + rows.filter((r) => OK.has(r[0])).length + '/' + M.length + '. Chơi xong thấy được thì bấm ô ✓ cạnh tên nhiệm vụ, bấm lại là bỏ tích.'; };
 const tick = (n) => { const on = !OK.has(n); if (on) OK.add(n); else OK.delete(n); sv.on = sv.on.filter((x) => x !== n); sv.off = sv.off.filter((x) => x !== n); sv[on ? 'on' : 'off'].push(n); try { localStorage.setItem('thuDuyet', JSON.stringify(sv)); } catch (e) { /* private window */ } paint(); };
 // the owner's remarks, one per mission (0 = anything else); kept in this browser, copied in one go
 let NT = {}; try { NT = JSON.parse(localStorage.getItem('thuGhiChu')) || {}; } catch (e) { /* private window */ }
@@ -55,10 +63,9 @@ const ALL = M.map((m) => m[0]).sort((x, y) => x - y);
 const mb = (m) => {
   const d = document.createElement('div'); d.className = 'm'; rows.push([m[0], d]);
   d.dataset.n = m[0];   // the number shown is the place in the list (1, 2, 3...), the old id number stays inside
-  d.append(btn('Nhiệm vụ ' + (ALL.indexOf(m[0]) + 1) + ': ' + m[2], () => go(m[0]), NEW.includes(m[0]) ? 'n' : FIX.includes(m[0]) ? 'f' : ''), btn('✎', () => note(m[0]), 'gc'), btn('✓', () => tick(m[0]), 'ok'));
+  d.append(btn('Nhiệm vụ ' + (ALL.indexOf(m[0]) + 1) + ': ' + m[2], () => go(m[0])), btn('✎', () => note(m[0]), 'gc'), btn('✓', () => tick(m[0]), 'ok'));
   return d;
 };
-const by = (l) => M.filter((m) => l.includes(m[0])).map(mb);
 // jump to where the errand wants the player next: a few steps short of it, looking at it
 const say = (t) => G().hud.toast(t, '', '#ffd166');
 // a story mission that waits for its giver: that person is the next step
@@ -95,19 +102,17 @@ sec('Bản chơi thử: bấm nhiệm vụ nào là chơi nhiệm vụ đó từ
   btn('Đầy máu, no bụng', () => { const s = G().player.state; s.health = 100; s.fed = 100; s.stamina = 100; open(false); }),
   btn('Nhảy tới chỗ nhiệm vụ bí ẩn cần (F3)', () => { open(false); jump(); }),
   btn('📋 Chép danh sách đã tích', () => {
-    const l = [...OK].sort((x, y) => x - y), t = 'Đã duyệt ' + l.length + '/50: ' + l.join(', '), c = document.getElementById('thuDem');
+    const l = [...OK].filter((n) => ALL.includes(n)).sort((x, y) => x - y), t = 'Đã duyệt ' + l.length + '/' + M.length + ': ' + l.map((n) => M.find((x) => x[0] === n)[2]).join(', '), c = document.getElementById('thuDem');
     const ok = () => { c.textContent = 'Đã chép, dán vào khung chat là được. ' + t; };
     const by = () => { window.prompt('Chép dòng này:', t); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, by); else by();
   }),
   btn('Đóng (F2)', () => open(false))]);
 { const c = document.createElement('div'); c.id = 'thuDem'; c.style.cssText = 'margin-top:12px;color:#7dffab;font-weight:700'; p.append(c); }
-// the 37 missions of this branch. A rewrite moves from REDO to TRY when it ships.
-const TRY = [11, 40, 37, 44, 28, 19, 21, 38, 42, 20, 25, 24, 22, 23, 3, 4, 6, 7, 9, 14, 39], REDO = [], KEEP = [...OK0, ...TRY, ...REDO];
-sec('🎮 Chơi thử rồi chấm giúp (' + TRY.length + ')', by(TRY));
-sec('✅ Đã duyệt (' + OK0.length + ')', by(OK0));
-if (REDO.length) sec('🔨 Đang làm lại, tạm thời vẫn là bản cũ (' + REDO.length + ')', by(REDO));
-if (M.length > KEEP.length) sec('❓ Chưa quyết giữ hay bỏ (' + (M.length - KEEP.length) + ')', M.filter((m) => !KEEP.includes(m[0])).map(mb));
+// every mission has one row; paint() sorts them into the two groups. The newest ones come first.
+const FIRST = [53, 54];
+M.slice().sort((x, y) => (FIRST.includes(y[0]) - FIRST.includes(x[0])) || x[0] - y[0]).forEach(mb);
+for (const k of ['no', 'ok']) { sec(' ', []); GR[k] = { h: p.children[p.children.length - 2], g: p.lastChild }; }
 sec('Nhiệm vụ bí ẩn của "Số lạ" (bấm là tới nơi, F3 nhảy tới bước kế)', [['tau_dien', '☂️ Chiếc ô đỏ'], ['dep', '🩴 Chiếc dép tổ ong'], ['thung', '📦 Ba thùng xốp'],
   ['oto', '🐔 Bà cụ và con gà'], ['truc_thang', '🚁 Cụ Rùa từ trên trời']].map((q) => btn(q[1], () => {
   open(false); if (!G().state.started) window.ghStart();
