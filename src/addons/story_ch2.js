@@ -1,3 +1,4 @@
+import { HINH06 } from './hinh_m06.js';
 // story_ch2.js — Chương 2 — Ăn uống & vỉa hè (nhiệm vụ 6–10).
 // Nguồn: KICH_BAN_50.md — MỌI DÒNG KỊCH BẢN CHỐT ĐỂ NGUYÊN VĂN (joke, caption).
 // Phần còn lại (lời thoại mở đầu, lựa chọn, params, thưởng) do Q1 viết theo
@@ -17,7 +18,6 @@ const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] })
 // dep06 VIEC 2026-12-31: lớp hình ch2m6 (quán phở, cảnh cờ tướng ven hồ,
 // khay/bát đẹp, nước dùng bắn) — file riêng, import tĩnh theo VIEC; headless
 // mock THREE thì mọi builder của nó trả null nên nhiệm vụ chạy y như cũ.
-import { HINH06 } from './hinh_m06.js';
 
 // m9: cảnh bàn trà + 2 fan ngồi (goat_scene.js) — nạp động để smoke test
 // headless (thư mục tmp không có file này) chỉ nhận reject rồi chạy như cũ.
