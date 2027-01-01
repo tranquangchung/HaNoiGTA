@@ -467,14 +467,13 @@ export const TYPES = {
       if (st.stage === 'deliver' && riding && st.leftHome && st.moved >= st.halfDist
           && K.dist(st.dest.x, st.dest.z) <= P.arriveR) {
         st.stage = 'serve';
+        K.setBeacon([]);
         st.serveT = 0;
         if (st.tray) st.tray.visible = false;
         const keep = [];
         for (let i = 0; i < 2; i++) if (st.run && st.run.bowls[i] && st.run.bowls[i].alive) keep.push(st.bowlObjs[i]);
         if (st.h06dest && st.h06dest.serve) {
-          // park beside the table and look at the two old men from close by
-          const at = st.h06dest.park, c = vs && vs.group;
-          if (at && c && vs.heading != null) { vs.x = at.x; vs.z = at.z; vs.heading = at.h; }
+          // look at the two old men from close by
           st.h06dest.serve(keep.length, keep);
           K.ctx.freeCam = st.h06dest.cam;
         }
@@ -491,10 +490,10 @@ export const TYPES = {
       // (headless không có cảnh: 1 s cho khỏi chờ)
       if (st.stage === 'serve') {
         st.serveT += h;
-        if (vs) {                       // the bike stays parked while the old men take the bowls
-          vs.vx = 0; vs.vz = 0; vs.speed = 0;
-          const at = st.h06dest && st.h06dest.park;
-          if (at && vs.heading != null) { vs.x = at.x; vs.z = at.z; vs.heading = at.h; }
+        const bike = vs && vs.state, at = st.h06dest && st.h06dest.park;
+        if (bike && at) {               // the bike stays parked while the old men take the bowls
+          bike.x = at.x; bike.z = at.z; bike.heading = at.h; bike.speed = 0;
+          if (bike.vx !== undefined) { bike.vx = 0; bike.vz = 0; }
         }
         if (st.serveT >= (st.h06dest ? 6.5 : 1.0)) {
           st.stage = 'done';
