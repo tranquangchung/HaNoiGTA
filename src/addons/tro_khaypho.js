@@ -9,8 +9,10 @@
 // va chạm → cú jolt (kick). offset > SLIP_R → bát rơi khỏi khay.
 // Substep ≤ 1/40 s: ổn định cả khi 20 lẫn 60 khung/giây.
 
-const K_SPRING = 100;   // s^-2 — offset ổn định = F/k: rẽ gắt 50 km/h ~0.27 (an toàn), 70 km/h ~0.36 (rơi)
-const K_DAMP = 13;      // s^-1 — ζ≈0.65: lệch xong tự trôi về giữa trong ~1 s
+// VIEC vòng 2: nhạy hơn 1,6 lần (k/1,6) nhưng trượt từ từ — ω thấp hơn, ζ≈0,65
+// giữ nguyên nên lái êm lại là bát trôi về giữa trong ~1 s (đúng "1 giây để chữa").
+const K_SPRING = 62.5;   // s^-2 — offset ổn định = F/k (lớn hơn 1,6 lần)
+const K_DAMP = 10.3;     // s^-1 — ζ≈0,65: trệch xong tự trôi về giữa trong ~1 s
 export const HOME = [[-0.17, 0], [0.17, 0]];   // home hai bát trên khay (m)
 export const SLIP_R = 0.30;    // rơi khi cách home quá mức này (kinh khay 0.42 → tim bát ra tới mép)
 export const TRAY_R = 0.42;

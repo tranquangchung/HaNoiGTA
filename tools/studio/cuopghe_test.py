@@ -90,6 +90,29 @@ HELP = r"""
 })();
 """.replace('__MID__', MID).replace('__PICK__', PICK)
 
+# chẩn đoán 1 lần sau khi mount: CSS bảng nhiệm vụ có ăn không, thẻ radio ẩn
+# chưa, fov đã zoom, vòng ghế chiếm bao nhiêu % bề ngang (chiếu torus R~3).
+DIAG = r"""(()=>{const o={};
+ o.stcss=!!document.getElementById('cg-stcss');
+ const p=document.getElementById('st-panel');
+ const r=p&&p.getBoundingClientRect();const cs=p&&getComputedStyle(p);
+ o.panel=r?[Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)]:null;
+ o.pcs=cs?[cs.left,cs.top,cs.maxWidth,cs.display,cs.visibility,cs.opacity,cs.zIndex]:null;
+ const hits=(x,y)=>{const a=[];for(const el of document.body.querySelectorAll('*')){const r=el.getBoundingClientRect();
+   if(r.width>0&&r.left<=x&&x<=r.right&&r.top<=y&&y<=r.bottom)a.push(el.tagName+'#'+el.id+'.'+String(el.className).slice(0,18));}
+   return a.slice(-5);};
+ o.efPanel=hits(110,300); o.efSliver=hits(210,400);
+ for(const el of document.body.children){const s=el&&el.style;
+   if(s&&s.position==='fixed'&&s.zIndex==='45'){o.radio=[s.display,Math.round(el.getBoundingClientRect().top)];break;}}
+ o.fov=GH.camera?GH.camera.fov:null;
+ let ring=null;GH.scene.traverse(m=>{if(!ring&&m.isMesh&&m.geometry&&m.geometry.type==='TorusGeometry'&&m.geometry.parameters.radius>2.4&&m.geometry.parameters.radius<3.6)ring=m;});
+ if(ring){GH.scene.updateMatrixWorld(true);const bb=new GH.THREE.Box3().setFromObject(ring);const xs=[];
+   for(const xx of [bb.min.x,bb.max.x])for(const yy of [bb.min.y,bb.max.y])for(const zz of [bb.min.z,bb.max.z]){
+     const v=new GH.THREE.Vector3(xx,yy,zz);v.project(GH.camera);xs.push(v.x);}
+   o.ringPct=Math.round((Math.max(...xs)-Math.min(...xs))/2*100);}
+ else o.ringPct=null;
+ return JSON.stringify(o);})()"""
+
 async def boot(g):
     """Trang mới → story idle → start MID → thoại intro → đi bộ tới vòng ghế → mount."""
     await patched(g, URL)
@@ -119,6 +142,7 @@ async def boot(g):
         check('boot/cuopghe-mounted', False, r); return False
     check('boot/cuopghe-mounted', True)
     check('boot/on-foot', await g.js("!!GH.player.state.onFoot"))
+    print('DIAG', await g.js(DIAG))
     return True
 
 async def play_until(g, bad, max_sim=240, chunk=30):
@@ -143,8 +167,12 @@ async def restore_checks(g, tag):
     check(tag + '/camera', isinstance(cd, (int, float)) and 0 <= cd < 80, 'camD=%.1f' % (cd if isinstance(cd, (int, float)) else -1))
 
 async def shot(g, name):
+    # __snapRender BẬT render lại (fmode.js) — phải __renderOff() sau khi chụp,
+    # không thì mọi bước __step sau đó render swiftshader → vượt 90 s CDP timeout.
     await g.js('window.__snapRender()')
+    await asyncio.sleep(0.6)
     await g.shot(name)
+    await g.js('window.__renderOff&&window.__renderOff()')
 
 async def clumsy_until_replay(g, tries=14):
     r = 0

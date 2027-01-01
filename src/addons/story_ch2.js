@@ -14,6 +14,11 @@
 // caption helper — cùng shape với CAP bên story_data.js
 const CAP = (text, user, ctext) => ({ text, comments: [{ user, text: ctext }] });
 
+// dep06 VIEC 2026-12-31: lớp hình ch2m6 (quán phở, cảnh cờ tướng ven hồ,
+// khay/bát đẹp, nước dùng bắn) — file riêng, import tĩnh theo VIEC; headless
+// mock THREE thì mọi builder của nó trả null nên nhiệm vụ chạy y như cũ.
+import { HINH06 } from './hinh_m06.js';
+
 // m9: cảnh bàn trà + 2 fan ngồi (goat_scene.js) — nạp động để smoke test
 // headless (thư mục tmp không có file này) chỉ nhận reject rồi chạy như cũ.
 const GS = import('./goat_scene.js').catch(() => null);
@@ -51,32 +56,43 @@ export const CHAPTER = {
         objEn: 'Find Ms. Hanh — the pho shop on Hang Bo (press Q to talk)',
         spot: 'hangbo',
       },
+      // VIEC vòng 2: người nhận thật — ông Sửu & ông Dần đánh cờ tướng ven hồ.
       intro: [
-        { sp: 'Cô Hạnh', vi: 'Minh ơi! 2 bát phở bò đây, nóng hổi. Mang lên bàn mạt chược tầng 4 giúp cô!' },
-        { sp: 'Cô Hạnh', vi: 'Đi êm thôi con. Phanh gấp, vít ga hay xóc ổ gà là đổ hết nước dùng đấy!' },
-        { sp: 'Minh', vi: 'Cô yên tâm, cháu chở phở như chở trứng!' },
+        { sp: 'Cô Hạnh', vi: 'Minh ơi! Mang hai bát phở ra bờ hồ cho ông Sửu với ông Dần hộ cô!',
+          en: 'Minh! Take two bowls of pho out to the lake for old Suu and old Dan!' },
+        { sp: 'Minh', vi: 'Hai ông không ra quán ăn hả cô?',
+          en: "They won't come eat at the shop, miss?" },
+        { sp: 'Cô Hạnh', vi: 'Hai ông đánh cờ từ sáng, ai đứng lên trước là coi như thua!',
+          en: "They've been playing chess since dawn — whoever stands up first loses!" },
       ],
       objective: {
-        vi: 'Chở hai bát phở tới bàn mạt chược. Rẽ gắt, phanh gấp là bát trượt khỏi khay.',
-        en: 'Deliver two bowls of pho to the mahjong table. Sharp turns or hard braking slide the bowls off the tray.',
+        vi: 'Mang hai bát phở cho ông Sửu và ông Dần trước khi nguội. Lái êm kẻo đổ.',
+        en: 'Get two bowls of pho to Mr. Suu and Mr. Dan before they go cold. Ride smooth or they spill.',
       },
-      //arriveR: bán kính giao hàng/ quay lại quán (m). pay2/pay1: tiền bo khi còn
-      // nguyên 2 bát / còn 1 bát (cộng thẳng vào tiền — không dùng def.reward;
-      // khung còn trả 50.000đ cơ bản một lần cho nhiệm vụ đã trả).
-      params: { arriveR: 8, pay2: 100000, pay1: 50000, dx: 150, dz: -110 },
-      // thoại thắng mặc định = nguyên 2 bát; còn 1 bát thì tick chọn câu khác
-      // (ch2_phobo truyền opts.success khi succeed).
+      //arriveR: bán kính giao hàng (m). pay2/pay1: tiền bo khi còn nguyên 2 bát /
+      // còn 1 bát. clock: số giây phở nguội. wps: các điểm mốc trên tuyến đường
+      // thật (~756 m, ≥4 khúc rẽ) từ quán ra bờ hồ; dest = điểm cuối. holes: vị
+      // trí ổ gà / gờ giảm tốc đặt dọc tuyến.
+      params: {
+        arriveR: 8, pay2: 100000, pay1: 50000, clock: 100,
+        wps: [[568, -246], [568, -184], [506, -184], [506, -122], [444, -122],
+          [444, -60], [382, -60], [382, -122], [320, -122], [320, -60],
+          [265.2, -51.6], [272, 0], [252, -20]],
+        holes: [[2, 0], [6, 1]],   // [đoạn wps, 0=ổ gà | 1=gờ giảm tốc]
+      },
+      // thoại thắng mặc định = nguyên 2 bát; còn 1 bát thì tick chọn câu khác.
       success: [
-        { sp: 'Khách mạt chược', vi: 'Ơ, còn nguyên cả hai bát à? Cháu đi xe hay đi bộ đấy?' },
+        { sp: 'Ông Sửu', vi: 'Còn nguyên hai bát! Cháu lái xe hay bay đấy?',
+          en: 'Both bowls still full! Do you ride a scooter or fly?' },
+        { sp: 'Ông Dần', vi: 'Ăn đi rồi đánh tiếp. Tôi sắp chiếu tướng rồi!',
+          en: 'Eat up then keep playing. I am one move from check!' },
+        { sp: 'Ông Sửu', vi: 'Ông nói câu đấy từ hôm qua!',
+          en: 'You have said that since yesterday!' },
       ],
-      joke: 'Giao nguyên hai bát phở. Nước dùng không đổ — nhưng cả quán vẫn biết nó đi đâu: trên quần Minh.',
       captions: [
-        CAP('Quần hôm nay thơm mùi phở. Ai cần nước dùng cứ vắt 🍜',
-          '@quanpho_dauphoi', 'tính tiền nửa nồi nhé'),
-        CAP('Ship phở cẩn thận như ship vàng. Vàng thì không bị đổ.',
-          '@hoimatchuoc_t4', 'nước dùng còn ít hơn nước mắt cô lúc ù hụt 😭'),
-        CAP('Đã giao: 2 bát phở. Đã mất: 1 cái quần, chút liêm sỉ.',
-          '@lan_shop', 'em có quần thanh lý này 😂'),
+        { text: 'Giao phở cho hai cụ đánh cờ. Phở nóng, cờ còn nóng hơn.',
+          en: 'Delivered pho to two chess-playing grandpas. The pho is hot, the chess game hotter.',
+          comments: [{ user: '@quanpho_dauphoi', text: 'hai ông ấy nợ cô tám bát rồi đấy' }] },
       ],
     },
     // ---- 7. Cướp ghế xem bóng (minigame tro_cuopghe.js) ----
@@ -265,6 +281,53 @@ function phoRefill(K, st) {
   st.alive = 2;
   st.slipMax = 0;
 }
+// ---- VIEC vòng 2: tuyến mốc + về lại quán khi mất bát / phở nguội ----
+// Chiều dài polyline của tuyến (mét) — gate "đi quá nửa đường" chống thắng
+// bằng cách đứng yên / dịch chuyển lạ.
+function phoPathLen(wps) {
+  let L = 0;
+  for (let i = 1; i < wps.length; i++) L += Math.hypot(wps[i].x - wps[i - 1].x, wps[i].z - wps[i - 1].z);
+  return L;
+}
+// Dịch người chơi (+ xe nếu đang lái) về sát quán, hướng đầu về wps[0]: mất
+// bát hoặc phở nguội thì cô Hạnh chan bát khác ngay, không bắt đi bộ quay đầu.
+function phoTeleportShop(K, st) {
+  const w0 = st.wps[0];
+  const city = K.ctx.city || {};
+  const wet = (x, z) => { try { return !!(city.waterAt && city.waterAt(x, z)); } catch (e) { return false; } };
+  let x = st.home.x + (w0.x - st.home.x) * 0.15;
+  let z = st.home.z + (w0.z - st.home.z) * 0.15;
+  const d = K.dryPoint(x, z);
+  if (d && !wet(d.x, d.z)) { x = d.x; z = d.z; } else { x = st.home.x; z = st.home.z; }
+  const p = K.snapPoint(x, z);
+  const hd = Math.atan2(w0.x - p.x, w0.z - p.z);
+  const pl = K.ctx.player;
+  if (pl && typeof pl.teleport === 'function') pl.teleport(p.x, p.z, hd);
+  const vs = phoVehOf(K);            // đang lái: dừng xe, hướng đầu về wps[0]
+  if (vs) { vs.vx = 0; vs.vz = 0; vs.speed = 0; if (vs.heading != null) vs.heading = hd; }
+  const cam = pl && pl.camera;       // on-foot camera không tự theo heading — snap
+  if (cam && typeof cam.yaw === 'number') { cam.yaw = hd; cam.snap = true; }
+  st.lastX = K.px(); st.lastZ = K.pz();
+}
+// Mất cả hai bát / phở nguội → cô Hạnh chan bát nóng khác, thoại nguyên văn
+// VIEC, người chơi về lại sát quán, beacon chỉ wps[0]; nhiệm vụ không thua.
+function phoBackToShop(K, st, kind) {
+  if (kind === 'cooled') {
+    K.toast('Phở nguội mất rồi! Đây, cô chan bát nóng khác, nhanh lên!',
+      'The pho went cold! Here, a fresh hot bowl — hurry!', '#ffd166');
+  } else {
+    K.toast('Đổ hết rồi à? Đây, cô chan bát khác, đi êm thôi!',
+      'Spilled them all? Here, another bowl — ride smooth!', '#ffd166');
+  }
+  if (KYx && st.tray) phoRefill(K, st);
+  else { st.alive = 2; st.slipMax = 0; }
+  st.cool = 0;
+  st.wi = 0;
+  st.leftHome = false; st.moved = 0;
+  st.stage = 'deliver';
+  phoTeleportShop(K, st);
+  K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGold, h: 26 }]);
+}
 
 const SIU_T = 1.4, JUMP_MAX = 9;   // m9: seconds the big SIUUU stays after the landing; never wait longer than JUMP_MAX
 
@@ -377,16 +440,18 @@ function dropCg(st) {
 }
 
 export const TYPES = {
-  // ---- m6 Hai bát phở: hai bát phở đặt trên khay gỗ ở giá cốp — bát trượt
-  // vì quán tính khi rẽ / ga / phanh (vật lý ở tro_khaypho.js). Trượt quá mép
-  // khay = rơi vỡ; mất cả hai thì quay lại quán lấy bát mới, không thua.
-  // Giao: còn 2 bát → pay2, còn 1 bát → pay1 + thoại thắng tương ứng.
+  // ---- m6 Hai bát phở: giao hai bát phở cho ông Sửu & ông Dần đánh cờ tướng
+  // ven hồ. Tuyến đường thật ~756 m với 12 khúc rẽ, hai chỗ nhìn thấy trước là
+  // ổ gà/gờ giảm tốc; bát trượt trên khay theo quán tính (vật lý tro_khaypho.js).
+  // Mất cả hai bát hoặc phở nguội (P.clock giây) → cô Hạnh chan bát khác, người
+  // chơi về lại sát quán (không thua). Giao: còn 2 bát → pay2 + thoại mặc định;
+  // còn 1 bát → pay1 + thoại hai cụ giành bát.
   ch2_phobo: {
     init(st, def, spot, K) {
       const P = def.params;
       st.alive = 2;
       st.slipMax = 0;
-      st.stage = 'deliver';        // 'deliver' | 'refill' (đang về quán lấy bát mới)
+      st.stage = 'deliver';        // 'deliver' | 'serve' (đặt bát lên bàn) | 'done'
       st.falling = [];             // bát đang rơi giữa không trung
       st.hintT = -99;
       st.lastImp = -1;
@@ -394,21 +459,40 @@ export const TYPES = {
       st.accSm = 0;
       st.latSm = 0;
       st.prevVt = null;
-      st.home = { x: spot.x, z: spot.z };   // quán cô Hạnh — điểm refill
+      st.cool = 0;                 // giây kể từ lúc rời quán — phở nguội dần
+      st.home = { x: spot.x, z: spot.z };   // quán cô Hạnh — điểm chan bát mới
       st.tray = null; st.run = null; st.bowlObjs = null;
-      const d = K.dryPoint(spot.x + P.dx, spot.z + P.dz);
-      const d0 = K.snapPoint(d.x, d.z);
-      // VIEC 2026-12-29 (đồ đạc giữa lòng đường): điểm giao phở không nằm giữa
-      // tim đường — đẩy hai bát phở ra khoảnh trống gần nhất; xe vẫn tới được
-      // mép đường rồi lẻn vào (arriveR giữ nguyên). null thì giữ nguyên như cũ.
-      const cs = K.clearSpot(d0.x, d0.z, 2.0, 20);
-      st.dest = cs ? { x: cs.x, z: cs.z } : d0;
+      // Mốc trên tuyến đường thật; điểm cuối là điểm giao (clearSpot kiếm chỗ
+      // trống近 bàn cờ — xe vẫn tới được, arriveR giữ nguyên).
+      st.wps = P.wps.map((w) => {
+        const d = K.dryPoint(w[0], w[1]);
+        return K.snapPoint(d.x, d.z);
+      });
+      const last = st.wps[st.wps.length - 1];
+      const cs = K.clearSpot(last.x, last.z, 2.0, 20);
+      st.dest = cs ? { x: cs.x, z: cs.z } : last;
+      st.wps[st.wps.length - 1] = st.dest;
+      st.wi = 0;
       // B4: delivery only counts after leaving the shop and riding at least
-      // half of the home→dest distance (no winning by standing still / teleport)
-      st.halfDist = 0.5 * Math.hypot(st.dest.x - st.home.x, st.dest.z - st.home.z);
+      // half of the route (no winning by standing still / teleport)
+      st.halfDist = 0.5 * phoPathLen(st.wps);
       st.leftHome = false; st.moved = 0; st.lastX = spot.x; st.lastZ = spot.z;
-      addBowls(K, st.dest.x, st.dest.z, cs);
-      K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
+      st.fx = null;                        // vệt nước/phở vắt khi bát rơi
+      // ổ gà / gờ giảm tốc: giữa các đoạn đường chỉ định, nhìn thấy từ xa —
+      // chạy qua với tốc độ là bát nhún lên theo cùng EMA.
+      st.holes = (P.holes || []).map((hk) => {
+        const a = st.wps[hk[0]], b = st.wps[hk[0] + 1];
+        const d = K.dryPoint((a.x + b.x) / 2, (a.z + b.z) / 2);
+        const s = K.snapPoint(d.x, d.z);
+        const ang = Math.atan2(-(b.z - a.z), -(b.x - a.x));   // local +x ⊥ hướng chạy
+        const kd = hk[1] ? 'bump' : 'hole';
+        HINH06.hazard(K, st, s.x, s.z, ang, kd);
+        return { x: s.x, z: s.z, kind: kd, r: hk[1] ? 2.1 : 1.3, cool: 0 };
+      });
+      st.h06shop = HINH06.shop(K, st.home, spot, st.dest);       // quán phở cô Hạnh
+      st.h06dest = HINH06.chessScene(K, st.dest, st.home);       // 2 cụ đánh cờ tướng
+      st.hud06 = HINH06.trayHud(K, st);                          // khay nhìn từ trên
+      K.setBeacon([{ x: st.wps[0].x, z: st.wps[0].z, color: K.KIT.uiGold, h: 26 }]);
     },
     tick(h, st, def, K) {
       if (K.dead()) return;
@@ -437,17 +521,29 @@ export const TYPES = {
         st.prevVt = vt;
         lat = st.latSm;
       } else { st.latSm = 0; st.prevVt = null; }
-      // jolt khi va chạm: đọc sự kiện impact của khung (imp.t đổi = va mới)
+      // jolt khi va chạm + chạy qua ổ gà/gờ giảm tốc (cùng EMA lên bát)
       let kick = 0;
       const imp = K.ctx.state && K.ctx.state.impact;
       if (riding && imp && imp.t !== st.lastImp) {
         st.lastImp = imp.t;
         kick = 0.8 + Math.min(imp.speed || 0, 20) * 0.61;
       }
+      if (riding && st.holes) {
+        for (const hz of st.holes) {
+          hz.cool = Math.max(0, hz.cool - h);
+          if (hz.cool <= 0 && sp > 2.5 && K.dist(hz.x, hz.z) < hz.r) {
+            hz.cool = 2.0;   // chỉ xóc một lần mỗi lượt chạy qua
+            kick += hz.kind === 'bump' ? 0.3 + sp * 0.08 : 0.5 + sp * 0.12;
+          }
+        }
+      }
       // khay: tạo lazily khi module động về tới; gắn vào giá cốp khi lên xe
       if (!st.tray && KYx) phoMakeTray(K, st);
+      HINH06.tick(K, st, h);   // khói pot quán + HUD khay + vệt nước
+      if (st.h06dest && st.h06dest.tick) st.h06dest.tick(h);   // bát bay lên bàn cờ
       if (st.tray && st.run) {
-        if (riding && vs && vs.group && st.tray.parent !== vs.group) {
+        const serving = st.stage === 'serve' || st.stage === 'done';
+        if (riding && vs && vs.group && !serving && st.tray.parent !== vs.group) {
           vs.group.add(st.tray);
           st.tray.position.set(0, 0.82, -0.78);   // sau lưng người lái, trên bót đuôi
           st.tray.rotation.set(0, 0, 0);
@@ -457,18 +553,22 @@ export const TYPES = {
         // xe tăng tốc ngang → bát trôi về phía ngược lại (fx/fz ngược dấu a).
         const fx = -lat * (0.7 + 0.03 * sp);
         const fz = -st.accSm;
-        const fell = KYx.step(h, st.run, fx, fz, kick);
+        // đang giao: bát đã bay lên bàn — dừng vật lý, khay ẩn, HUD trống
+        const fell = serving ? [] : KYx.step(h, st.run, fx, fz, kick);
         st.slipMax = 0;
+        st.bowlOff = [];
         for (let i = 0; i < 2; i++) {
           const b = st.run.bowls[i];
           const m = st.bowlObjs[i];
+          st.bowlOff.push(b.alive && !serving ? [b.ox, b.oz] : null);
           if (!b.alive) {
-            if (fell.indexOf(i) >= 0 && m && m.parent === st.tray) {
+            if (!serving && fell.indexOf(i) >= 0 && m && m.parent === st.tray) {
               st.alive--;
               phoDropBowl(K, st, i);
             }
             continue;
           }
+          if (serving) continue;
           const home = KYx.HOME[i];
           m.position.set(home[0] + b.ox, 0.03 + b.y, home[1] + b.oz);
           m.rotation.z = -b.ox * 0.8;   // nghiêng theo hướng trượt cho dễ đọc
@@ -476,6 +576,15 @@ export const TYPES = {
           st.slipMax = Math.max(st.slipMax, Math.hypot(b.ox, b.oz) / KYx.SLIP_R);
         }
         KYx.steam(st.bowlObjs, st.t);
+        // phở nguội dần: khói mờ theo đồng hồ (steam() tính lại opacity mỗi frame)
+        const coolF = K.clamp(st.cool / P.clock, 0, 1);
+        if (coolF > 0 && st.stage === 'deliver') {
+          for (const m of st.bowlObjs) {
+            const puffs = m && m.userData && m.userData.puffs;
+            if (!puffs) continue;
+            for (const p of puffs) p.material.opacity *= 1 - 0.85 * coolF;
+          }
+        }
         // bát đang rơi: parabol + quay tít, đáp đất là vỡ + "choang"
         for (let i = st.falling.length - 1; i >= 0; i--) {
           const f = st.falling[i];
@@ -493,54 +602,73 @@ export const TYPES = {
             KYx.clang(K);
           }
         }
-        // mất cả hai bát → về quán lấy bát mới (không fail)
-        if (st.alive <= 0 && st.stage === 'deliver') {
-          st.stage = 'refill';
-          K.toast('Rơi hết rồi! Quay lại quán lấy hai bát khác nhé!',
-            'All dropped! Head back to the shop for two more bowls.', '#ffd166');
-          K.setBeacon([{ x: st.home.x, z: st.home.z, color: K.KIT.uiGold, h: 30 }]);
+        // mất cả hai bát / phở nguội → cô Hạnh chan bát khác tại quán (không thua)
+        if (st.stage === 'deliver') {
+          if (st.alive <= 0) { phoBackToShop(K, st, 'dropped'); return; }
+          st.cool += h;
+          if (st.cool >= P.clock) { phoBackToShop(K, st, 'cooled'); return; }
         }
       }
-      if (st.stage === 'refill') {
-        if (riding && K.dist(st.home.x, st.home.z) < 10) {
-          phoRefill(K, st);
-          K.toast('Cô Hạnh đóng hai bát mới, còn bốc khói. Mang lại bàn mạt chược nhé!',
-            'Ms. Hanh ladles two fresh bowls, still steaming. Back to the mahjong table!', '#8aff6a');
-          st.stage = 'deliver';
-          K.setBeacon([{ x: st.dest.x, z: st.dest.z, color: K.KIT.uiGold, h: 26 }]);
-        }
+      // mốc đường: tới gần mốc hiện tại thì beacon nhảy sang mốc kế tiếp
+      // (setBeacon chỉ gọi khi đổi mốc — gọi lại nó rời + gắn lại prop)
+      if (st.stage === 'deliver' && riding && st.wi < st.wps.length - 1
+          && K.dist(st.wps[st.wi].x, st.wps[st.wi].z) < 13) {
+        st.wi++;
+        const w = st.wps[st.wi];
+        K.setBeacon([{ x: w.x, z: w.z, color: K.KIT.uiGold, h: 26 }]);
+      }
+      // tới điểm giao: dừng bên bàn cờ, bát còn nguyên bay lên bàn, hai cụ nhận
+      if (st.stage === 'deliver' && riding && st.leftHome && st.moved >= st.halfDist
+          && K.dist(st.dest.x, st.dest.z) <= P.arriveR) {
+        st.stage = 'serve';
+        st.serveT = 0;
+        if (st.tray) st.tray.visible = false;
+        const keep = [];
+        for (let i = 0; i < 2; i++) if (st.run && st.run.bowls[i] && st.run.bowls[i].alive) keep.push(st.bowlObjs[i]);
+        if (st.h06dest && st.h06dest.serve) st.h06dest.serve(keep.length, keep);
         return;
       }
-      if (K.dist(st.dest.x, st.dest.z) <= P.arriveR) {
-        if (riding && st.leftHome && st.moved >= st.halfDist) {
+      // B4: riding but too short a trip — stay silent (hint only for on-foot arrival)
+      if (!riding && st.stage === 'deliver' && st.t - st.hintT > 4
+          && K.dist(st.dest.x, st.dest.z) <= P.arriveR) {
+        st.hintT = st.t;
+        K.toast('Đến nơi rồi — nhưng đang đi bộ. Lên xe đã, kẻo phở nguội.',
+          'You are there — but on foot. Get on the scooter first.', '#ffd166');
+      }
+      // đang giao: ~6.5 s bát bay lên + hai cụ húp/giành → thoại thắng
+      // (headless không có cảnh: 1 s cho khỏi chờ)
+      if (st.stage === 'serve') {
+        st.serveT += h;
+        if (st.serveT >= (st.h06dest ? 6.5 : 1.0)) {
+          st.stage = 'done';
           const pay = st.alive >= 2 ? P.pay2 : P.pay1;
           // B3: the tip is only paid on the FIRST win (same save.paid gate as
           // succeed) — replays used to farm the tip every time.
           if (K.save.paid.indexOf(def.id) < 0) {
             K.addMoney(pay);
-            K.toast('Giao phở đúng giờ, còn nóng hổi. Tiền bo: ' + pay.toLocaleString('vi-VN') + 'đ.',
-              'Delivered hot on time. Tip: ' + pay.toLocaleString('vi-VN') + '₫.', '#8aff6a');
+            K.toast('Giao phở nóng hổi cho hai cụ đánh cờ. Tiền bo: ' + pay.toLocaleString('vi-VN') + 'đ.',
+              'Delivered hot to the two chess players. Tip: ' + pay.toLocaleString('vi-VN') + '₫.', '#8aff6a');
           }
-          K.succeed(null, {
-            success: [st.alive >= 2
-              ? { sp: 'Khách mạt chược', vi: 'Ơ, còn nguyên cả hai bát à? Cháu đi xe hay đi bộ đấy?' }
-              : { sp: 'Khách mạt chược', vi: 'Gọi hai bát, sao còn có một? Bát kia ai ăn rồi?' }],
+          K.succeed(null, st.alive >= 2 ? {} : {
+            success: [
+              { sp: 'Ông Dần', vi: 'Có một bát thôi à? Thế ai thua thì nhịn!',
+                en: 'Only one bowl? Then the loser skips his!' },
+              { sp: 'Ông Sửu', vi: 'Thôi, chia đôi. Tôi ăn thịt, ông húp nước.',
+                en: 'Fine, we split it. I take the meat, you take the broth.' },
+            ],
           });
           return;
-        }
-        // B4: riding but too short a trip — stay silent (the walking hint below
-        // is only for being on foot at the drop-off)
-        if (!riding && st.t - st.hintT > 4) {
-          st.hintT = st.t;
-          K.toast('Đến nơi rồi — nhưng đang đi bộ. Lên xe đã, kẻo phở nguội.',
-            'You are there — but on foot. Get on the scooter first.', '#ffd166');
         }
       }
     },
     hud(st, def, en) {
+      const P = def.params;
+      const left = Math.max(0, Math.ceil(P.clock - st.cool));
       return {
-        prog: en ? 'Bowls left: ' + st.alive : 'Còn ' + st.alive + ' bát',
-        bar: st.stage === 'refill' ? 0 : Math.min(1, st.slipMax),   // đầy = sắp rơi
+        prog: st.stage === 'deliver'
+          ? (en ? 'Bowls: ' + st.alive + ' · ' + left + 's' : 'Còn ' + st.alive + ' bát · ' + left + 's')
+          : (en ? 'Serving the bowls…' : 'Đang mời hai cụ ăn phở…'),
+        bar: st.stage === 'deliver' ? Math.min(1, st.slipMax) : 1,   // đầy = sắp rơi
       };
     },
     end(st, def, K) {
@@ -558,8 +686,8 @@ export const TYPES = {
         for (const f of st.falling) K.ctx.scene.remove(f.m);
         st.falling = [];
       }
-      // Bát rời khay (đã rơi/đã đáp) không còn trong tray → traverse của tray
-      // không với tới; dispose từng bát tại chỗ để không rò geometry/material.
+      // Bát rời khay (đã rơi / đã bay lên bàn) không còn trong tray → traverse
+      // của tray không với tới; dispose từng bát tại chỗ để không rò geometry.
       if (st.bowlObjs) {
         for (const m of st.bowlObjs) {
           if (m.parent) m.parent.remove(m);
@@ -568,6 +696,7 @@ export const TYPES = {
       }
       st.bowlObjs = null;
       st.run = null;
+      HINH06.dispose(K, st);   // HUD khay + vệt nước + phở vắt (quán/bàn qua clearProps)
     },
   },
 

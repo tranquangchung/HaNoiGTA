@@ -17,23 +17,59 @@ const mounted = () => { const s = GH.player.state; if (s.vehicle && !s.onFoot) r
 // o.bad: cố ý đá hỏng — không đọc nghiêng (đá cùng phía bà bay tới → bị cản), thả sớm
 // (lực yếu), không chờ mèo → thua, đi qua đường "đá lại ngay" của mini-game.
 // o.clumsy: người mới vụng — vẫn đá khéo 60% số quả, còn lại hỏng như bad.
+// ch2m6 (Hai bong pho): two bowls slide on the tray with real acceleration
+// (story_ch2 tick -> tro_khaypho.step), so policy smoothness = win rate:
+//  - good  (default): delegate to policy._ -- pure pursuit, corner slowdowns;
+//  - clumsy (first-timer): cruise ~11, brake LATE (only when the bend is right
+//    on top), plus a random novice error every 7-13 s (stomp the brake or saw
+//    the bars 0.4-0.6 s) -- some runs lose a bowl, some both, some cool down;
+//  - bad (reckless): full throttle, no corner slowdown at all.
 pol.ch2_phobo = (c, o) => {
   const P = window.PILOT;
   if (!mounted()) return;
-  if (!o.bad) { P.policy._(c, o); return; }
+  if (!o.bad && !o.clumsy) {
+    // người lái êm: thấy xe trước mặt thì thu ga — mỗi cú tông là đổ bát phở
+    const p = P.pos();
+    let lim = o.max || 11, blockV = null, blockD = 1e9;
+    const T = GH.traffic;
+    if (T) {
+      const sh = Math.sin(p.h), ch = Math.cos(p.h);
+      const lists = [T.cars, T.buses, T.scooters, T.cyclos];
+      for (let li = 0; li < lists.length; li++) {
+        const arr = lists[li];
+        for (let i = 0; arr && i < arr.length; i++) {
+          const v = arr[i];
+          const dx = v.x - p.x, dz = v.z - p.z, d = Math.hypot(dx, dz);
+          if (d > 15 || d < 0.5) continue;
+          const fw = (dx * sh + dz * ch) / d;
+          if (fw < 0.82) continue;                        // ngoài nón trước mặt
+          if (Math.abs(dx * ch - dz * sh) > 1.8) continue; // lệch ngang: không cùng làn
+          lim = Math.min(lim, Math.max(3.5, (v.cur || 0) + (d - 3) * 1.5));
+          if (d < blockD) { blockD = d; blockV = v; }
+        }
+      }
+    }
+    const o2 = {}; for (const kk in o) o2[kk] = o[kk]; o2.max = lim;
+    P.policy._(c, o2);
+    if (blockV && blockD < 8) {                 // sát xe trước: nhả ga / phanh nhẹ
+      const vv = blockV.cur || 0;
+      P.hold('ArrowUp', p.s < vv); P.hold('ArrowDown', p.s > vv + 1);
+    }
+    return;
+  }
   const p = P.pos();
   const bs = P.beacons();
   if (!bs.length) { P.relAll(); return; }
   bs.sort((m, n) => Math.hypot(m.x - p.x, m.z - p.z) - Math.hypot(n.x - p.x, n.z - p.z));
   const t = bs[0];
   let S = window.__ph;
-  if (!S) S = window.__ph = { tgt: null, path: null, ri: 0, n: 0, rev: 0, revS: false };
+  if (!S) S = window.__ph = { tgt: null, path: null, ri: 0, n: 0, rev: 0, revS: false, j: 5, jk: 0, jtype: 0, jdir: 1 };
   if (!S.path || !S.tgt || Math.hypot(S.tgt.x - t.x, S.tgt.z - t.z) > 2) {
     S.tgt = t; S.path = P.route(p, t); S.ri = 0; S.n = 0;
   }
   if (S.rev > 0) {                       // backing out of a wall
     S.rev -= 1 / 60;
-    P.hold('ArrowUp', 0); P.hold('ArrowDown', 1);
+    P.hold('ArrowDown', 0); P.hold('ArrowUp', 1);
     P.hold('ArrowLeft', S.revS); P.hold('ArrowRight', !S.revS);
     return;
   }
@@ -43,9 +79,27 @@ pol.ch2_phobo = (c, o) => {
   let a = Math.atan2(w.x - p.x, w.z - p.z) - p.h;
   a = Math.atan2(Math.sin(a), Math.cos(a));
   P.hold('ArrowDown', 0); P.hold('Space', 0);
-  P.hold('ArrowUp', 1);                  // full throttle, no corner slowdown
-  P.hold('ArrowLeft', a > 0.05); P.hold('ArrowRight', a < -0.05);
-  if (p.s < 0.8) {                       // pinned against something → reverse 0.8s
+  if (o.clumsy && !o.bad) {
+    // novice error state machine: countdown to next jerk, then 0.4-0.6 s of it
+    if (S.jk > 0) {
+      S.jk -= 1 / 60;
+      if (S.jtype === 0) { P.hold('ArrowUp', 0); P.hold('ArrowDown', 1); }   // stomp brake
+      else { P.hold('ArrowUp', 1); P.hold('ArrowDown', 0);
+        P.hold('ArrowLeft', S.jdir > 0); P.hold('ArrowRight', S.jdir < 0); } // saw the bars
+      return;
+    }
+    S.j -= 1 / 60;
+    if (S.j <= 0) { S.j = 7 + Math.random() * 6; S.jk = 0.4 + Math.random() * 0.2;
+      S.jtype = Math.random() < 0.5 ? 0 : 1; S.jdir = Math.random() < 0.5 ? 1 : -1; }
+    let v = 11;                                   // brake LATE: only near the bend
+    if (Math.abs(a) > 0.55) v = 4.5; else if (Math.abs(a) > 0.25) v = 8;
+    P.hold('ArrowUp', p.s < v); P.hold('ArrowDown', p.s > v + 1.5);
+    P.hold('ArrowLeft', a > 0.05); P.hold('ArrowRight', a < -0.05);
+  } else {
+    P.hold('ArrowUp', 1);                  // full throttle, no corner slowdown
+    P.hold('ArrowLeft', a > 0.05); P.hold('ArrowRight', a < -0.05);
+  }
+  if (p.s < 0.8) {                       // pinned against something -> reverse 0.8s
     S.n++;
     if (S.n > 90) { S.n = 0; S.rev = 0.8; S.revS = Math.random() < 0.5; }
   } else S.n = 0;

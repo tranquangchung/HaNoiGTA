@@ -28,7 +28,7 @@ const RB_AHEAD = 140;                    // m along the route to the roadblock
 const RB_COOLDOWN = 15;
 const FLAT_T = 8, FLAT_VMAX = 7;         // blown tyres: seconds, speed cap m/s
 // low and ahead of the suspect: at 55 m overhead nobody ever saw it (owner 29/12)
-const HELI_ALT = 7.5, HELI_R = 42, HELI_FUEL = 90;
+const HELI_FUEL = 90;
 const CHATTER_GAP = 13;
 
 // colour names from a hex (HSL buckets)
@@ -131,6 +131,13 @@ export function create(ctx) {
     part(g, box, M.strip, 1, 0.06, 0.7, 0, 0.04, 0).castShadow = false;
     for (let i = -6; i <= 6; i++) part(g, box, M.stripe, 0.08, 0.08, 0.72, i / 13, 0.06, 0).castShadow = false;
     return g;
+  }
+  // faint rotor blur disc (VIEC heli5): one shared geometry+material, no shadow
+  const blurGeo = new THREE.CircleGeometry(5.6, 26); blurGeo.rotateX(-Math.PI / 2);
+  const blurMat = new THREE.MeshBasicMaterial({ color: 0x2a2e33, transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide });
+  function addBlurDisc(parent) {
+    const d = new THREE.Mesh(blurGeo, blurMat);
+    d.position.y = 0.06; d.castShadow = false; d.userData.noCast = true; parent.add(d);
   }
 
   // ---------------- roadblock ----------------
@@ -295,29 +302,42 @@ export function create(ctx) {
   }
 
   // ---------------- helicopter ----------------
-  const heli = { on: false, leaving: false, x: 0, y: 0, z: 0, tx: 0, tz: 0, a: 0, t: 0, g: new THREE.Group(),
+  const heli = { on: false, leaving: false, x: 0, y: 0, z: 0, tx: 0, tz: 0, t: 0, g: new THREE.Group(),
     rotor: new THREE.Group(), tail: new THREE.Group(), cone: null, spot: null, sees: false, everInChase: false,
-    fuel: 0, lostT: 0, seenOnce: false };
+    fuel: 0, lostT: 0, seenOnce: false,
+    // flight state: p=(x,y,z), v=(vx,vy,vz), smoothed accel (ax,ay,az), nose yaw, phase
+    vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0, yaw: 0, pitch: 0, bank: 0,
+    phase: 'vao', th: 0, th0: 0, bamT: 0, hs: 0 };
   {
     const g = heli.g;
     // body-shell parts (userData.heli) are swapped for assets/muon/heli.glb when
     // it loads; rotors/tail/searchlight are kept so spin + night cone logic
     // and chase behaviour stay exactly as before
     const sh = (m) => { m.userData.heli = true; return m; };
+    g.rotation.order = 'YXZ';
     sh(part(g, new THREE.SphereGeometry(0.5, 14, 10), M.navy, 2.4, 2.0, 4.2, 0, 0, 0));
-    sh(part(g, new THREE.SphereGeometry(0.5, 12, 8), M.glass, 1.9, 1.3, 1.8, 0, 0.2, 1.3));
+    // clear canopy so the pilot is visible through the glass (VIEC heli5)
+    sh(part(g, new THREE.SphereGeometry(0.5, 12, 8),
+      new THREE.MeshLambertMaterial({ color: 0x9fc8ee, transparent: true, opacity: 0.32 }), 1.9, 1.3, 1.8, 0, 0.2, 1.3));
+    // pilot: dark torso + head, kept through the GLB swap (no userData.heli)
+    part(g, box, M.navy, 0.46, 0.5, 0.3, 0, -0.05, 1.15);
+    part(g, new THREE.SphereGeometry(0.5, 8, 6), lam(0xd9a67e), 0.4, 0.4, 0.4, 0, 0.38, 1.15);
     sh(part(g, box, M.white, 2.42, 0.3, 3.0, 0, -0.2, -0.2));
     sh(part(g, box, M.navy, 0.35, 0.35, 5.2, 0, 0.3, -4.2));
     sh(part(g, box, M.navy, 0.12, 1.3, 0.9, 0, 0.9, -6.6));
     for (const x of [-0.9, 0.9]) sh(part(g, box, M.dark, 0.1, 0.1, 3.6, x, -1.35, 0));
     sh(part(g, box, M.dark, 0.3, 0.6, 0.3, 0, 1.25, 0));
-    part(heli.rotor, box, M.dark, 0.35, 0.06, 11, 0, 0, 0);
-    part(heli.rotor, box, M.dark, 11, 0.06, 0.35, 0, 0, 0);
+    // main rotor: thin blades + blur disc
+    part(heli.rotor, box, M.dark, 0.16, 0.05, 11, 0, 0, 0);
+    part(heli.rotor, box, M.dark, 11, 0.05, 0.16, 0, 0, 0);
+    addBlurDisc(heli.rotor);
     heli.rotor.position.set(0, 1.6, 0); g.add(heli.rotor);
     part(heli.tail, box, M.dark, 0.05, 2.0, 0.2, 0, 0, 0);
     heli.tail.position.set(0.15, 0.9, -6.6); g.add(heli.tail);
     sh(part(g, box, M.red, 0.2, 0.2, 0.2, -1.2, -0.3, 0.3));
     sh(part(g, box, M.blue, 0.2, 0.2, 0.2, 1.2, -0.3, 0.3));
+    // tail beacon on the boom: flashes with M.red in frame(), survives the GLB swap
+    part(g, box, M.red, 0.14, 0.14, 0.14, 0, 0.62, -3.7);
     muon.get('heli', (root) => {                 // body-only GLB, 8 m long z±4
       if (!root) return;
       const kill = [];
@@ -345,6 +365,7 @@ export function create(ctx) {
         heli[k].position.copy(hub).add(root.position);
       }
       fan.parent.remove(fan);
+      addBlurDisc(heli.rotor);                    // clear() above wiped the procedural disc
       // paint over the maker's lettering (a foreign police name and number)
       root.traverse((o) => {
         const im = o.isMesh && o.material.map && o.material.map.image;
@@ -355,11 +376,11 @@ export function create(ctx) {
         const t2 = o.material.map.clone(); t2.image = c; t2.source = new THREE.Source(c); t2.userData.painted = true; t2.needsUpdate = true;
         o.material = o.material.clone(); o.material.map = t2;
       });
-      // "CÔNG AN" canvas decals, one per cabin side
+      // "CẢNH SÁT" canvas decals, one per cabin side
       const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
       const c2 = cv.getContext('2d');
-      c2.font = 'bold 84px sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
-      c2.fillStyle = '#ffffff'; c2.fillText('CÔNG AN', 256, 68);
+      c2.font = 'bold 64px sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+      c2.fillStyle = '#ffffff'; c2.fillText('CẢNH SÁT', 256, 68);
       const tex = new THREE.CanvasTexture(cv);
       const dm = new THREE.MeshLambertMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
       const pg = new THREE.PlaneGeometry(1.7, 0.42);
@@ -402,7 +423,6 @@ export function create(ctx) {
     if (heliCovered(x, z)) return false;
     return Math.hypot(heli.tx - x, heli.tz - z) < 24;                // the light / camera is on him
   }
-  const HELI_GAPS = [[0, 30], [0, 24], [0, 38], [0.2, 30], [-0.2, 30], [0.4, 26], [-0.4, 26], [0, 46]];
   // top of the tallest house under the rotor disc, 0 over open street
   const roofAt = (x, z) => {
     let top = 0;
@@ -415,11 +435,14 @@ export function create(ctx) {
   const headingOf = () => (ps.vehicle && !ps.onFoot && ps.vehicle.state ? ps.vehicle.state.heading : ps.heading) || 0;
   function startHeli() {
     if (heli.on && !heli.leaving) return;
-    if (!heli.on) {
-      heli.dir = headingOf();                      // comes in from the front, in plain view
-      heli.x = ps.x + Math.sin(heli.dir) * 190; heli.z = ps.z + Math.cos(heli.dir) * 190; heli.y = 62;
+    if (!heli.on || heli.leaving) {
+      const hh = headingOf();                      // flies in from far BEHIND the player
+      heli.x = ps.x - Math.sin(hh) * 220; heli.z = ps.z - Math.cos(hh) * 220; heli.y = 42;
+      heli.vx = heli.vy = heli.vz = 0; heli.ax = heli.ay = heli.az = 0;
+      heli.yaw = hh; heli.hs = hh; heli.pitch = 0; heli.bank = 0;
+      heli.phase = 'vao'; heli.th = 0; heli.th0 = 0; heli.bamT = 0;
       heli.tx = ps.x; heli.tz = ps.z;
-      ctx.scene.add(heli.g); heli.yaw = undefined;
+      if (!heli.g.parent) ctx.scene.add(heli.g);
       stats.helis++;
     }
     heli.on = true; heli.leaving = false; heli.t = 0; heli.everInChase = true;
@@ -430,38 +453,77 @@ export function create(ctx) {
   function stepHeli(h) {
     if (!heli.on) return;
     heli.t += h;
-    // the searchlight target follows the suspect with lag (~0.5 s)
-    const k = 1 - Math.exp(-2.0 * h);
+    // the searchlight target follows the suspect with a soft lag (~0.7 s)
+    const k = 1 - Math.exp(-1.4 * h);
     heli.tx += (ps.x - heli.tx) * k; heli.tz += (ps.z - heli.tz) * k;
-    let gx, gy, gz;
-    if (heli.leaving) {
-      gx = heli.x + Math.sin(heli.a) * 60; gz = heli.z + Math.cos(heli.a) * 60; gy = 140;
-      if (heli.t > 12) { heli.on = false; heli.leaving = false; if (heli.g.parent) heli.g.parent.remove(heli.g); hideLight(); return; }
-    } else {
-      // hover ahead along the street, swaying from side to side, nose to the suspect
-      heli.a += 0.55 * h;
-      const dh = headingOf() - heli.dir;
-      heli.dir += Math.atan2(Math.sin(dh), Math.cos(dh)) * (1 - Math.exp(-1.1 * h));
-      heli.pickT = (heli.pickT || 0) - h;
-      if (heli.pickT <= 0) {                       // the open gap closest to straight ahead
-        heli.pickT = 0.4;
-        let best = null;
-        for (const [da, r] of HELI_GAPS) {
-          const a = heli.dir + da, top = roofAt(heli.tx + Math.sin(a) * r, heli.tz + Math.cos(a) * r);
-          if (!best || top < best.top - 1) best = { da, r, top };
-          if (top <= 0) break;
-        }
-        heli.gap = best;
-      }
-      const b = heli.gap, sw = heli.dir + b.da + Math.sin(heli.a) * 0.05;
-      gx = heli.tx + Math.sin(sw) * b.r; gz = heli.tz + Math.cos(sw) * b.r;
-      gy = Math.max(HELI_ALT + Math.sin(heli.a * 1.7) * 0.8, b.top + 2.6, roofAt(heli.x, heli.z) + 2.6);
+    // player relocated far away (teleport): hide now; update() re-launches a fresh 'vao' sortie
+    if ((heli.phase === 'bam' || heli.phase === 'luon') && Math.hypot(heli.x - ps.x, heli.z - ps.z) > 190) {
+      if (heli.g.parent) heli.g.parent.remove(heli.g);
+      hideLight(); heli.on = false; return;
     }
-    const dx = gx - heli.x, dz = gz - heli.z, dy = gy - heli.y, d = Math.hypot(dx, dz);
-    const vmax = (heli.leaving ? 34 : 48) * h;
-    const mv = Math.min(d, vmax);
-    if (d > 1e-3) { heli.x += dx / d * mv; heli.z += dz / d * mv; }
-    heli.y += dy * (1 - Math.exp((dy > 0 ? -2.4 : -0.9) * h));
+    const hh = headingOf(), spd = Math.abs(ps.speed || 0);
+    // player heading smoothed over ~2 s: the trail point swings wide in turns, never snaps
+    heli.hs += Math.atan2(Math.sin(hh - heli.hs), Math.cos(hh - heli.hs)) * Math.min(1, h / 2);
+    const fx = Math.sin(heli.hs), fz = Math.cos(heli.hs);      // smoothed forward
+    const rx = Math.cos(heli.hs), rz = -Math.sin(heli.hs);     // smoothed right
+    let dx0, dz0;
+    if (heli.phase === 'luon') {
+      heli.th += 0.5 * h;                                      // one wide loop at 0.5 rad/s
+      dx0 = ps.x + Math.sin(heli.th) * 35; dz0 = ps.z + Math.cos(heli.th) * 35;
+      if (heli.th - heli.th0 >= Math.PI * 2) { heli.phase = 'bam'; heli.bamT = 0; }
+    } else if (heli.phase === 'roi') {
+      const sp = Math.hypot(heli.vx, heli.vz);
+      const ux = sp > 1 ? heli.vx / sp : Math.sin(heli.yaw), uz = sp > 1 ? heli.vz / sp : Math.cos(heli.yaw);
+      dx0 = heli.x + ux * 400; dz0 = heli.z + uz * 400;        // 400 m straight ahead of the flight
+      if (Math.hypot(heli.x - ps.x, heli.z - ps.z) > 250) {    // beyond 250 m: gone from the scene
+        heli.on = false; heli.leaving = false;
+        if (heli.g.parent) heli.g.parent.remove(heli.g); hideLight(); return;
+      }
+    } else {                                                   // 'vao' and 'bam' share one trail point
+      const ld = 45 + Math.min(55, spd * 4);                    // leads the chase: far enough ahead to sit above the street in view
+      dx0 = ps.x + fx * ld + rx * 3; dz0 = ps.z + fz * ld + rz * 3;
+      if (heli.phase === 'vao') {
+        if (Math.hypot(dx0 - heli.x, dz0 - heli.z) < 45) { heli.phase = 'bam'; heli.bamT = 0; }
+      } else {
+        heli.bamT += h;
+        if (heli.bamT >= 15) {                                 // after 15 s trailing: one wide loop
+          heli.phase = 'luon';
+          heli.th = Math.atan2(heli.x - ps.x, heli.z - ps.z); heli.th0 = heli.th;
+        }
+      }
+    }
+    // --- flight model: velocity + acceleration only; p is assigned here and nowhere else ---
+    const pvx = Math.sin(hh) * spd, pvz = Math.cos(hh) * spd;  // player velocity
+    let vmx = pvx + (dx0 - heli.x) * 0.6, vmz = pvz + (dz0 - heli.z) * 0.6;
+    const vm = Math.hypot(vmx, vmz);
+    if (vm > 32) { vmx *= 32 / vm; vmz *= 32 / vm; }           // max speed 32 m/s
+    let amx = (vmx - heli.vx) * 1.2, amz = (vmz - heli.vz) * 1.2;
+    const am = Math.hypot(amx, amz);
+    if (am > 9) { amx *= 9 / am; amz *= 9 / am; }              // max accel 9 m/s^2
+    heli.ax += (amx - heli.ax) * Math.min(1, h * 3);
+    heli.az += (amz - heli.az) * Math.min(1, h * 3);
+    heli.vx += heli.ax * h; heli.vz += heli.az * h;
+    heli.x += heli.vx * h; heli.z += heli.vz * h;
+    // altitude: clear the tallest roof along the next 2 s of flight, +10, never below 24
+    let top = 0;
+    const ex = heli.vx * 2, ez = heli.vz * 2;
+    for (const f of [0, 0.5, 1]) top = Math.max(top, roofAt(heli.x + ex * f, heli.z + ez * f));
+    const gy = Math.max(top + 10, 24);
+    const vyt = Math.max(-8, Math.min(8, (gy - heli.y) * 1.5));
+    // vy feedback (not just a -> position): a pure double integrator rings forever
+    heli.ay += ((vyt - heli.vy) - heli.ay) * Math.min(1, h * 3);
+    heli.vy += heli.ay * h;
+    heli.vy = Math.max(-8, Math.min(8, heli.vy));              // vertical rate limit 8 m/s
+    heli.y += heli.vy * h;
+    if (heli.y < 24) { heli.y = 24; if (heli.vy < 0) heli.vy = 0; }   // hard floor 24 m
+    // nose: along the flight direction above 6 m/s, towards the player below it; <=1.2 rad/s
+    const sp2 = Math.hypot(heli.vx, heli.vz);
+    const want = sp2 > 6 ? Math.atan2(heli.vx, heli.vz) : Math.atan2(ps.x - heli.x, ps.z - heli.z);
+    heli.yaw += Math.max(-1.2 * h, Math.min(1.2 * h, Math.atan2(Math.sin(want - heli.yaw), Math.cos(want - heli.yaw))));
+    // never fly backwards faster than 3 m/s along the nose
+    const nx = Math.sin(heli.yaw), nz = Math.cos(heli.yaw);
+    const dot = heli.vx * nx + heli.vz * nz;
+    if (dot < -3) { heli.vx -= nx * (dot + 3); heli.vz -= nz * (dot + 3); }
     heli.sees = heliSees(ps.x, ps.z);
     // code32 item 7: chases can't run forever — the heli flies home on fumes
     // after HELI_FUEL s up, or once the suspect stays out of the searchlight 10 s
@@ -470,7 +532,7 @@ export function create(ctx) {
       else if (heli.seenOnce) heli.lostT += h;
       heli.fuel += h;
       if (heli.fuel > HELI_FUEL || heli.lostT > 10) {
-        heli.leaving = true; heli.spent = true; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
+        heli.leaving = true; heli.phase = 'roi'; heli.spent = true; heli.t = 0;
         radio('Trực thăng hết nhiên liệu, quay về căn cứ', 'Helicopter low on fuel, returning to base', true);
       }
     }
@@ -510,17 +572,21 @@ export function create(ctx) {
     if (!heli.on) return;
     rotA += dt * 28;
     heli.g.position.set(heli.x, heli.y, heli.z);
-    const fx = heli.tx - heli.x, fz = heli.tz - heli.z;
-    // the nose turns gently towards him: the cabin never whips round like a fan
-    const yaw = Math.atan2(fx, fz) - (heli.yaw === undefined ? Math.atan2(fx, fz) : heli.yaw);
-    heli.yaw = (heli.yaw === undefined ? Math.atan2(fx, fz) : heli.yaw) + Math.max(-1.1 * dt, Math.min(1.1 * dt, Math.atan2(Math.sin(yaw), Math.cos(yaw))));
-    heli.g.rotation.set(0.12, heli.yaw, 0);
+    // pitch from fore-aft accel (accelerate -> nose down), bank into the turn; smoothed
+    const nx = Math.sin(heli.yaw), nz = Math.cos(heli.yaw);
+    const axF = heli.ax * nx + heli.az * nz, axR = heli.ax * nz - heli.az * nx;
+    heli.pitch += (Math.max(-0.22, Math.min(0.22, axF * 0.02)) - heli.pitch) * Math.min(1, dt * 3);
+    heli.bank += (Math.max(-0.45, Math.min(0.45, -axR * 0.05)) - heli.bank) * Math.min(1, dt * 3);
+    heli.g.rotation.set(heli.pitch, heli.yaw, heli.bank);
     heli.rotor.rotation.y = rotA; heli.tail.rotation.x = rotA * 1.6;
     const night = ctx.night || 0;
     if (night > 0.3 && !heli.leaving) {
       if (!heli.cone.parent) ctx.scene.add(heli.cone, heli.spot);
       const hx = heli.x - heli.tx, hz = heli.z - heli.tz, hd = Math.max(1, Math.hypot(hx, hz));
-      const lx = heli.tx + hx / hd * 3, lz = heli.tz + hz / hd * 3;      // the pool of light lies just ahead of him
+      // the pool of light slides towards the heli's ground track but shrinks to
+      // zero overhead: no flip/jitter when it passes directly above
+      const off = Math.min(3.5, hd * 0.1);
+      const lx = heli.tx + hx / hd * off, lz = heli.tz + hz / hd * off;
       const len = Math.max(1, Math.hypot(lx - heli.x, heli.y, lz - heli.z));
       _v.set(lx - heli.x, -heli.y + 0.1, lz - heli.z).normalize();
       _q.setFromUnitVectors(_up.set(0, -1, 0), _v);
@@ -580,7 +646,7 @@ export function create(ctx) {
     // mission starts — it flies off quietly, the radio line is silent via storyOn)
     if (level >= 5 && !storyOn() && !heli.spent && (!heli.on || heli.leaving)) startHeli();
     else if ((level < 5 || storyOn()) && heli.on && !heli.leaving) {
-      heli.leaving = true; heli.spent = false; heli.t = 0; heli.a = Math.random() * Math.PI * 2;
+      heli.leaving = true; heli.phase = 'roi'; heli.spent = false; heli.t = 0;
       if (police.heat > 0) radio('Trực thăng hết nhiên liệu, quay về căn cứ', 'Helicopter low on fuel, returning to base', true);
     }
     stepHeli(h);
@@ -696,7 +762,9 @@ export function create(ctx) {
     get roadblock() { return rb.on ? { x: rb.x, z: rb.z, ux: rb.ux, uz: rb.uz, w: rb.w, sx: rb.sx, sz: rb.sz, circles: rb.circles.slice(), street: rb.street } : null; },
     get flatT() { return flatT; },
     get heli() { return heli.on ? { x: heli.x, y: heli.y, z: heli.z, tx: heli.tx, tz: heli.tz, leaving: heli.leaving,
-      sees: heli.sees, light: !!heli.cone.parent, rot: heli.rotor.rotation.y, tail: heli.tail.rotation.x } : null; },
+      sees: heli.sees, light: !!heli.cone.parent, rot: heli.rotor.rotation.y, tail: heli.tail.rotation.x,
+      mode: heli.phase, yaw: heli.yaw, speed: Math.hypot(heli.vx, heli.vz),
+      vx: heli.vx, vy: heli.vy, vz: heli.vz, pitch: heli.pitch, bank: heli.bank } : null; },
     get lastRadio() { return lastRadio; },
     heliCovered,
     // test hook: a roadblock that stays even without heat (until passed / 75 s)

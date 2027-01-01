@@ -1,5 +1,4 @@
-// radio.js — in-vehicle radio with procedural stations (pure Web Audio synthesis,
-// no audio files, all music original).
+// radio.js — in-vehicle radio: one synthesized V-Pop station plus recorded stations.
 //   Q  next station while riding/driving (the cycle includes "Tắt / Off")
 // Plays only while riding: fades out on dismount / death and resumes the same
 // station on the next ride. Ducks under the player's horn (H) and while a menu
@@ -23,33 +22,51 @@ function mulberry(seed) {
   };
 }
 
-// ---- station catalogue (titles/artists are invented) ----
+// ---- station catalogue: vpop is synthesized (invented titles); the others are recorded
+// tracks in assets/nhac (third item = file name), by Kevin MacLeod, CC BY 4.0 ----
 export const STATIONS = [
-  { id: 'lofi', vi: 'Hà Nội Lo-fi', en: 'Hanoi Lo-fi', freq: '98.9', color: '#b59cff', bpm: 76,
-    songs: [['Mưa Phố Cổ', 'Tràng Tiền Tapes'], ['Cà Phê Trứng Lúc 2 Giờ Sáng', 'Lo-fi Hàng Bạc'],
-      ['Chiều Hồ Gươm', 'Mây Trắng Beats'], ['Gác Mái Phố Hàng Mã', 'Đêm Dài'],
-      ['Ga Long Biên Lúc Năm Giờ', 'Sương Sớm']] },
   { id: 'vpop', vi: 'V-Pop Sôi Động FM', en: 'Upbeat V-Pop FM', freq: '102.5', color: '#ff5fa2', bpm: 122,
     songs: [['Phóng Xe Qua Cầu', 'Ngọc Lan Trẻ'], ['Đêm Nay Mình Quẩy', 'Nhóm Phố Đi Bộ'],
       ['Yêu Em Như Xe Máy Yêu Đường', 'Bảo Tùng'], ['Hà Nội Không Ngủ', 'Mai Linh & DJ Hồ Tây'],
       ['Bùng Nổ Tối Thứ Bảy', 'Quân Long']] },
-  { id: 'catru', vi: 'Ca Trù & Chèo Cổ', en: 'Ca trù & classic chèo', freq: '88.0', color: '#e6b85c', bpm: 72,
-    songs: [['Hát Nói — Hồng Hồng Tuyết Tuyết (phỏng tác)', 'Giáo phường Thăng Long'],
-      ['Gõ Phách Đêm Rằm', 'Đào nương Hà Thành'], ['Lưu Thủy Đàn Đáy', 'Kép đàn phố Hàng Bạc'],
-      ['Chèo Sân Đình', 'Phường chèo làng Kim'], ['Sáo Diều Trên Đê', 'Nghệ nhân vô danh']] },
-  { id: 'traffic', vi: 'Tin Giao Thông FM', en: 'Traffic News FM', freq: '91.0', color: '#ffcc33', bpm: 100,
-    songs: [['Bản tin giao thông trực tiếp', 'Phát thanh viên Thu Hà'],
-      ['Điểm nóng giao thông', 'Phóng viên Minh Đức']] },
+  { id: 'edm', vi: 'Sàn Nhảy Hồ Tây', en: 'West Lake Dance', freq: '96.5', color: '#38d6ff', bpm: 120,
+    songs: [['Blippy Trance', 'Kevin MacLeod', 'blippy_trance'],
+      ['Cloud Dancer', 'Kevin MacLeod', 'cloud_dancer'],
+      ['Club Diver', 'Kevin MacLeod', 'club_diver'],
+      ['EDM Detection Mode', 'Kevin MacLeod', 'edm_detection_mode'],
+      ['Electrodoodle', 'Kevin MacLeod', 'electrodoodle'],
+      ['Raving Energy', 'Kevin MacLeod', 'raving_energy']] },
+  { id: 'disco', vi: 'Disco Tạ Hiện', en: 'Ta Hien Disco', freq: '99.9', color: '#ffb02e', bpm: 120,
+    songs: [['Disco con Tutti', 'Kevin MacLeod', 'disco_con_tutti'],
+      ['Stringed Disco', 'Kevin MacLeod', 'stringed_disco'],
+      ['Boogie Party', 'Kevin MacLeod', 'boogie_party'],
+      ['Neon Laser Horizon', 'Kevin MacLeod', 'neon_laser_horizon'],
+      ['Newer Wave', 'Kevin MacLeod', 'newer_wave']] },
+  { id: 'funk', vi: 'Funk Vỉa Hè', en: 'Sidewalk Funk', freq: '101.1', color: '#8be04e', bpm: 120,
+    songs: [['Funkorama', 'Kevin MacLeod', 'funkorama'],
+      ['Funky Chunk', 'Kevin MacLeod', 'funky_chunk'],
+      ['Getting it Done', 'Kevin MacLeod', 'getting_it_done'],
+      ['Protofunk', 'Kevin MacLeod', 'protofunk'],
+      ['Exit the Premises', 'Kevin MacLeod', 'exit_the_premises']] },
+  { id: 'rock', vi: 'Rock Cầu Long Biên', en: 'Long Bien Rock', freq: '105.0', color: '#ff5a3c', bpm: 120,
+    songs: [['Metalmania', 'Kevin MacLeod', 'metalmania'],
+      ['Motherlode', 'Kevin MacLeod', 'motherlode'],
+      ['Jet Fueled Vixen', 'Kevin MacLeod', 'jet_fueled_vixen'],
+      ['Super Power Cool Dude', 'Kevin MacLeod', 'super_power_cool_dude'],
+      ['Aces High', 'Kevin MacLeod', 'aces_high']] },
+  { id: 'vui', vi: 'Nhạc Vui Hè Phố', en: 'Happy Street Tunes', freq: '107.3', color: '#ffe066', bpm: 120,
+    songs: [['Carefree', 'Kevin MacLeod', 'carefree'],
+      ['Life of Riley', 'Kevin MacLeod', 'life_of_riley'],
+      ['Pixelland', 'Kevin MacLeod', 'pixelland'],
+      ['Hyperfun', 'Kevin MacLeod', 'hyperfun'],
+      ['Local Forecast', 'Kevin MacLeod', 'local_forecast'],
+      ['Latin Industries', 'Kevin MacLeod', 'latin_industries']] },
   { id: 'off', vi: 'Tắt', en: 'Off', freq: '—', color: '#888888', bpm: 60, songs: [['', '']] },
 ];
 const SONG_BARS = 32;
-// harmony tables (MIDI): lo-fi Fmaj7-Em7-Dm7-Cmaj7, pop vi-IV-I-V (Am F C G)
-const LOFI_CH = [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]];
-const LOFI_ROOT = [41, 40, 38, 36];
+// harmony tables (MIDI): pop vi-IV-I-V (Am F C G)
 const POP_CH = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
 const POP_ROOT = [45, 41, 48, 43];
-const PHACH = [1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0];   // ca trù clapper figure per 16th
-const JINGLE = [72, 76, 79, 84, 79, 84, 88, -1, 84, -1, 79, -1, -1, -1, -1, -1];            // bars per "song" before the now-playing title changes
 
 // Album cover per station, drawn inline (no images): the corner card and the
 // settings panel share this art (settings.js imports it). Spins only when the
@@ -60,25 +77,21 @@ export function coverArt(id, color, px) {
     '<circle cx="' + x + '" cy="' + y + '" r="' + (r * 0.62).toFixed(1) + '" fill="none" stroke="#20263a"/>' +
     '<circle cx="' + x + '" cy="' + y + '" r="' + (r * 0.34).toFixed(1) + '" fill="' + color + '"/><circle cx="' + x + '" cy="' + y + '" r="1.6" fill="#0b0d14"/></g>';
   let art;
-  if (id === 'lofi') art =   // rainy window + coffee cup
-    '<rect x="6" y="6" width="28" height="32" rx="3" fill="#182036" stroke="#39415a"/><path d="M20 6v32M6 22h28" stroke="#39415a"/>' +
-    '<path d="M10 10l4 6M17 9l4 6M24 10l4 6M10 26l4 6M17 25l4 6M24 26l4 6" stroke="#7f8db0" stroke-opacity=".7"/>' +
-    '<rect x="9" y="44" width="18" height="12" rx="2" fill="' + color + '"/><path d="M27 46h3a4 4 0 0 1 0 8h-3" fill="none" stroke="' + color + '"/>' +
-    '<path d="M14 40c2-3-2-5 0-8M21 40c2-3-2-5 0-8" stroke="#cfd6ea" stroke-opacity=".6" fill="none"/>' + disc(47, 20, 12);
-  else if (id === 'vpop') art =   // speaker + pink stage lights
+  if (id === 'vpop') art =   // speaker + pink stage lights
     '<path d="M22 3L12 26h20zM46 3L36 26h20z" fill="' + color + '" opacity=".3"/>' +
     '<rect x="8" y="22" width="32" height="36" rx="4" fill="#182036" stroke="#39415a"/>' +
     '<circle cx="24" cy="33" r="4" fill="#0b0d14" stroke="' + color + '"/>' +
     '<circle cx="24" cy="47" r="8" fill="#0b0d14" stroke="' + color + '"/><circle cx="24" cy="47" r="3" fill="' + color + '"/>' + disc(49, 40, 12);
-  else if (id === 'catru') art =   // đàn đáy + phách
-    '<circle cx="22" cy="44" r="11" fill="#241a10" stroke="' + color + '"/><circle cx="22" cy="44" r="3.5" fill="#0b0d14"/>' +
-    '<rect x="20" y="8" width="4" height="28" fill="#3a2c1a" stroke="#57452c"/><path d="M21 10v30M23 10v30" stroke="#c9b280" stroke-opacity=".7"/>' +
-    '<rect x="40" y="10" width="3.5" height="24" rx="1.5" fill="' + color + '" transform="rotate(16 42 22)"/>' +
-    '<rect x="46" y="10" width="3.5" height="24" rx="1.5" fill="#c9b280" transform="rotate(-12 48 22)"/>' + disc(46, 48, 11);
-  else if (id === 'traffic') art =   // traffic light + microphone
-    '<rect x="12" y="8" width="18" height="40" rx="4" fill="#182036" stroke="#39415a"/>' +
-    '<circle cx="21" cy="17" r="4.5" fill="#ff4747"/><circle cx="21" cy="28" r="4.5" fill="#ffcc33"/><circle cx="21" cy="39" r="4.5" fill="#35d07f"/>' +
-    '<ellipse cx="45" cy="18" rx="5" ry="7" fill="#cfd6ea"/><path d="M39 18a6 6 0 0 0 12 0M45 25v9M40 36h10" stroke="#cfd6ea" fill="none"/>' + disc(46, 50, 10);
+  else if (id === 'edm') art =   // equalizer bars
+    '<path d="M8 54V38M15 54V26M22 54V32M29 54V14M36 54V24" stroke="' + color + '" stroke-width="5" stroke-linecap="round"/>' + disc(48, 42, 12);
+  else if (id === 'disco') art =   // mirror ball
+    '<path d="M24 4v10" stroke="#cfd6ea"/><circle cx="24" cy="29" r="15" fill="' + color + '"/><path d="M9 29h30M12 21h24M12 37h24M24 14v30M17 16c-5 8-5 18 0 26M31 16c5 8 5 18 0 26" stroke="#10141f" fill="none"/>' + disc(49, 48, 11);
+  else if (id === 'funk') art =   // bass guitar
+    '<path d="M30 30L52 8" stroke="#c9b280" stroke-width="4"/><path d="M50 6l8 8" stroke="#cfd6ea" stroke-width="4"/><path d="M14 34c6-8 12-2 16-4 4 4 8 8 2 14s-8 14-16 12S6 42 14 34z" fill="' + color + '"/><circle cx="22" cy="44" r="4" fill="#10141f"/>' + disc(49, 46, 11);
+  else if (id === 'rock') art =   // lightning over the bridge
+    '<path d="M6 50h52M6 50l10-16 10 16 10-16 10 16 8-16" stroke="#7f8db0" stroke-width="2.5" fill="none"/><path d="M30 4L18 26h9l-5 16 17-23h-9l7-15z" fill="' + color + '"/>' + disc(50, 18, 11);
+  else if (id === 'vui') art =   // smiling sun
+    '<circle cx="25" cy="28" r="12" fill="' + color + '"/><path d="M25 8v5M25 43v5M5 28h5M40 28h5M11 14l4 4M39 14l-4 4M11 42l4-4M39 42l-4-4" stroke="' + color + '" stroke-width="3"/><path d="M19 30c3 5 9 5 12 0" stroke="#10141f" stroke-width="2" fill="none"/><circle cx="21" cy="25" r="1.6"/><circle cx="29" cy="25" r="1.6"/>' + disc(49, 48, 11);
   else art = disc(32, 32, 14) + '<path d="M22 22l20 20" stroke="#ff4747" stroke-width="3"/>';
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="' + p + '" height="' + p + '">' +
     '<rect x="1" y="1" width="62" height="62" rx="10" fill="#10141f" stroke="' + color + '" stroke-opacity=".35"/>' + art + '</svg>';
@@ -100,7 +113,7 @@ export function create(ctx) {
   let ac = null, bus = null, duckG = null, noiseBuf = null, crackleBuf = null;
   let run = null;                // active station runner
   let wasRiding = false, hornUntil = 0, duckTarget = 1, busTarget = -1;
-  const dbg = { hornDucks: 0, notes: 0, starts: 0, stops: 0, reports: 0, lastReport: null, cards: 0 };
+  const dbg = { hornDucks: 0, notes: 0, starts: 0, stops: 0, cards: 0 };
   const ksCache = new Map();
 
   function graph() {
@@ -280,31 +293,6 @@ export function create(ctx) {
 
   // ---- station patterns: step(R, s, t) for 16th-note s within the song ----
   const PATTERNS = {
-    lofi: {
-      swing: 0.3,
-      init(R) {
-        R.key = [0, 2, -3, 5, -2][R.song % 5];
-        R.scale = [60, 62, 64, 67, 69, 72, 74, 76].map((n) => n + R.key);
-        R.mot = motif(R.rnd, R.scale.length, 0.42);
-        R.mot2 = motif(R.rnd, R.scale.length, 0.35);
-        const c = ac.createBufferSource(); c.buffer = crackleBuf; c.loop = true;
-        const cg = ac.createGain(); cg.gain.value = 0.9; c.connect(cg); cg.connect(R.sg);
-        c.start(); R.loops.push(c);
-      },
-      step(R, s, t) {
-        const bar = (s >> 4) & 3, st = s & 15, k = R.key;
-        const CH = LOFI_CH, ROOT = LOFI_ROOT;
-        if (st === 0) for (const n of CH[bar]) epiano(R.sg, t + R.rnd() * 0.02, mtof(n + k), 1.6, 0.05);
-        if (st === 10) for (const n of CH[bar]) epiano(R.sg, t, mtof(n + k + 12), 0.6, 0.02);
-        if (st === 0 || st === 10) tone(R.sg, t, mtof(ROOT[bar] + k), 0.5, 0.2, 'sine', 0, 0.02);
-        if (st === 0 || st === 7 || (st === 10 && bar & 1)) kick(R.sg, t, 0.36);
-        if (st === 4 || st === 12) snare(R.sg, t, 0.12);
-        if (st % 2 === 0) hat(R.sg, t, st % 4 === 2 ? 0.05 : 0.03);
-        const sec = (s >> 6) & 1;             // alternate motifs every 4 bars
-        const m = (sec ? R.mot2 : R.mot)[s & 31];
-        if (m >= 0 && bar !== 3) tone(R.sg, t, mtof(R.scale[m]), 0.35, 0.07, 'triangle', 1800, 0.02);
-      },
-    },
     vpop: {
       swing: 0,
       init(R) {
@@ -331,89 +319,7 @@ export function create(ctx) {
         if (m >= 0 && (chorus || bar < 2)) tone(R.sg, t, mtof(R.scale[m]), 0.22, 0.06, 'sawtooth', 2600, 0.01);
       },
     },
-    catru: {
-      swing: 0.12,
-      init(R) {
-        R.key = [0, 2, -2, -5, 3][R.song % 5];
-        R.scale = [48, 50, 53, 55, 57, 60, 62, 65, 67].map((n) => n + R.key); // hơi Bắc pentatonic
-        R.mot = motif(R.rnd, R.scale.length, 0.5);
-        R.flute = motif(R.rnd, 5, 0.3);
-      },
-      step(R, s, t) {
-        const bar = (s >> 4) & 3, st = s & 15;
-        // phách: dense "rộn" figure, accents on the beat
-        if (PHACH[st]) phach(R.sg, t, st === 0 || st === 8);
-        if (st === 0 && (bar & 1) === 0) trongChau(R.sg, t, 0.3);
-        if (st === 12 && bar === 3) trongChau(R.sg, t, 0.18);
-        const m = R.mot[s & 31];
-        if (m >= 0 && st % 2 === 0) pluck(R.sg, t, R.scale[m], 0.5, R.rnd() < 0.3);
-        if (st === 0 && bar === 0) pluck(R.sg, t, R.scale[0] - 12, 0.4, false);   // low drone string
-        // sáo phrase in the second half of every 8 bars
-        if (((s >> 6) & 1) && st % 8 === 0) {
-          const f = R.flute[(s >> 3) & 31];
-          if (f >= 0) sao(R.sg, t, R.scale[f + 4] + 12, 60 / R.def.bpm * 1.8, 0.05);
-        }
-      },
-    },
-    traffic: {
-      swing: 0,
-      init(R) { R.f0 = R.song % 2 ? 125 : 205; },   // male / female presenter
-      step(R, s, t) {
-        const cyc = s % 128, bar = cyc >> 4, st = cyc & 15;
-        if (bar === 0) {          // station jingle: rising chime + "ding-dong"
-          const J = JINGLE;
-          if (J[st] > 0) epiano(R.sg, t, mtof(J[st]), 0.8, 0.07);
-          if (st === 0) pad(R.sg, t, [60, 64, 67, 72], 2.4, 0.02, 'triangle', 2000);
-          if (st === 0) report(R);
-          return;
-        }
-        if (st === 0 && (bar & 1)) pad(R.sg, t, [48, 55, 64], 4.8, 0.012, 'triangle', 900);
-        if (st % 4 === 0) noiseHit(R.sg, t, 0.025, 'highpass', 6000, 0.7, 0.02);   // news clock tick
-        // reading: phrases of 6..10 syllables with short pauses
-        if (st === 0) R.phrase = 6 + Math.floor(R.rnd() * 5);
-        if (R.phrase > 0 && st % 2 === 0 && R.rnd() < 0.92) {
-          R.phrase--;
-          const dur = (60 / R.def.bpm / 4) * (1.4 + R.rnd() * 0.5);
-          syllable(R.sg, t, dur, R.f0 * (1 - 0.06 * (st / 16)), R.rnd);
-        }
-      },
-    },
   };
-
-  // ---- live traffic report built from real game state ----
-  function area(x, z) {
-    if (x > 900 && x < 1420 && Math.abs(z + 160) < 40) return ['cầu Long Biên', 'Long Bien bridge'];
-    if (x > 320 && x < 878 && z > -618 && z < -60) return ['khu phố cổ', 'the Old Quarter'];
-    if ((x / 300) ** 2 + (z / 260) ** 2 < 1) return ['khu hồ Hoàn Kiếm', 'Hoan Kiem lake'];
-    if (Math.hypot(x + 560, z + 620) < 520) return ['khu hồ Tây', 'the West Lake area'];
-    if (x > 1320) return ['bờ đông sông Hồng', 'the east bank'];
-    return ['nội thành', 'downtown'];
-  }
-  let lastRepKey = '';
-  function report(R) {
-    if (!R.live) return;
-    const ps = ctx.player && ctx.player.state;
-    if (!ps) return;
-    const [aVi, aEn] = area(ps.x, ps.z);
-    const hrs = (6 + gs.dayT * 24) % 24;
-    const W = ctx.weather;
-    const c = [];
-    const stars = ctx.police ? ctx.police.stars || 0 : 0;
-    if (stars > 0) c.push(['police', `Cảnh sát đang truy đuổi một xe gần ${aVi} — ${stars} sao!`, `Police chasing a vehicle near ${aEn} — ${stars} star(s)!`]);
-    if (W && W.isRaining && W.isRaining()) c.push(['rain', `Mưa lớn ở ${aVi}, đường trơn trượt — bà con giảm tốc độ!`, `Heavy rain near ${aEn}, slippery roads — slow down!`]);
-    else if (W && W.wetness && W.wetness() > 0.3) c.push(['wet', 'Mặt đường còn ướt sau mưa, chú ý phanh sớm.', 'Roads still wet after the rain — brake early.']);
-    const kmh = Math.round(Math.abs((ps.vehicle && ps.vehicle.state.speed) || 0) * 3.6);
-    if (kmh > 60) c.push(['speed', `Một tài xế đang chạy ${kmh} km/h ở ${aVi} — xin đừng là bạn!`, `Someone is doing ${kmh} km/h near ${aEn} — hopefully not you!`]);
-    if ((hrs >= 7 && hrs < 9) || (hrs >= 17 && hrs < 19.5)) c.push(['rush', `Giờ cao điểm: ùn tắc ở ${aVi}, xe máy len lỏi khắp nơi.`, `Rush hour: congestion near ${aEn}, scooters everywhere.`]);
-    if (ctx.night > 0.5) c.push(['night', 'Đêm khuya, nhớ bật đèn và đội mũ bảo hiểm khi ra đường.', 'Late night — lights on and wear a helmet.']);
-    if (!ps.helmet) c.push(['helmet', 'Nhắc nhở: đội mũ bảo hiểm giảm 40% chấn thương khi va chạm!', 'Reminder: a helmet cuts crash injuries by 40%!']);
-    c.push(['area', `Giao thông ở ${aVi} hiện tương đối thông thoáng.`, `Traffic near ${aEn} is flowing smoothly right now.`]);
-    let pick = c.find((x) => x[0] !== lastRepKey) || c[0];
-    if (pick[0] === 'police') pick = c[0];           // a chase always leads the bulletin
-    lastRepKey = pick[0];
-    dbg.reports++; dbg.lastReport = pick[0];
-    if (ctx.hud && ctx.hud.toast) ctx.hud.toast('📻 ' + pick[1], pick[2], '#ffcc33');
-  }
 
   // ---- station runner lifecycle ----
   let songCounter = Math.floor(Math.random() * 5);
@@ -422,14 +328,31 @@ export function create(ctx) {
     if (def.id === 'off' || !graph()) return;
     const sg = ac.createGain();
     sg.gain.setValueAtTime(0, ac.currentTime);
-    sg.gain.linearRampToValueAtTime(1, ac.currentTime + 0.6);
+    sg.gain.linearRampToValueAtTime(def.songs[0][2] ? 1.5 : 1, ac.currentTime + 0.6);
     sg.connect(bus);
     run = { def, P: PATTERNS[def.id], sg, loops: [], step: 0, nextT: ac.currentTime + 0.08,
       song: songCounter++, rnd: null, live: true, timer: 0 };
-    newSong(run, false);
-    run.timer = setInterval(tick, TICK_MS);
+    if (def.songs[0][2]) { run.file = true; elFail = 0; playFile(run, false); }
+    else { newSong(run, false); run.timer = setInterval(tick, TICK_MS); }
     dbg.starts++;
     showCard();
+  }
+  // recorded stations: one <audio> element streams the file into the station gain
+  let el = null, elNode = null, elFail = 0, elTry = 0;
+  const track = (R) => R.def.songs[((R.song % R.def.songs.length) + R.def.songs.length) % R.def.songs.length];
+  function playFile(R, card) {
+    if (!el) {
+      el = new Audio(); el.preload = 'auto';
+      elNode = ac.createMediaElementSource(el);
+      el.addEventListener('ended', () => { elFail = 0; if (run && run.file) { run.song = songCounter++; playFile(run, true); } });
+      el.addEventListener('error', () => {            // missing file or no network: try the next song, give up after 3
+        if (run && run.file && ++elFail < 3) { run.song = songCounter++; playFile(run, false); }
+      });
+    }
+    elNode.disconnect(); elNode.connect(R.sg);
+    el.src = new URL('assets/nhac/' + track(R)[2] + '.mp3', document.baseURI).href;
+    el.play().catch(() => { /* needs a key press first: sync() tries again */ });
+    if (card) showCard();
   }
   function newSong(R, card) {
     R.rnd = mulberry(R.song * 7919 + R.def.id.length * 131);
@@ -448,6 +371,7 @@ export function create(ctx) {
     R.sg.gain.setValueAtTime(R.sg.gain.value, t);
     R.sg.gain.linearRampToValueAtTime(0, t + 0.3);
     for (const l of R.loops) { try { l.stop(t + 0.35); } catch { /* done */ } }
+    if (R.file) setTimeout(() => { if (el && !(run && run.file)) el.pause(); }, 350);
     setTimeout(() => { try { R.sg.disconnect(); } catch { /* gone */ } }, 1200);
     dbg.stops++;
   }
@@ -548,6 +472,7 @@ export function create(ctx) {
     else if (!r && run) stopStation();
     wasRiding = r;
     const now = ac.currentTime;
+    if (run && run.file && el && el.paused && !el.error && !el.ended && now > elTry) { elTry = now + 1; el.play().catch(() => {}); }
     const setg = (ctx.addons || []).find((x) => x && x.id === 'settings');
     const dt = setg && setg.isOpen ? 1   // choosing a station in the settings: let it be heard
       : menuOpen() ? 0.15 : (performance.now() < hornUntil ? 0.25 : 1);
@@ -578,9 +503,10 @@ export function create(ctx) {
     next() { setStation(idx + 1); },
     debug() {
       return { idx, id: STATIONS[idx].id, playing: !!run, runId: run ? run.def.id : null, riding: riding(),
-        notes: dbg.notes, starts: dbg.starts, stops: dbg.stops, reports: dbg.reports, lastReport: dbg.lastReport,
+        notes: dbg.notes, starts: dbg.starts, stops: dbg.stops,
         cards: dbg.cards, hornDucks: dbg.hornDucks, duck: duckTarget, bus: busTarget, hasGraph: !!ac,
         sameCtx: !!(ac && ctx.audio && ac === ctx.audio.context), acState: ac ? ac.state : null,
+        file: run && run.file && el ? { src: el.currentSrc.split('/').pop(), t: el.currentTime, paused: el.paused, err: el.error ? el.error.code : 0 } : null,
         loops: run ? run.loops.length : 0, ks: ksCache.size, song: run ? run.song : null };
     },
     key(e) {
