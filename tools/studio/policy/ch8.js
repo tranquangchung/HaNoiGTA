@@ -24,11 +24,11 @@
     if (!G || !api || s.over || (u && u.dlg)) { P.relAll(); return; }
     if (G.phase !== 'swing') return;
     if (o.bad) { if (Math.random() < 0.006) P.tap('Space'); return; }   // clumsy: random drops
-    const at = api.aim(G, G.th), val = (q) => api.KINDS[q.k].pts * Math.min(1, 1.2 * api.KINDS[q.k].v / 3 + 0.3);
+    const at = api.aim(G, G.th), val = (q) => (q.k === 'ket' && !G.safes ? 2 : 1) * (window.__noKet && q.k === 'ket' ? 0 : 1) * api.KINDS[q.k].pts * Math.min(1, 1.2 * api.KINDS[q.k].v / 3 + 0.3);
     if (!at) return;
     let best = 0;                                                        // the best thing this swing can reach
     for (let a = -api.AMP; a <= api.AMP; a += 0.03) { const q = api.aim(G, a); if (q) best = Math.max(best, val(q)); }
-    if (val(at) >= best * 0.95) P.tap('Space');
+    if (val(at) > 0 && val(at) >= best * 0.95) P.tap('Space');
   };
 
   // RỒNG RẮN (m38): arrow-key snake bot; same brain as tools/rongran_rules.mjs.

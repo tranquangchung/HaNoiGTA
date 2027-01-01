@@ -361,8 +361,8 @@ export const CHAPTER = {
         { sp: 'Phế Lu', vi: 'Thì anh đang mọc đây này! Lên thuyền!' },
       ],
       objective: {
-        vi: 'Móc câu đu qua đu lại, bấm Space để thả xuống. Đồ nặng kéo lâu, đồ quý được nhiều điểm. Vớt đủ 1.200 điểm trong 60 giây, đủ rồi cứ vớt tiếp tới hết giờ.',
-        en: 'Swing the hook, press Space to drop it. Heavy junk pulls slow, rare loot scores big. Net 1,200 points in 60 seconds — once you hit it, keep netting till the buzzer.',
+        vi: 'Móc câu đu qua đu lại, bấm Space để thả xuống. Đồ nặng kéo lâu, đồ quý được nhiều điểm. Trong 60 giây phải vớt đủ 1.200 điểm và ít nhất một cái két sắt thì mới được mở két.',
+        en: 'Swing the hook, press Space to drop it. Heavy junk pulls slow, rare loot scores big. In 60 seconds, net 1,200 points and at least one safe to get to open it.',
       },
       success: [
         { sp: 'Phế Lu', vi: 'Mở két đi! Mở đi! Anh hồi hộp quá!' },

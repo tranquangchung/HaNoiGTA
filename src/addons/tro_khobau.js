@@ -1,8 +1,8 @@
 // tro_khobau.js — ch8m36 "Kho báu Hồ Tây": the classic gold miner on a wooden boat.
 // The view is a slice through the lake: boat on top, junk and treasure below. The hook
 // swings; Space sends it straight out along the rope. Heavy things come up slowly.
-// 1,200 points in 60 seconds wins — and once the goal is hit you keep netting until
-// the clock runs out (the owner asked for play-to-the-buzzer). Art lives in hinh_m36.js.
+// 1,200 points and at least one safe in 60 seconds wins. Play always runs to the buzzer,
+// without any message when the points are reached (owner's wish). Art lives in hinh_m36.js.
 // Units are metres: x across the screen, y up from the lake bed.
 import { buildLake, buildBoat, makeHook, buildItems, hatOn, makeClock, makeRings, makePop } from './hinh_m36.js';
 export const GOAL = 1200, ROUND = 60;
@@ -45,7 +45,8 @@ function layout(rnd) {
 export function newGame(rnd) {
   const G = { rnd: rnd || Math.random, over: '', ev: [] }; resetRound(G); return G;
 }
-export function resetRound(G) { Object.assign(G, { score: 0, left: ROUND, t: 0, d: 0, th: 0, len: REST, phase: 'swing', hold: null, items: layout(G.rnd), goalHit: false, floatCd: 1.0, chapX: 0, landX: 0 }); }
+export function resetRound(G) { Object.assign(G, { score: 0, safes: 0, left: ROUND, t: 0, d: 0, th: 0, len: REST, phase: 'swing', hold: null, items: layout(G.rnd), goalHit: false, floatCd: 1.0, chapX: 0, landX: 0 }); }
+export const enough = (G) => G.score >= GOAL && G.safes > 0;      // points alone do not open anything: a safe is needed
 export const hookAt = (G) => ({ x: PIV.x + Math.sin(G.th) * G.len, y: PIV.y - Math.cos(G.th) * G.len });
 export function press(G) { if (!G.over && G.phase === 'swing') { G.phase = 'out'; G.ev.push('tho'); } }
 const FLOAT_KINDS = ['dep', 'dep', 'lot', 'lot'];            // floaters stay cheap: they keep the lake alive, not the score
@@ -76,7 +77,7 @@ export function step(G, h) {
   }
   if (G.phase === 'swing') {
     if (G.left <= 0) {                                        // buzzer: finish decided by the score
-      if (G.score >= GOAL) { G.over = 'win'; G.ev.push('win'); } else G.ev.push('het');
+      if (enough(G)) { G.over = 'win'; G.ev.push('win'); } else G.ev.push(G.score >= GOAL ? 'thieuket' : 'het');
       return;
     }
     G.t += h; G.th = AMP * Math.sin(2 * Math.PI * G.t / PERIOD); return;
@@ -93,10 +94,10 @@ export function step(G, h) {
   if (G.len <= REST) {
     G.len = REST; G.phase = 'swing';
     if (G.hold) {
-      const k = G.hold.k; G.hold.got = true; G.hold = null; G.score += KINDS[k].pts; G.landX = hookAt(G).x; G.ev.push(['len', k]);
-      if (G.score >= GOAL && !G.goalHit) { G.goalHit = true; G.ev.push('du'); }   // reached the goal: keep playing to the buzzer
+      const k = G.hold.k; G.hold.got = true; G.hold = null; G.score += KINDS[k].pts; if (k === 'ket') G.safes++; G.landX = hookAt(G).x; G.ev.push(['len', k]);
+      if (enough(G) && !G.goalHit) { G.goalHit = true; G.ev.push('du'); }   // only turns the bar gold, play goes on
       if (G.left <= 0) {                                                            // a pull started before the buzzer still counts
-        if (G.score >= GOAL) { G.over = 'win'; G.ev.push('win'); } else G.ev.push('het');
+        if (enough(G)) { G.over = 'win'; G.ev.push('win'); } else G.ev.push(G.score >= GOAL ? 'thieuket' : 'het');
       }
     }
   }
@@ -184,11 +185,11 @@ function onEv(st, K, e) {
   if (e === 'tho') snd(K, 700, 260, 0.2, 0.1, 'triangle');
   else if (e === 'hut') snd(K, 170, 80, 0.2, 0.14, 'sine');
   else if (e === 'float') { snd(K, 420, 620, 0.14, 0.05, 'sine'); if (st.rings) st.rings.at((Math.random() - 0.5) * 14); }
-  else if (e === 'het') {
-    K.toast('Phế Lu: Hết giờ thuê thuyền rồi! Làm lại, lần này em ngắm cho kỹ vào.', 'Phe Lu: Boat time is up! Again, and aim properly this time.', '#ff9d5c');
+  else if (e === 'het' || e === 'thieuket') {
+    if (e === 'het') K.toast('Phế Lu: Hết giờ thuê thuyền rồi! Làm lại, lần này em ngắm cho kỹ vào.', 'Phe Lu: Boat time is up! Again, and aim properly this time.', '#ff9d5c');
+    else K.toast('Phế Lu: Đủ điểm rồi mà không có két thì mở cái gì? Làm lại, vớt cho anh cái két!', 'Phe Lu: Enough points, but no safe to open! Again, and get me a safe!', '#ff9d5c');
     snd(K, 300, 110, 0.5, 0.16, 'triangle'); setBar(false); resetRound(st.G); st.lastS = 99;
-  } else if (e === 'du') {                                     // goal reached: play on to the buzzer
-    K.cue('ĐỦ ĐIỂM! VỚT TIẾP ĐI!', 'ENOUGH POINTS! KEEP NETTING!', '#ffd700', 2.2, 0.7);
+  } else if (e === 'du') {                                     // enough to win: gold bar, no words
     setBar(true);
     snd(K, 660, 660, 0.12, 0.12, 'triangle'); snd(K, 830, 830, 0.12, 0.12, 'triangle', 0.12); snd(K, 990, 990, 0.2, 0.13, 'triangle', 0.24);
   } else if (e === 'win') {
@@ -269,8 +270,8 @@ export function tick(h, st, def, K) {
   stand(st, K);
 }
 export function hud(st, def, en) {
-  const G = st.G || { score: 0, left: ROUND }, n = fmt(G.score, en), g = fmt(GOAL, en);
-  return { prog: en ? n + '/' + g + ' points · ' + Math.ceil(G.left) + ' s' : n + '/' + g + ' điểm · ' + Math.ceil(G.left) + ' giây', bar: Math.min(1, G.score / GOAL) };
+  const G = st.G || { score: 0, safes: 0, left: ROUND }, n = fmt(G.score, en), g = fmt(GOAL, en);
+  return { prog: en ? n + '/' + g + ' points · safe ' + Math.min(1, G.safes) + '/1 · ' + Math.ceil(G.left) + ' s' : n + '/' + g + ' điểm · két ' + Math.min(1, G.safes) + '/1 · ' + Math.ceil(G.left) + ' giây', bar: Math.min(1, G.score / GOAL) };
 }
 export function end(st, def, K) {
   st.over = true; if (st.off) st.off(); st.off = null;
