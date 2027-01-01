@@ -5,7 +5,7 @@ rows = {}
 for f in glob.glob(SRC + '/addons/story*.js'):
     for a, n, t in re.findall(r"id: '(ch\d+m\d+)', num: (\d+), title: '([^']+)'", open(f).read()): rows[int(n)] = [a, t]
 hrs = {a: float(h) for a, h in re.findall(r"(ch\d+m\d+): \[[\d.]+, [\d.]+, ([\d.]+)\]", open(SRC + '/addons/story_pay.js').read())}
-assert len(rows) == 35, sorted(rows)
+assert len(rows) == 30, sorted(rows)
 M = [[n, a, t.replace('📒', '').strip(), hrs.get(a, 9)] for n, (a, t) in sorted(rows.items())]
 js = open(__file__.replace('.py', '.js')).read().replace('/*M*/[]', json.dumps(M, ensure_ascii=False))
 open(D + '/ban_thu.js', 'w').write(js)
