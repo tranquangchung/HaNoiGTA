@@ -5,9 +5,9 @@
 // miss = belly-down for ~0.5 s then push up with hands while the chicken jumps
 // aside. A lunging/chasing chicken that knocks a glazed jar shatters it (fun only).
 // Catch all 3 -> ông Tài counts -> the neighbour rushes out shouting "Trộm gà!" -> win.
-import { shadowUnder } from './hinh_m03.js';
+import { shadowUnder, chickenProp as henProp } from './hinh_m03.js';
 import { createMuon } from './muon_xe.js';
-export { chickenProp } from './hinh_m03.js';
+export const chickenProp = henProp;
 const N = 3, ROAM_R = 16;                  // roam radius around ông Tài (village yard)
 const POUNCE_R = 2.4, PECK_R = 3.4;        // lunge reach (wider while the chicken pecks)
 const PANIC_R = 7, CALM_R = 15, PANIC_MAX = 3.6;
