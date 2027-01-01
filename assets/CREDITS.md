@@ -174,3 +174,12 @@ missing file = procedural look, no error).
 | tu_lanh.glb | An old refrigerator and a wooden crate | Eugen S. | CC BY 4.0 | https://sketchfab.com/3d-models/none-9664f9f194ae4256a64ab168f74f8b9b |
 | xe_day_quan.glb | 煎饼车/Gerobak Lumpia | billionlioe | CC BY 4.0 | https://sketchfab.com/3d-models/none-bca4551289cb456dbf2de4ed91e4acfc |
 | xe_do_nuong.glb | Avika Street Food Cart | AVIKA | CC BY 4.0 | https://sketchfab.com/3d-models/none-d54005c378fa45c3a06090d65a53fb23 |
+
+## Radio music (`assets/nhac/`)
+
+All tracks by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0
+(https://creativecommons.org/licenses/by/4.0/). Changes: shortened, loudness levelled, re-encoded.
+Blippy Trance, Cloud Dancer, Club Diver, EDM Detection Mode, Electrodoodle, Raving Energy, Disco con Tutti,
+Stringed Disco, Boogie Party, Neon Laser Horizon, Newer Wave, Funkorama, Funky Chunk, Getting it Done, Protofunk,
+Exit the Premises, Metalmania, Motherlode, Jet Fueled Vixen, Super Power Cool Dude, Aces High, Carefree,
+Life of Riley, Pixelland, Hyperfun, Local Forecast, Latin Industries.
