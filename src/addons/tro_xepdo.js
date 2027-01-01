@@ -582,27 +582,59 @@ function itemVis(K, i) {
   const cap = t ? new T.MeshLambertMaterial({ map: t }) : sm(K, it.col);
   const side = sm(K, shade(it.col, 0.62));
   const ghost = new T.MeshLambertMaterial({ color: it.col, transparent: true, opacity: 0.24, depthWrite: false });
-  VG.iv[i] = { geos, cap, side, ghost, mats: [cap, side] };
+  // every crate renders as a carton BoxGeometry with six printed faces (node has no
+  // canvas, so the extruded shapes stay as the fallback there)
+  let boxGeo = null, mats6 = null;
+  if (t) { boxGeo = new T.BoxGeometry(x1 - x0, y1 - y0, it.d); mats6 = cardMats(K, i % 5); }
+  VG.iv[i] = { geos, cap, side, ghost, mats: [cap, side], boxGeo, mats6 };
   return VG.iv[i];
 }
 
 // ---------------------------------------------------------------- set textures
-const grassTex = (K) => tex(K, 'grass', 256, 256, (g, w, h) => {   // flat mown grass + dirt spots
-  R(g, 0, 0, w, h, '#7aa84e');
-  for (let i = 0; i < 42; i++) blob(g, (i * 71) % w, (i * 97) % h, 2 + (i * 11) % 6, i % 3 ? 'rgba(96,140,64,0.55)' : 'rgba(142,180,98,0.45)');
-  for (let i = 0; i < 7; i++) blob(g, (i * 151) % w, (i * 83 + 40) % h, 7 + (i * 17) % 9, 'rgba(154,138,90,0.22)');
-  g.strokeStyle = 'rgba(70,110,50,0.35)'; g.lineWidth = 1;
-  for (let i = 0; i < 16; i++) { const x = (i * 67) % w, y2 = (i * 113) % h; g.beginPath(); g.moveTo(x, y2); g.lineTo(x + 3, y2 - 7); g.stroke(); }
-});
-const cartTex = (K) => tex(K, 'cart', 256, 256, (g, w, h) => {   // blue paint, peeling to rust
-  R(g, 0, 0, w, h, '#3a6ea8');
-  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(10,20,40,0.25)');
-  g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 14; i++) {   // chips: rust showing through
-    const px = (i * 83) % w, py = (i * 47 + 11) % h;
-    blob(g, px, py, 4 + (i * 7) % 9, '#8a5a30'); blob(g, px + 2, py - 1, 2 + (i * 5) % 5, '#5c3a1e');
+// concrete yard slab: joints, cracks, oil stains, tyre arcs — no grass any more
+const sanTex = (K) => tex(K, 'san', 512, 512, (g, w, h) => {
+  R(g, 0, 0, w, h, '#8b8b83');
+  for (let i = 0; i < 60; i++) blob(g, (i * 83) % w, (i * 127) % h, 2 + (i * 7) % 5, i % 2 ? 'rgba(130,130,122,0.5)' : 'rgba(84,84,80,0.4)');
+  for (const [ox, oy, orr] of [[120, 300, 70], [380, 140, 55], [300, 420, 48]]) {   // oil stains
+    g.fillStyle = 'rgba(38,36,34,0.4)'; g.beginPath(); g.ellipse(ox, oy, orr, orr * 0.62, 0.4, 0, 7); g.fill();
   }
-  g.strokeStyle = 'rgba(220,230,240,0.25)'; g.lineWidth = 1;
+  g.strokeStyle = 'rgba(66,66,62,0.55)'; g.lineWidth = 4;   // slab joints at the tile edge
+  g.strokeRect(1, 1, w - 2, h - 2);
+  g.lineWidth = 2;   // cracks
+  for (let i = 0; i < 5; i++) {
+    let x = (i * 173) % w, y = (i * 91 + 30) % h; g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 6; k++) { x += (i % 2 ? 18 : -14) + (k * 5) % 9; y += (i % 3 ? 12 : -15); g.lineTo(x, y); }
+    g.stroke();
+  }
+  for (let i = 0; i < 3; i++) {   // oil stains: dark pools + a wet sheen ring
+    const x = (i * 191 + 60) % w, y = (i * 137 + 90) % h;
+    blob(g, x, y, 26 + i * 6, 'rgba(28,25,22,0.42)'); blob(g, x + 10, y - 6, 14, 'rgba(28,25,22,0.35)');
+    g.strokeStyle = 'rgba(70,70,84,0.25)'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 30 + i * 6, 0, 7); g.stroke();
+  }
+  g.strokeStyle = 'rgba(40,40,38,0.3)'; g.lineWidth = 7;   // tyre arcs
+  for (let i = 0; i < 2; i++) { g.beginPath(); g.arc(i ? w * 0.8 : w * 0.2, i ? h * 0.1 : h * 0.9, 90, 0.4, 2.2); g.stroke(); }
+});
+// painted blue steel: panel seams, bolt rows, rust kept to the edges and corners
+const cartTex = (K) => tex(K, 'cart', 512, 512, (g, w, h) => {
+  R(g, 0, 0, w, h, '#33628f');
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0.14)'); gr.addColorStop(1, 'rgba(10,20,40,0.28)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(16,38,60,0.5)';   // vertical panel seams + highlight beside each
+  for (let k = 1; k < 4; k++) { g.fillRect(w * k / 4 - 2, 0, 4, h); g.fillRect(w * k / 4 + 2, 0, 2, h); }
+  g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(0, h * 0.06, w, 3); g.fillRect(0, h * 0.93, w, 3);
+  for (let k = 0; k < 9; k++) {   // bolts along top and bottom rails
+    const px = w * (0.06 + k * 0.11);
+    for (const py of [h * 0.07, h * 0.93]) {
+      blob(g, px, py, 6, '#1c3c5c'); blob(g, px - 1, py - 1, 4, '#cfd6dc');
+      g.strokeStyle = 'rgba(120,70,35,0.45)'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, py + 4); g.lineTo(px, py + 16); g.stroke();
+    }
+  }
+  for (let i = 0; i < 16; i++) {   // rust only in the border band + corners
+    const edge = i % 4, px = edge < 2 ? (i * 97) % w : (i % 2 ? 8 + (i * 13) % 26 : w - 8 - (i * 13) % 26);
+    const py = edge < 2 ? (i % 2 ? 8 + (i * 7) % 22 : h - 8 - (i * 7) % 22) : (i * 61) % h;
+    blob(g, px, py, 5 + (i * 5) % 8, '#8a5a30'); blob(g, px + 2, py - 1, 2 + (i * 3) % 4, '#5c3a1e');
+  }
+  g.strokeStyle = 'rgba(220,230,240,0.22)'; g.lineWidth = 1;
   for (let i = 0; i < 8; i++) { g.beginPath(); const x = (i * 71) % w, y = (i * 39) % h; g.moveTo(x, y); g.lineTo(x + 24, y + 6); g.stroke(); }
 });
 const speakerTex = (K) => tex(K, 'speaker', 512, 128, (g, w, h) => {   // the loudspeaker's painted plate
@@ -612,12 +644,155 @@ const speakerTex = (K) => tex(K, 'speaker', 512, 128, (g, w, h) => {   // the lo
   g.fillText('AI ĐỒNG NATÁT BÁN ĐI', w / 2, h / 2 + 16);
   g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillText('AI ĐỒNG NATÁT BÁN ĐI', w / 2 - 2, h / 2 + 14);
 });
+// ---------------------------------------------------------------- carton faces
+// Every crate is brown cardboard: 5 printed patterns, each with a big face, a top
+// face and a small face on its own 512² canvas. Glossy tape runs down the middle of
+// the top and over the two big faces; the folded flaps leave a dark gap; corners
+// wear; a ~1 cm dark border keeps every crate's outline readable.
+const CARD_COL = ['#8a5f36', '#7d552c', '#96683a', '#8d6234', '#714c26'];
+const CARD_TXT = ['HÀNG DỄ VỠ', 'MÌ TÔM', 'ĐỒ BẾP', 'SÁCH CŨ', 'HÀNG DỄ VỠ'];
+function cardBase(g, w, h, p) {
+  R(g, 0, 0, w, h, CARD_COL[p]);
+  g.strokeStyle = 'rgba(96,64,34,0.22)'; g.lineWidth = 3;   // gentle corrugation wave
+  for (let x = 6; x < w; x += 14) {
+    g.beginPath();
+    for (let y = 0; y <= h; y += 16) g.lineTo(x + Math.sin(y * 0.05 + x) * 2.2, y);
+    g.stroke();
+  }
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, 'rgba(255,240,210,0.14)'); gr.addColorStop(1, 'rgba(60,36,16,0.2)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+}
+function cardEdge(g, w, h) {   // rounded-rect dark border + soft inner light = boiled edge
+  g.strokeStyle = 'rgba(58,34,14,0.85)'; g.lineWidth = 11;
+  const r = 16, i = 6;
+  g.beginPath();
+  g.moveTo(i + r, i); g.lineTo(w - i - r, i); g.quadraticCurveTo(w - i, i, w - i, i + r);
+  g.lineTo(w - i, h - i - r); g.quadraticCurveTo(w - i, h - i, w - i - r, h - i);
+  g.lineTo(i + r, h - i); g.quadraticCurveTo(i, h - i, i, h - i - r);
+  g.lineTo(i, i + r); g.quadraticCurveTo(i, i, i + r, i);
+  g.stroke();
+  g.strokeStyle = 'rgba(255,238,208,0.16)'; g.lineWidth = 4; g.stroke();
+}
+function cardWear(g, w, h, p) {   // scuffed corners, and a dent smudge on two patterns
+  const cs = [[0, 0], [w, h], [w, 0]];
+  for (let k = 0; k < 3; k++) {
+    const [x, y] = cs[(p + k) % 3];
+    g.fillStyle = 'rgba(226,198,158,0.5)';
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (x ? -34 : 34), y); g.lineTo(x, y + (y ? -30 : 30)); g.fill();
+  }
+  if (p === 1 || p === 3) {   // dented corner: dark smudge + highlight ridge
+    g.fillStyle = 'rgba(84,54,28,0.4)';
+    g.beginPath(); g.ellipse(w * 0.82, h * 0.8, 46, 26, 0.5, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(240,214,170,0.5)'; g.lineWidth = 4;
+    g.beginPath(); g.ellipse(w * 0.82, h * 0.8, 46, 26, 0.5, 3.6, 5.4); g.stroke();
+  }
+}
+function cardTape(g, w, h, vert, y0, y1) {   // glossy translucent strip with shine lines
+  const t = vert ? [w * 0.42, w * 0.58] : [h * 0.42, h * 0.58];
+  g.fillStyle = 'rgba(232,236,240,0.3)';
+  if (vert) g.fillRect(t[0], y0 || 0, t[1] - t[0], (y1 === undefined ? h : y1) - (y0 || 0));
+  else g.fillRect(0, t[0], w, (y1 === undefined ? h : y1) - (y0 || 0));
+  g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 3;
+  g.beginPath();
+  if (vert) { g.moveTo(t[0] + 4, y0 || 0); g.lineTo(t[0] + 4, y1 === undefined ? h : y1); g.moveTo(t[1] - 4, y0 || 0); g.lineTo(t[1] - 4, y1 === undefined ? h : y1); }
+  else { g.moveTo(0, t[0] + 4); g.lineTo(w, t[0] + 4); g.moveTo(0, t[1] - 4); g.lineTo(w, t[1] - 4); }
+  g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 5;
+  g.beginPath(); g.moveTo(w * 0.2, h * 0.1); g.lineTo(w * 0.34, h * 0.3); g.stroke();
+}
+function cardGlass(g, x, y) {   // fragile: cracked glass symbol
+  g.strokeStyle = '#191713'; g.lineWidth = 7;
+  g.beginPath(); g.moveTo(x - 26, y - 44); g.lineTo(x - 12, y + 8); g.lineTo(x + 12, y + 8); g.lineTo(x + 26, y - 44);
+  g.moveTo(x, y + 8); g.lineTo(x, y + 34); g.moveTo(x - 20, y + 40); g.lineTo(x + 20, y + 40); g.stroke();
+  g.lineWidth = 5; g.beginPath(); g.moveTo(x - 20, y - 30); g.lineTo(x - 6, y - 16); g.lineTo(x - 14, y - 4); g.lineTo(x + 4, y + 6); g.stroke();
+}
+function cardArrow(g, x, y) {   // this way up: two arrows over a base line
+  g.fillStyle = '#191713';
+  for (const dx of [-34, 10]) {
+    g.beginPath(); g.moveTo(x + dx + 12, y - 46); g.lineTo(x + dx - 4, y - 16); g.lineTo(x + dx + 28, y - 16); g.fill();
+    g.fillRect(x + dx + 6, y - 18, 12, 44);
+  }
+  g.fillRect(x - 44, y + 30, 96, 8);
+}
+function cardPrint(g, w, h, p) {
+  g.fillStyle = '#191713'; g.textAlign = 'center';
+  g.font = 'bold 58px sans-serif';
+  g.fillText(CARD_TXT[p], w * 0.5, h * 0.66);
+  if (p === 0 || p === 2 || p === 4) cardGlass(g, w * 0.78, h * 0.34);
+  else cardArrow(g, w * 0.5, h * 0.34);
+  if (p !== 1) cardArrow(g, w * 0.22, h * 0.36);
+  g.font = 'bold 30px sans-serif';
+  g.fillText(p === 3 ? 'SÁCH CŨ — 2009' : 'Vựa đồng nát Hà Nội', w * 0.5, h * 0.86);
+}
+function cardMats(K, p) {   // [ +x, -x, +y, -y, +z, -z ] of a carton BoxGeometry
+  if (!TX) TX = {};
+  if (TX['cm' + p]) return TX['cm' + p];
+  const big = tex(K, 'cb' + p, 512, 512, (g, w, h) => {
+    cardBase(g, w, h, p);
+    g.fillStyle = 'rgba(46,26,10,0.5)'; g.fillRect(0, h * 0.075, w, 5);   // folded flap gap
+    g.fillStyle = 'rgba(46,26,10,0.3)'; g.fillRect(0, h * 0.1, w, 2);
+    cardTape(g, w, h, true, h * 0.075, h * 0.62);
+    cardPrint(g, w, h, p); cardWear(g, w, h, p); cardEdge(g, w, h);
+  });
+  const top = tex(K, 'ct' + p, 512, 512, (g, w, h) => {
+    cardBase(g, w, h, p);
+    g.fillStyle = 'rgba(46,26,10,0.55)'; g.fillRect(0, h * 0.49, w, 6);   // flap seam
+    cardTape(g, w, h, false);
+    cardWear(g, w, h, p); cardEdge(g, w, h);
+  });
+  const small = tex(K, 'cs' + p, 512, 512, (g, w, h) => {
+    cardBase(g, w, h, p);
+    g.fillStyle = 'rgba(46,26,10,0.5)'; g.fillRect(0, h * 0.075, w, 5);
+    cardWear(g, w, h, p); cardEdge(g, w, h);
+  });
+  const bot = tex(K, 'cbot', 128, 128, (g, w, h) => { cardBase(g, w, h, 0); cardEdge(g, w, h); });
+  if (!big || !top || !small || !bot) return null;
+  const m = (t) => new K.THREE.MeshLambertMaterial({ map: t });
+  TX['cm' + p] = [m(small), m(small), m(top), m(bot), m(big), m(big)];
+  return TX['cm' + p];
+}
+const coFaceTex = (K) => tex(K, 'coface', 128, 128, (g, w, h) => {   // smiling cô, eyes crinkled
+  R(g, 0, 0, w, h, '#d8ae86');
+  g.strokeStyle = '#3a2a1a'; g.lineWidth = 5;
+  g.beginPath(); g.arc(w * 0.32, h * 0.36, 10, 3.34, 6.08); g.stroke();   // happy arcs
+  g.beginPath(); g.arc(w * 0.68, h * 0.36, 10, 3.34, 6.08); g.stroke();
+  g.beginPath(); g.arc(w * 0.5, h * 0.55, 26, 0.35, 2.79); g.stroke();   // big smile
+  g.fillStyle = 'rgba(200,90,70,0.35)'; blob(g, w * 0.22, h * 0.6, 9, 'rgba(200,90,70,0.35)'); blob(g, w * 0.78, h * 0.6, 9, 'rgba(200,90,70,0.35)');
+});
 const maskTex = (K) => tex(K, 'mask', 128, 128, (g, w, h) => {   // floral cloth mask
   R(g, 0, 0, w, h, '#e8d8c8');
   for (let i = 0; i < 16; i++) {
     const px = (i * 53 + 9) % w, py = (i * 71 + 5) % h;
     for (let p = 0; p < 5; p++) { const a = p * 1.256; blob(g, px + Math.cos(a) * 6, py + Math.sin(a) * 6, 4, i % 2 ? '#d05050' : '#7a9ab8'); }
     blob(g, px, py, 3, '#e8c23a');
+  }
+});
+// ---------------------------------------------------------------- backdrop textures
+const brickTex = (K) => tex(K, 'brick', 512, 256, (g, w, h) => {   // weathered red brick
+  R(g, 0, 0, w, h, '#c9bba8');   // pale mortar so the brick pattern reads from afar
+  const bh = h / 8, bw = w / 12;
+  for (let r = 0; r < 8; r++) {
+    const off = (r % 2) * (bw / 2);
+    for (let i = -1; i < 13; i++) {
+      const t = 0.75 + ((i * 7 + r * 13) % 5) * 0.09;
+      g.fillStyle = 'rgb(' + ((150 * t) | 0) + ',' + ((84 * t) | 0) + ',' + ((62 * t) | 0) + ')';
+      g.fillRect(i * bw + off + 3, r * bh + 3, bw - 6, bh - 6);
+    }
+  }
+  for (let i = 0; i < 40; i++) blob(g, (i * 97) % w, (i * 53) % h, 6 + (i % 4), 'rgba(60,34,26,0.18)');
+});
+const baleTex = (K) => tex(K, 'bale', 256, 256, (g, w, h) => {   // pressed cardboard, strapped
+  R(g, 0, 0, w, h, '#a87848');
+  for (let i = 0; i < 30; i++) {   // squashed corrugated edges
+    const y = (i * 37) % h;
+    g.strokeStyle = i % 2 ? 'rgba(90,58,30,0.5)' : 'rgba(214,174,124,0.4)';
+    g.lineWidth = 3;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(w, y + ((i % 3) - 1) * 6); g.stroke();
+  }
+  for (const x of [w * 0.25, w * 0.75]) {   // binding straps
+    g.strokeStyle = '#2a2a2a'; g.lineWidth = 10;
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
   }
 });
 
@@ -658,7 +833,61 @@ function yardMods(st, K, muon) {
   put('cuon_day', 0.6, 0.4, 0.6, -1.7, -2.9, 0, 0x6a5a40);
   put('dong_rom', 1.2, 0.5, 0.5, 6.6, -3.6, 1.35, 0x4a6a5a);
   put('rom_cuon', 1.1, 0.45, 0.45, 7.2, -4.3, 1.2, 0x5a5a6a);
+  brickWall(st, K); bales(st, K); sacks(st, K); bike(st, K);
   truck(st, K);
+}
+// ---------------------------------------------------------------- hand-built backdrop
+// The brick wall closes the yard's back line; the baled-cardboard stacks, the sack
+// cluster and the old bicycle are plain geometry — no kho GLB exists for them.
+function brickWall(st, K) {
+  const T = K.THREE, V = vg(K);
+  const m = new T.Mesh(V.box, new T.MeshLambertMaterial({ map: brickTex(K) }));
+  brickTex(K).repeat.set(10, 2);
+  m.scale.set(40, 4.4, 0.6);
+  st.add(m, 0, -6.6, 2.2);   // closes the yard right behind the goods, never missed on camera
+}
+function bales(st, K) {
+  const T = K.THREE, V = vg(K);
+  const bm = new T.MeshLambertMaterial({ map: baleTex(K) });
+  for (const [u, c, r] of [[2.1, -4.5, 0.2], [1.0, -4.6, -0.35], [3.4, -4.7, 0.5]]) {
+    const g = st.add(new T.Group(), u, c, 0); g.rotation.y = st.ry + r;
+    const b1 = new T.Mesh(V.box, bm); b1.scale.set(1.0, 0.7, 0.8); b1.position.set(0, 0.35, 0); g.add(b1);
+    const b2 = new T.Mesh(V.box, bm); b2.scale.set(0.9, 0.6, 0.75); b2.position.set(0.08, 1.0, 0.02); b2.rotation.y = 0.25; g.add(b2);
+  }
+}
+function sacks(st, K) {
+  const T = K.THREE;
+  const sg = new T.SphereGeometry(0.5, 10, 8), m = sm(K, 0xb8a888);
+  for (const [u, c, r, sx, sy, sz] of [[-5.6, -3.4, 0, 0.62, 0.46, 0.5], [-4.9, -3.7, 0.5, 0.55, 0.4, 0.48], [-5.3, -3.0, -0.4, 0.5, 0.38, 0.45]]) {
+    const s2 = new T.Mesh(sg, m); s2.scale.set(sx, sy, sz); s2.rotation.y = r;
+    st.add(s2, u, c, sy * 0.85);
+  }
+  const top = new T.Mesh(sg, m); top.scale.set(0.5, 0.36, 0.44); top.rotation.y = 0.8;
+  st.add(top, -5.35, -3.3, 0.85);
+}
+function bike(st, K) {   // old bicycle leaning on the wall — kho has NO bike GLB (BAO_CAO, THIẾU)
+  const T = K.THREE, V = vg(K);
+  const g = new T.Group();
+  const tire = sm(K, 0x232529), frame = sm(K, 0x8a3a2a), steel = sm(K, 0x9aa2a8);
+  for (const wx of [-0.55, 0.55]) {
+    const wh = new T.Mesh(V.cyl, tire); wh.scale.set(0.62, 0.04, 0.62); wh.rotation.x = Math.PI / 2; wh.position.set(wx, 0.33, 0); g.add(wh);
+    const rim = new T.Mesh(V.cyl, steel); rim.scale.set(0.5, 0.05, 0.5); rim.rotation.x = Math.PI / 2; rim.position.set(wx, 0.33, 0); g.add(rim);
+  }
+  const bar = (x1, y1, x2, y2) => {
+    const b = new T.Mesh(V.box, frame), dx = x2 - x1, dy = y2 - y1;
+    b.scale.set(Math.hypot(dx, dy), 0.05, 0.05);
+    b.position.set((x1 + x2) / 2, (y1 + y2) / 2, 0); b.rotation.z = Math.atan2(dy, dx); g.add(b);
+  };
+  bar(-0.55, 0.33, 0.0, 0.3);      // chain stay
+  bar(0.0, 0.3, -0.18, 0.9);       // seat tube
+  bar(-0.55, 0.33, -0.18, 0.9);    // seat stay
+  bar(-0.18, 0.9, 0.42, 0.85);     // top tube
+  bar(0.0, 0.3, 0.42, 0.85);       // down tube
+  bar(0.42, 0.85, 0.55, 0.33);     // fork
+  const hb = new T.Mesh(V.box, steel); hb.scale.set(0.06, 0.06, 0.5); hb.position.set(0.44, 0.98, 0); g.add(hb);
+  const sd = new T.Mesh(V.box, sm(K, 0x3a2a1a)); sd.scale.set(0.26, 0.07, 0.14); sd.position.set(-0.2, 0.98, 0); g.add(sd);
+  const p = st.add(g, -3.6, -9.1, 0);
+  p.rotation.x = -0.16;            // leaning back on the brick wall
 }
 // A small hand-built truck: assets/muon/kho has NO xe tải model (see BAO_CAO, THIẾU),
 // so the yard's truck is boxes + wheels, ~5.5 m long, parked behind the cart.
@@ -699,13 +928,13 @@ export function init(st, def, spot, K) {
   st.add = add;
   const V = vg(K);
   const box = (col) => new T.Mesh(V.box, sm(K, col));
-  // ---- sân vựa (scrap yard): flat grass, the house row is gone. Kho props (container,
-  // hàng rào, thùng hàng, thang, dây, rom) stream in from assets/muon/kho via muon_xe —
+  // ---- sân vựa (scrap yard): oil-stained concrete slab, the house row is gone.
+  // Kho props (container, hàng rào, thùng hàng, thang, dây, rom) stream in via muon_xe —
   // a FUNCTION-scoped dynamic import, because tools/xepdo_test.mjs imports this file
   // into bare node with no three.js; a failed load falls back to plain boxes.
-  const grass = new T.Mesh(V.plane, new T.MeshLambertMaterial({ map: grassTex(K) }));
-  grassTex(K).repeat.set(14, 8); grass.scale.set(42, 24, 1); grass.rotation.x = -Math.PI / 2;
-  add(grass, 0, -2.5, 0.02);
+  const san = new T.Mesh(V.plane, new T.MeshLambertMaterial({ map: sanTex(K) }));
+  sanTex(K).repeat.set(10, 6); san.scale.set(42, 24, 1); san.rotation.x = -Math.PI / 2;
+  add(san, 0, -2.5, 0.02);
   if (typeof window !== 'undefined' && K.ctx) {
     import('./muon_xe.js')
       .then((m) => yardMods(st, K, m.createMuon(K.ctx)))
@@ -721,6 +950,12 @@ export function init(st, def, spot, K) {
   for (const su of [-1, 1]) { const wl = new T.Mesh(V.box, paint); wl.scale.set(WALL_T, WALL_H, 1.15); cadd(wl, su * (BED_W / 2 + WALL_T / 2), BED_Y + WALL_H / 2); }
   for (const su of [-1, 1]) {   // vạch đỏ: the limit line painted on the wall tops (RED_Y)
     const rl = box(0xd03030); rl.scale.set(0.02, 0.06, 1.15); cadd(rl, su * (BED_W / 2 - 0.012), RED_Y - 0.03);
+  }
+  for (const su of [-1, 1]) {   // bolted steel frame outside the walls: posts + mid rail
+    for (const c2 of [0.5, -0.5]) {
+      const post = box(0x24486e); post.scale.set(0.07, WALL_H, 0.1); cadd(post, su * (BED_W / 2 + WALL_T), BED_Y + WALL_H / 2, c2);
+    }
+    const rail = box(0x24486e); rail.scale.set(0.06, 0.1, 1.16); cadd(rail, su * (BED_W / 2 + WALL_T), BED_Y + WALL_H * 0.52);
   }
   const chas = box(0x4a4640); chas.scale.set(2.3, 0.1, 0.6); cadd(chas, 0, BED_Y - 0.2);
   for (const su of [-1, 1]) {   // rear wheels (worn: squashed a touch, faded sidewall ring)
@@ -756,20 +991,25 @@ export function init(st, def, spot, K) {
   const trim2 = box(0x9c3b2a); trim2.scale.set(1.2, 0.12, 0.14); add(trim2, 2.5, 0.07, 2.88);
   st.tray = { u: 2.5, yy: 2.3 }; st.pvM = null; st.pvN = -1;
   // ---- cô đồng nát: nón lá + floral mask + pointing stick; neighbours + kids moving house
+  // ---- cô đồng nát + neighbours stand BEHIND the cart, both flanks, ~2.5 m back:
+  // nobody blocks the camera's view of the bed, the wheels or the red line
   const co = (K.realPerson && K.realPerson(0x7a6a4f, 'Cô đồng nát')) || new T.Group();
-  add(co, -2.5, 0.2, 0); st.co = co;   // inside the close-up frame, left of the cart
+  add(co, -1.7, -2.5, 0); st.co = co;
   if (co.children && co.children.length) {
     const hat = new T.Mesh(V.cone, sm(K, 0xc8a860)); hat.scale.set(0.72, 0.2, 0.72); hat.position.y = 1.68; co.add(hat);
-    const mk = new T.Mesh(V.plane, new T.MeshLambertMaterial({ map: maskTex(K) })); mk.scale.set(0.2, 0.14, 1); mk.position.set(0, 1.44, 0.13); co.add(mk);
+    const fc = new T.Mesh(V.plane, new T.MeshLambertMaterial({ map: coFaceTex(K) })); fc.scale.set(0.2, 0.18, 1); fc.position.set(0, 1.44, 0.13); co.add(fc);
     const stick = box(0x8a6a3a); stick.scale.set(0.9, 0.035, 0.035); stick.position.set(0.5, 1.15, 0.1); stick.rotation.z = -0.5; co.add(stick);
+    st.coArm = new T.Group(); st.coArm.position.set(0.26, 1.32, 0); st.coArm.rotation.z = -0.12;
+    const arm = box(0x7a6a4f); arm.scale.set(0.09, 0.55, 0.09); arm.position.y = -0.27; st.coArm.add(arm);
+    co.add(st.coArm);
   }
   st.nbr = [];
-  for (const [nu, nc, shirt] of [[-3.4, -2.4, 0x6a8a5a], [3.6, -2.6, 0xb8763a]]) {   // strolling the yard
+  for (const [nu, nc, shirt] of [[-3.2, -2.6, 0x6a8a5a], [3.4, -2.8, 0xb8763a]]) {   // behind, both flanks
     const nb = (K.realPerson && K.realPerson(shirt)) || new T.Group();
     add(nb, nu, nc, 0); st.nbr.push({ g: nb, u0: nu, c0: nc, ph: nu });
     if (nb.children && nb.children.length) { const bd = box(0x9a6a3a); bd.scale.set(0.46, 0.36, 0.4); bd.position.set(0, 1.12, 0.3); nb.add(bd); }
   }
-  for (const [ku, kc] of [[-1.6, 1.0], [1.9, 0.9]]) {   // kids parked at the frame edges, watching
+  for (const [ku, kc] of [[-2.9, -3.2], [2.9, -3.2]]) {   // kids watching from the back row
     const kd2 = (K.realPerson && K.realPerson(ku < 0 ? 0x4a90d0 : 0xd05050)) || new T.Group();
     add(kd2, ku, kc, 0); st.kids = st.kids || []; st.kids.push({ g: kd2, u0: ku, c0: kc });
   }
@@ -821,9 +1061,13 @@ function place(st, K) {
 }
 
 // ---------------------------------------------------------------- visuals sync
-function mkItemM(K, i) {   // one group per item: a mesh per convex part, exact collision shape
+function mkItemM(K, i) {   // one group per item: carton box mesh, exact collision shape
   const vis = itemVis(K, i), g = new K.THREE.Group();
-  for (const geo of vis.geos) g.add(new K.THREE.Mesh(geo, vis.mats));
+  if (vis.boxGeo) {
+    const m = new K.THREE.Mesh(vis.boxGeo, vis.mats6 || vis.mats);
+    if (i % 7 === 3) m.scale.y = 1.03;   // a few crates bulge at the flaps
+    g.add(m);
+  } else for (const geo of vis.geos) g.add(new K.THREE.Mesh(geo, vis.mats));
   return g;
 }
 function syncBodies(st, K) {
@@ -911,10 +1155,13 @@ function onEv(e, st, K) {
   } else if (e[0] === 'respawn') snd(K, 200, 320, 0.2, 0.08, 'triangle');
   else if (e[0] === 'win') {
     st.endT = 0.001; bell(K);
+    let top = BED_Y + 1.0;   // pile height for the bungee straps of the ending
+    for (const b of st.G.bodies) top = Math.max(top, b.y + 0.5);
+    st.pileTop = top;
     snd(K, 523, 523, 0.14, 0.12, 'triangle'); snd(K, 659, 659, 0.14, 0.12, 'triangle', 0.15); snd(K, 784, 784, 0.3, 0.14, 'triangle', 0.3);
     K.cue('XẾP XONG!', 'ALL LOADED!', '#7dff9a', 1.6, 1.4);
     const be = (K.realPerson && K.realPerson(0xffb84d, 'Béo')) || null;   // he wanders into the path
-    if (be) { st.add(be, 4.8, 1.25, 0); st.beo = be; }
+    if (be) { st.add(be, 5.2, -2.2, 0); st.beo = be; }   // watches from the back row
   }
 }
 
@@ -973,7 +1220,7 @@ function pose(st, K, h) {
   for (const b of G.bodies) for (const ab of b.ab) top = Math.max(top, ab.y1);
   if (G.held >= 0 && G.phase !== 'won') top = Math.max(top, G.hangY + footPrint(ITEMS[G.held], G.hookRot).top);
   const rise = Math.max(0, top - 1);
-  const dist = 2.99 + rise * 0.06, cy = st.y + 1.8 + rise * 0.5;
+  const dist = 3.55 + rise * 0.06, cy = st.y + 1.8 + rise * 0.5;   // wide enough for wheels + red line
   const tp = st.at(0.1, dist), tl = st.at(0.1, 0.35);
   const k = Math.min(1, h * 2.2);
   st.cam.p[0] += (tp.x - st.cam.p[0]) * k; st.cam.p[1] += (cy - st.cam.p[1]) * k; st.cam.p[2] += (tp.z - st.cam.p[2]) * k;
@@ -994,42 +1241,39 @@ function pose(st, K, h) {
   }
   st.kids.forEach((kd, i) => { kd.g.position.y = st.y + Math.abs(Math.sin(st.time * 2.4 + i * 1.7)) * 0.06; });
 }
-// ---------------------------------------------------------------- 5 s ending: she pedals away
+// ---------------------------------------------------------------- 5 s ending: sealed pile,
+// bungee straps snap on, cô đồng nát hops and raises one arm beside it
+function mkCord(st, K) {
+  const T = K.THREE, V = vg(K), top = st.pileTop || BED_Y + 2.0, hh = top - BED_Y + 0.14;
+  const g = new T.Group(), m = sm(K, 0x4a3a22);   // tarred rope, not a black cage
+  for (const su of [-0.85, 0.85]) {
+    const s2 = new T.Mesh(V.box, m); s2.scale.set(0.05, hh, 0.95); s2.position.set(su, BED_Y - 0.05 + hh / 2, 0); g.add(s2);
+  }
+  for (const fy of [0.45, 0.8]) {   // two wraps, not one slab
+    const front = new T.Mesh(V.box, m); front.scale.set(3.06, 0.05, 0.05); front.position.set(0, BED_Y + hh * fy, 0.55); g.add(front);
+  }
+  const knot = new T.Mesh(V.box, m); knot.scale.set(0.12, 0.12, 0.12); knot.position.set(0.85, BED_Y + hh - 0.02, 0.42); g.add(knot);
+  st.cartG.add(g);
+  return g;
+}
 function endScene(st, K, h) {
   if (st.over) return;
+  st.endT += h;   // the 5 s clock: without this the ending never advances
   const t = st.endT;
-  const ride = Math.min(9.5, t * 1.5);   // whole cart + wobbling tower slides down the street
-  const p = st.at(ride, 0.35); st.cartG.position.set(p.x, st.y, p.z);
-  st.cartG.rotation.z = Math.sin(t * 7) * 0.02 * Math.min(2.5, t);
-  const coT = ride + 2.05;               // she hops onto the seat and pedals off
-  const coU = t < 0.8 ? -2.5 + (coT + 2.5) * (t / 0.8) : coT;
-  if (st.co) { const cp = st.at(coU, 0.95); st.co.position.set(cp.x, st.y + Math.abs(Math.sin(t * 9)) * 0.06, cp.z); }
-  for (const pd of st.nbr.concat(st.kids)) {   // pedestrians dodge toward the camera side
-    pd.c1 = pd.c1 === undefined ? pd.c0 : pd.c1;
-    pd.c1 += (2.3 - pd.c1) * Math.min(1, h * 1.5);
-    const q = st.at(pd.u0, pd.c1); pd.g.position.set(q.x, st.y, q.z);
+  // the cart stays put: pile sealed under bungee straps, she hops and raises one arm
+  if (!st.cordG && t > 0.5) st.cordG = mkCord(st, K);
+  const f = Math.min(1, t / 0.8), coU = -1.7 - 0.5 * f, coC = -2.5 + 3.5 * f;   // front-LEFT, clear of the cart panel
+  if (st.co) {
+    const cp = st.at(coU, coC);
+    st.co.position.set(cp.x, st.y + Math.abs(Math.sin(t * 8)) * 0.14, cp.z);   // happy hop
+    st.co.rotation.z = Math.sin(t * 8) * 0.04;
   }
-  if (st.beo) {   // a plastic chair tumbles off the tower onto his hand; he just sits down
-    if (!st.chairM && t > 1.15) { st.chairM = mkChair(K); st.add(st.chairM, 1.9, 0.9, 3.4); }
-    if (st.chairM) {
-      const f = Math.min(1, Math.max(0, (t - 1.15) / 0.75));
-      if (f < 1) {
-        const cu = 1.9 + (2.35 - 1.9) * f, ch = 3.4 + (0.95 - 3.4) * f + Math.sin(f * Math.PI) * 0.5;
-        const cp = st.at(cu, 0.9); st.chairM.position.set(cp.x, st.y + ch, cp.z);
-        st.chairM.rotation.z += h * 5;
-      }
-    }
-    if (t > 1.9) {   // bump + sit
-      const s = Math.min(1, (t - 1.9) / 0.6);
-      st.beo.position.y = st.y - 0.55 * s + (t < 2.3 ? Math.abs(Math.sin((t - 1.9) * 14)) * 0.08 * (1 - s) : 0);
-      if (!st.chairM) { /* nothing falls if the ending was skipped instantly */ }
-    }
-  }
-  // camera drifts back to keep the departing tower in frame
-  const dist = Math.min(13, 5.0 + t * 1.0), tp = st.at(ride * 0.5, dist), tl = st.at(ride * 0.5, 0.35);
+  if (st.coArm) st.coArm.rotation.z = -0.12 + 2.7 * Math.min(1, Math.max(0, (t - 0.6) / 0.6));
+  // camera eases back a little so pile + straps + her arm all sit in frame
+  const tp = st.at(-0.3, 4.1), tl = st.at(-0.3, 0.35);
   const k = Math.min(1, h * 2);
   st.cam.p[0] += (tp.x - st.cam.p[0]) * k; st.cam.p[1] += (st.y + 2.2 - st.cam.p[1]) * k; st.cam.p[2] += (tp.z - st.cam.p[2]) * k;
-  st.cam.l[0] += (tl.x - st.cam.l[0]) * k; st.cam.l[1] += (st.y + 1.4 - st.cam.l[1]) * k; st.cam.l[2] += (tl.z - st.cam.l[2]) * k;
+  st.cam.l[0] += (tl.x - st.cam.l[0]) * k; st.cam.l[1] += (st.y + 1.5 - st.cam.l[1]) * k; st.cam.l[2] += (tl.z - st.cam.l[2]) * k;
   if (t >= 5) { st.over = true; if (st.off) st.off(); st.off = () => {}; K.succeed(); }
 }
 
