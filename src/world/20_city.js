@@ -696,7 +696,7 @@ export function buildCity(THREE, opts = {}) {
       h.moveTo(x0, -z0); h.lineTo(x1, -z0); h.lineTo(x1, -z1); h.lineTo(x0, -z1); h.closePath();
       sh.holes.push(h);
     };
-    holeRect(312, -638, 908, -82);        // Old Quarter field (patch x310..910 z-640..-80)
+    holeRect(312, -638, 908, -47);        // Old Quarter field (patch x310..910 z-640..-45, the south street included)
     holeRect(-750, -10, -490, 250);       // Ba Dinh plaza (patch x-752..-488 z-12..252)
     holeRect(382, 412, 998, 988);         // modern district (patch x380..1000 z410..990)
     const g = new THREE.ShapeGeometry(sh, 24);
