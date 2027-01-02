@@ -813,7 +813,7 @@ export function create(ctx) {
     };
     if (big && g.topFlags) g.topFlags.push(paint); else paint();      // on the big map after the player's arrow, never under it
     if (!big || !label) return;
-    g.font = '800 ' + Math.round(S / 48) + 'px system-ui';
+    g.font = '800 ' + Math.round(S / 48) + 'px system-ui,"Segoe UI",sans-serif';
     g.textAlign = 'left'; g.textBaseline = 'middle';
     g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.fillStyle = cssCol(color);
     g.goalName = true; g.fillText(label, mx + r, my - H * 0.6); g.goalName = false;      // the big map places this name first
@@ -1292,8 +1292,8 @@ export function create(ctx) {
       // while a mission runs; it must stay readable. #ui is a fixed-position
       // stacking context: a z-index inside it loses to the card regardless.
       '#st-panel{position:fixed;left:12px;bottom:16px;max-width:320px;z-index:46;',
-      '  padding:9px 13px 10px;border-radius:11px;background:rgba(10,12,20,.82);',
-      '  border:1px solid rgba(255,209,102,.4);color:#fff;font:500 12.5px system-ui;cursor:pointer;display:none}',
+      '  padding:9px 13px 10px;border-radius:10px;background:rgba(8,14,30,.78);',
+      '  border:1px solid rgba(255,209,102,.28);color:#fff;font:500 12.5px system-ui,"Segoe UI",sans-serif;cursor:pointer;display:none}',
       '@media (pointer:coarse){#st-panel{bottom:176px}}',
       // VIEC code83 mục 1: 50_hud docks this board under the top-left cluster
       // (LOI #57) once its throttle allows, and phone.js shrinks the docked
@@ -1302,7 +1302,7 @@ export function create(ctx) {
       '@media (min-height:701px){#st-panel{bottom:250px}}',
       '@media (max-height:700px){',
       '  #st-panel{bottom:172px}',
-      '  #st-panel{max-width:300px;padding:6px 10px 7px;font:500 11px/1.25 system-ui}',
+      '  #st-panel{max-width:300px;padding:6px 10px 7px;font:500 11px/1.25 system-ui,"Segoe UI",sans-serif}',
       '  #st-p-title{font-size:11.5px}',
       '  #st-p-obj{font-size:11px;line-height:1.25}',
       '  #st-p-prog{font-size:10.5px;margin-top:4px}',
@@ -1319,29 +1319,33 @@ export function create(ctx) {
       '#st-p-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:5px;overflow:hidden;display:none}',
       '#st-p-fill{height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,#ffd166,#ff4d6d)}',
       '#st-prompt{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);z-index:22;display:none;',
-      '  padding:7px 15px;border-radius:9px;background:rgba(8,14,30,.88);border:1px solid rgba(255,209,102,.55);',
-      '  color:#ffd166;font:800 13.5px system-ui;text-shadow:0 1px 2px #000;pointer-events:none;text-align:center}',
+      '  padding:7px 15px;border-radius:10px;background:rgba(8,14,30,.88);border:1px solid rgba(255,209,102,.35);',
+      '  color:#ffd166;font:800 13.5px system-ui,"Segoe UI",sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;text-align:center}',
       '#st-prompt small{display:block;color:#cfd6e4;font-weight:600;font-size:11px;margin-top:2px}',
+      // VIEC my5: dialog was a 660px black slab — narrower, softer border, the
+      // hint reads as a gold key chip instead of floating text
       '#st-dlg{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);z-index:23;display:none;',
-      '  width:min(660px,92vw);padding:12px 16px 11px;border-radius:12px;background:rgba(9,11,19,.93);',
-      '  border:1px solid rgba(255,209,102,.5);color:#f2ead8;font:500 14.5px system-ui;cursor:pointer}',
-      '#st-d-sp{font-weight:900;color:#ffd166;font-size:13px;margin-bottom:3px}',
+      '  width:min(540px,92vw);padding:11px 16px 9px;border-radius:10px;background:rgba(8,12,24,.9);',
+      '  border:1px solid rgba(255,209,102,.3);box-shadow:0 6px 24px rgba(0,0,0,.5);',
+      '  color:#f2ead8;font:500 14px system-ui,"Segoe UI",sans-serif;cursor:pointer}',
+      '@media (max-height:620px),(max-width:1100px){#st-dlg{width:min(420px,44vw);padding:8px 12px 7px;font-size:13px}}',
+      '#st-d-sp{font-weight:900;color:#ffd166;font-size:12px;letter-spacing:.8px;margin-bottom:3px}',
       '#st-d-tx{line-height:1.45;min-height:20px;white-space:pre-wrap}',
       '#st-d-ch{margin-top:8px;display:none;flex-direction:column;gap:5px}',
-      '.st-opt{padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);',
+      '.st-opt{padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);',
       '  font-size:13px;cursor:pointer;color:#fff}',
       '.st-opt:hover{background:rgba(255,209,102,.18);border-color:#ffd166}',
       '.st-opt b{color:#ffd166}',
-      '#st-d-hint{margin-top:7px;text-align:right;font-size:11px;opacity:.6}',
+      '#st-d-hint{margin-top:7px;text-align:right;font-size:10.5px;font-weight:700;color:#ffd166;opacity:.65}',
       // (VIEC 37 bài: bỏ CSS #st-intro/#st-in-*/#st-card/#st-c-* — intro + thẻ chương không còn)
       // hiệu lệnh nhịp game cỡ lớn giữa màn hình (K.cue) — chữ nhỏ ở góc không đủ thấy nhịp
       '#st-cue{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);z-index:24;display:none;',
-      '  pointer-events:none;text-align:center;font:900 clamp(30px,6vw,64px) system-ui;letter-spacing:2px;',
+      '  pointer-events:none;text-align:center;font:900 clamp(30px,6vw,64px) system-ui,"Segoe UI",sans-serif;letter-spacing:2px;',
       '  text-shadow:0 2px 0 rgba(0,0,0,.85),0 0 28px currentColor}',
-      '#st-cue small{display:block;font:800 clamp(12px,1.6vw,17px) system-ui;letter-spacing:4px;opacity:.82;margin-top:6px}',
+      '#st-cue small{display:block;font:800 clamp(12px,1.6vw,17px) system-ui,"Segoe UI",sans-serif;letter-spacing:4px;opacity:.82;margin-top:6px}',
       // LOI #40: mark trên đích khi trong khung nhìn — tên + số mét
       '#st-dest{position:absolute;z-index:22;display:none;pointer-events:none;transform:translate(-50%,-100%);',
-      '  text-align:center;font:800 13px system-ui;color:#fff;white-space:nowrap;',
+      '  text-align:center;font:800 13px system-ui,"Segoe UI",sans-serif;color:#fff;white-space:nowrap;',
       '  text-shadow:0 1px 3px #000,0 0 10px rgba(0,0,0,.8)}',
       '#st-dest b{display:block;color:#ffd166;font-size:14px}',
       '#st-dest span{display:block;font-size:11.5px;opacity:.92}',
@@ -1371,7 +1375,7 @@ export function create(ctx) {
     el.dSp = elH('div', null, el.dlg, ''); el.dSp.id = 'st-d-sp';
     el.dTx = elH('div', null, el.dlg, ''); el.dTx.id = 'st-d-tx';
     el.dCh = elH('div', null, el.dlg); el.dCh.id = 'st-d-ch';
-    el.dHint = elH('div', null, el.dlg, 'Enter ▸'); el.dHint.id = 'st-d-hint';
+    el.dHint = elH('div', null, el.dlg, 'Enter'); el.dHint.id = 'st-d-hint';
     el.dlg.addEventListener('click', () => dlgAdvance());
     // (VIEC 37 bài: bỏ intro nhà tù + thẻ chương — không tạo el.intro/el.card)
     // hiệu lệnh nhịp (K.cue): chữ lớn giữa màn hình, tự ẩn khi hết giờ hoặc nhiệm vụ kết
@@ -1424,7 +1428,7 @@ export function create(ctx) {
     if (ctx.talkLog) ctx.talkLog.add(L.sp, dlg.full, dlg.title);
   }
   function dlgHint() {
-    el.dHint.textContent = (dlg.i > 0 ? '← câu trước   ' : '') + ((dlg.i < dlg.lines.length - 1 || !dlg.choices) ? 'Enter ▸' : '');
+    el.dHint.textContent = (dlg.i > 0 ? '← câu trước   ' : '') + ((dlg.i < dlg.lines.length - 1 || !dlg.choices) ? 'Enter' : '');
   }
   // ← : back to the previous line, shown whole at once
   function dlgBack() {
@@ -2464,7 +2468,7 @@ export function create(ctx) {
     // and the player is nagged at most once per 8 s until they swap to a bike.
     if (cur.def.needBike && onScooter() && !onBike()) {
       cur.wrongVehT = (cur.wrongVehT == null ? 0 : cur.wrongVehT) - h;
-      if (cur.wrongVehT <= 0) { cur.wrongVehT = 8; toast('Việc này phải đi xe máy!', 'This job needs a motorbike!', '#ffd54a'); }
+      if (cur.wrongVehT <= 0) { cur.wrongVehT = 8; toast('Việc này phải đi xe máy!', 'This job needs a motorbike!', '#ffd166'); }
       return;
     }
     cur.st.t += h;

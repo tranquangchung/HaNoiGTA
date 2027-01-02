@@ -76,12 +76,13 @@ export function buildWeather(THREE, scene, opts = {}) {
       uNight: { value: 0 },
       uTime: { value: 0 },
       uDusk: { value: 0 },
+      uRain: { value: 0 },    // my1: rain cover — hides stars, greys the clouds
     },
     vertexShader: `varying vec3 vP;
       void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         gl_Position.z = gl_Position.w; }`,   // exactly on the far plane, see renderOrder below
     fragmentShader: `uniform vec3 uTop; uniform vec3 uBot; uniform vec3 uSunDir;
-      uniform float uNight; uniform float uTime; uniform float uDusk; varying vec3 vP;
+      uniform float uNight; uniform float uTime; uniform float uDusk; uniform float uRain; varying vec3 vP;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vnoise(vec2 p){
         vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -125,14 +126,16 @@ export function buildWeather(THREE, scene, opts = {}) {
           vec2 off = (vec2(hash(cell + 1.7), hash(cell + 3.13)) - 0.5) * 0.7;
           float tw = 0.55 + 0.45 * sin(uTime * (1.5 + st * 4.0) + st * 40.0);
           float star = step(0.90, st) * smoothstep(0.10, 0.0, length(fp - off)) * tw;
-          c += vec3(0.9, 0.93, 1.0) * star * uNight * smoothstep(0.02, 0.25, h);
+          c += vec3(0.9, 0.93, 1.0) * star * uNight * (1.0 - uRain * 0.95) * smoothstep(0.02, 0.25, h);
         }
         // drifting clouds (fade out at night)
         if (h > 0.015) {
           vec2 cuv = d.xz / (d.y + 0.14) * 0.85 + vec2(uTime * 0.0042, uTime * 0.0016);
           float cl = fbm(cuv * 1.35);
-          float cm = smoothstep(0.54, 0.80, cl) * smoothstep(0.015, 0.14, h) * (1.0 - uNight * 0.88);
+          float cm = smoothstep(0.54, 0.80, cl) * smoothstep(0.015, 0.14, h) * (1.0 - uNight * 0.88 * (1.0 - uRain));
           vec3 cc = mix(uBot, vec3(1.02), 0.72) * (1.0 - uNight * 0.8);
+          // my1: overcast = flat grey lid, keeps clouds readable at night in rain
+          cc = mix(cc, vec3(0.30, 0.33, 0.36), uRain * 0.85);
           // sunset: clouds lit pink-orange from below, brightest toward the sun
           cc = mix(cc, vec3(1.0, 0.52, 0.36) * (0.8 + 0.6 * sideK), uDusk * (0.45 + 0.4 * sideK));
           c = mix(c, cc, cm * (0.5 + 0.2 * uDusk));
@@ -155,10 +158,11 @@ export function buildWeather(THREE, scene, opts = {}) {
   // black, road unreadable past ~15 m) — still reads as night, road visible at 40 m
   // code144 loi 2: night = deep blue (xanh đậm), not purple-brown; ground
   // bounce cool blue-grey so the road never reads brown at night
-  const cDay = new THREE.Color(KIT.skyDay), cDusk = new THREE.Color(KIT.skyDusk), cNight = new THREE.Color(0x0d1c3d);
+  const cDay = new THREE.Color(KIT.skyDay), cDusk = new THREE.Color(0xe89a5a), cNight = new THREE.Color(0x16233f); // my1: amber dusk, not violet; night lifted warm
   const fDay = new THREE.Color(KIT.fogDay), fNight = new THREE.Color(0x0a1730);
-  const gDay = new THREE.Color(0x6b5335), gNight = new THREE.Color(0x46536e); // code141 loi 8: night ground bounce up; code144: cool tint
+  const gDay = new THREE.Color(0x6b5335), gNight = new THREE.Color(0x4a3b2e); // code141 loi 8: night ground bounce up; my1: warm brown, not cool blue
   const wDay = new THREE.Color(0xffdcb4), wDusk = new THREE.Color(0xff9a4a), wMoon = new THREE.Color(0x9fb4ff);
+  const _cRain = new THREE.Color(0x39424a);   // my1: overcast grey — rain sky/fog must not stay star-black blue
   const white = new THREE.Color(0xffffff);
 
   let forcedNight = null;   // setNight(k) override
@@ -375,12 +379,14 @@ export function buildWeather(THREE, scene, opts = {}) {
     const dusk = clamp(1 - Math.abs(elev) / 0.28, 0, 1);
 
     // sky + fog colours
-    _ct.copy(cNight).lerp(cDay, day).lerp(cDusk, dusk * 0.75);
+    _ct.copy(cNight).lerp(cDay, day).lerp(cDusk, dusk * 0.85);
     _cb.copy(_ct).lerp(white, 0.10 + 0.06 * day);
     if (rain.intensity > 0.01) {
       const k = 1 - 0.4 * rain.intensity;
-      _ct.multiplyScalar(k); _cb.multiplyScalar(k);
+      _ct.lerp(_cRain, rain.intensity * 0.85).multiplyScalar(k);
+      _cb.lerp(_cRain, rain.intensity * 0.85).multiplyScalar(k);
     }
+    skyMat.uniforms.uRain.value = rain.intensity;
     skyMat.uniforms.uTop.value.copy(_ct);
     skyMat.uniforms.uBot.value.copy(_cb);
     skyMat.uniforms.uNight.value = nightK;
@@ -389,7 +395,7 @@ export function buildWeather(THREE, scene, opts = {}) {
     if (opts.camera && opts.camera.position) sky.position.copy(opts.camera.position);
 
     // fog colour blended toward the horizon band so distance melts into the sky
-    _cf.copy(fNight).lerp(fDay, day).lerp(cDusk, dusk * 0.3).lerp(_cb, 0.32);
+    _cf.copy(fNight).lerp(fDay, day).lerp(cDusk, dusk * 0.3).lerp(_cb, 0.32).lerp(_cRain, rain.intensity * 0.45);
     if (scene.fog) {
       scene.fog.color.copy(_cf);
       if (scene.fog.isFogExp2) {
@@ -405,17 +411,17 @@ export function buildWeather(THREE, scene, opts = {}) {
     const fx = cam ? cam.x : 0, fz = cam ? cam.z : 0;
     if (elev > -0.02) {
       placeSun(fx, fz, sx, Math.max(sy, 8), 120);
-      sun.intensity = clamp(elev, 0, 1) * 1.05 + 0.33;    // the last light still reaches the ground
-      sun.color.copy(wDusk).lerp(wDay, clamp(elev / 0.35, 0, 1));
+      sun.intensity = clamp(elev, 0, 1) * 0.92 + 0.30;    // my1: softer noon sun (was 1.38 peak — washed the road pale)
+      sun.color.copy(wDusk).lerp(wDay, clamp(elev / 0.22, 0, 1));   // my1: warm well past the horizon
     } else {
       placeSun(fx, fz, -sx, Math.max(-sy, 60), -120);
-      sun.intensity = 0.3;                                   // BUG#1: moon was 0.55; code122 loi 8: 0.22 left road black
-      sun.color.copy(wMoon);
+      sun.intensity = 0.34;                                  // my1: moon a touch stronger so faces/road read at night
+      sun.color.copy(wMoon).lerp(wDusk, 0.18);               // my1: sodium-warm moonlight, not pure blue
     }
     skyMat.uniforms.uSunDir.value.copy(sunDir);
     hemi.intensity = lerp(0.80, 0.9, day) + dusk * 0.7;      // code141 loi 8: suburb/lake night also lifts      // code141 loi 8: night 0.42 -> 0.68 so road reads 5-40 m out
-    hemi.color.copy(_ct).lerp(wMoon, nightK);                 // code141 loi 8: full moon tint at night (was .85)
-    hemi.groundColor.copy(gDay).lerp(gNight, nightK);
+    hemi.color.copy(_ct).lerp(wDay, day * 0.40).lerp(wMoon, nightK * 0.9); // my1: warm sky fill by day (faces out of black), moon only half-strength
+    hemi.groundColor.copy(gDay).lerp(gNight, nightK);         // code141 loi 8: night ground bounce up; my1: warm brown, not cool blue
 
     // night decor
     const nightOn = nightK > 0.02;

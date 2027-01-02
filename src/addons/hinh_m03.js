@@ -102,21 +102,22 @@ export function chickenProp(K, col, tailCol) {
   const T = K.THREE, g = new T.Group();
   const M = (c) => new T.MeshLambertMaterial({ color: c });
   const mesh = (geo, c, x, y, z, parent) => { const m = new T.Mesh(geo, M(c)); m.position.set(x, y, z); parent.add(m); return m; };
-  const body = mesh(new T.SphereGeometry(0.2, 10, 8), col, 0, 0.3, 0, g);
-  body.scale.set(1, 0.95, 1.25);
-  const saddle = mesh(new T.SphereGeometry(0.155, 8, 6), tailCol, 0, 0.37, -0.08, g);   // back patch, second colour
+  const body = mesh(new T.SphereGeometry(0.22, 10, 8), col, 0, 0.3, 0, g);
+  body.scale.set(1, 1.0, 1.3);
+  const saddle = mesh(new T.SphereGeometry(0.17, 8, 6), tailCol, 0, 0.38, -0.09, g);   // back patch, second colour
   saddle.scale.set(0.85, 0.62, 0.95);
   const head = new T.Group(); head.position.set(0, 0.46, 0.17); g.add(head);
-  mesh(new T.SphereGeometry(0.1, 9, 7), col, 0, 0, 0, head);
+  mesh(new T.SphereGeometry(0.11, 9, 7), col, 0, 0, 0, head);
+  mesh(new T.SphereGeometry(0.07, 8, 6), col, 0, -0.09, -0.09, g);                     // neck reads at distance
   const beak = mesh(new T.ConeGeometry(0.035, 0.11, 5), 0xf2b632, 0, -0.01, 0.13, head);
   beak.rotation.x = Math.PI / 2;
-  for (let i = 0; i < 3; i++) mesh(new T.SphereGeometry(0.034 - i * 0.004, 7, 6), 0xd23b3b, 0, 0.095, -0.045 + i * 0.045, head);  // jagged comb
+  for (let i = 0; i < 3; i++) mesh(new T.SphereGeometry(0.042 - i * 0.005, 7, 6), 0xd23b3b, 0, 0.1, -0.05 + i * 0.05, head);  // jagged comb
   mesh(new T.SphereGeometry(0.026, 6, 5), 0xd23b3b, 0, -0.085, 0.075, head);            // wattle
   mesh(new T.SphereGeometry(0.017, 6, 5), 0x1a1614, 0.072, 0.02, 0.062, head);
   mesh(new T.SphereGeometry(0.017, 6, 5), 0x1a1614, -0.072, 0.02, 0.062, head);
   const tail = new T.Group(); tail.position.set(0, 0.42, -0.22); g.add(tail);
   for (let i = -2; i <= 2; i++) {                                                        // five sweep feathers
-    const len = 0.3 - Math.abs(i) * 0.055;
+    const len = 0.36 - Math.abs(i) * 0.06;
     const f = mesh(new T.ConeGeometry(0.04, len, 5), i % 2 ? tailCol : col, i * 0.05, 0.02 + Math.abs(i) * 0.012, -0.05, tail);
     f.rotation.x = -0.95; f.rotation.z = i * 0.3;
   }

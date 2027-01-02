@@ -2,6 +2,7 @@
 // Side-view cross-section, 6 floors. Rules are PURE (newGame/press/release/step are
 // testable under node without three.js); scene/camera/sound live in init/tick.
 // Pattern copied from tro_dzo.js + tro_dapchuot.js: end() leaves nothing behind.
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeTag } from './waymark.js';
 
 // ---------------------------------------------------------------- pure rules
@@ -184,6 +185,109 @@ function sm(K, color) {
 }
 const bones = (g) => ({ ua: g && g.getObjectByName('UpperArmR'), la: g && g.getObjectByName('LowerArmR'), h: g && g.getObjectByName('HandR'), hd: g && g.getObjectByName('Head') });
 
+// ---------------------------------------------------------------- street around the block (scenery only)
+const STX = {};
+function stTex(K, key, w, h, draw) {
+  if (STX[key]) return STX[key];
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'), w, h);
+  const t = new K.THREE.CanvasTexture(cv); t.colorSpace = K.THREE.SRGBColorSpace;
+  STX[key] = t; return t;
+}
+const HOUSE = ['#e7c27d', '#d98d6b', '#c9d6b4', '#e9d8b4'];   // ochre, terracotta, sage, cream
+// tube-house front: colour map + emissive map (lit windows only)
+function houseMaps(K, v) {
+  const key = 'h' + v;
+  if (!STX[key + 'a']) {
+    const mk = () => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512; return cv; };
+    const a = mk(), b = mk();
+    houseDraw(a.getContext('2d'), v, b.getContext('2d'));
+    for (const [k, cv] of [['a', a], ['b', b]]) {
+      const t = new K.THREE.CanvasTexture(cv); t.colorSpace = K.THREE.SRGBColorSpace; STX[key + k] = t;
+    }
+  }
+  return { map: STX[key + 'a'], emi: STX[key + 'b'] };
+}
+function houseDraw(c, v, e) {   // c: colour canvas, e: emissive canvas (lit windows only)
+  let s = 91 + v * 37;
+  const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  c.fillStyle = HOUSE[v]; c.fillRect(0, 0, 256, 512);
+  c.fillStyle = 'rgba(80,60,40,0.18)';
+  for (let i = 0; i < 30; i++) c.fillRect(r() * 256, r() * 512, 3, 40 + r() * 90);
+  c.fillStyle = '#7a4a34'; c.fillRect(0, 0, 256, 12);
+  e.fillStyle = '#000'; e.fillRect(0, 0, 256, 512);
+  c.fillStyle = '#3e2a1c'; c.fillRect(40, 422, 176, 90);           // shop front, warm inside
+  c.fillStyle = '#f0b060'; c.fillRect(48, 430, 160, 82);
+  e.fillStyle = '#ffb45a'; e.fillRect(48, 430, 160, 82);
+  for (let fl = 1; fl < 4; fl++) {
+    const base = 512 - fl * 128;
+    for (const x of [26, 107, 188]) {
+      const y = base - 92, ww = 42, wh = 60, lit = r() < 0.7;
+      c.fillStyle = '#4a3a2c'; c.fillRect(x - 4, y - 4, ww + 8, wh + 8);
+      c.fillStyle = lit ? '#ffd27a' : '#3b4a58'; c.fillRect(x, y, ww, wh);
+      c.fillStyle = 'rgba(58,60,66,0.95)';                           // iron cage
+      for (let k = 1; k < 3; k++) c.fillRect(x + k * ww / 3 - 1, y, 2, wh);
+      c.fillRect(x, y + wh / 2 - 1, ww, 2);
+      if (lit) { e.fillStyle = '#ffb35c'; e.fillRect(x, y, ww, wh); }
+      if (r() < 0.45) {                                              // balcony rail + laundry
+        c.fillStyle = '#34373c'; c.fillRect(x - 8, y + wh + 2, ww + 16, 4);
+        c.fillStyle = ['#d95f43', '#4f83c2', '#f2efe4', '#e8d9a0'][(r() * 4) | 0];
+        c.fillRect(x + 6, y + wh + 6, 16, 20);
+      }
+    }
+  }
+}
+// the street behind the block: wall, walk, road, tube houses, trees and lamps.
+// Everything sits in the group's local space (x = u, z = depth, y = up).
+function streetScenery(K, g, disp) {
+  const T = K.THREE, S = sg(K);
+  const mat = (col, extra) => { const m = new T.MeshLambertMaterial(Object.assign({ color: col }, extra || {})); disp.push(m); return m; };
+  const add = (m) => { g.add(m); disp.push(m.geometry); return m; };
+  // warm-lit back wall of the block: scenery behind the walkway reads against the figures
+  const bwM = mat(0xd9a441, { emissive: 0x6a4514 });
+  const bw = new T.Mesh(S.box, bwM); bw.scale.set(16.4, 17.2, 0.35); bw.position.set(0, 8.6, -1.62); g.add(bw);
+  // low cream wall with coping, asphalt road, walk
+  const wall = add(new T.Mesh(new T.BoxGeometry(90, 2.0, 0.35), mat(0xd8c9a2, { emissive: 0x2a2010 })));
+  wall.position.set(0, 1.0, -4.6);
+  const cop = add(new T.Mesh(new T.BoxGeometry(90, 0.18, 0.5), mat(0x8a4a3a)));
+  cop.position.set(0, 2.08, -4.6);
+  const walk = add(new T.Mesh(new T.PlaneGeometry(90, 1.6), mat(0x6f6a62)));
+  walk.rotation.x = -Math.PI / 2; walk.position.set(0, 0.05, -5.3);
+  const road = add(new T.Mesh(new T.PlaneGeometry(90, 6), mat(0x35373c)));
+  road.rotation.x = -Math.PI / 2; road.position.set(0, 0.03, -8.5);
+  // tube houses, front at z = -11.6, five metres wide, 9-13 m tall, warm windows
+  for (let i = 0; i < 12; i++) {
+    const u = -27.5 + i * 5, v = i % 4, h = 9 + ((i * 7) % 5);
+    const { map, emi } = houseMaps(K, v);
+    const bm = mat(HOUSE[v]);
+    const body = add(new T.Mesh(new T.BoxGeometry(4.9, h, 5), bm));
+    body.position.set(u, h / 2, -14.1);
+    const fm = new T.MeshLambertMaterial({ map, emissiveMap: emi, emissive: 0xffffff, emissiveIntensity: 0.9 }); disp.push(fm);
+    const face = add(new T.Mesh(new T.PlaneGeometry(4.9, h), fm));
+    face.position.set(u, h / 2, -11.58);
+  }
+  // trees on the walk side and lamps with sprite glow
+  const poles = [];
+  const trunk = (u, z, h) => { const t = new T.CylinderGeometry(0.07, 0.09, h, 6); t.translate(u, h / 2, z); poles.push(t); };
+  for (const u of [-21, 21]) {
+    trunk(u, -5.9, 2.2);
+    const crown = add(new T.Mesh(new T.SphereGeometry(1.7, 9, 7), mat(0x2f5a34, { emissive: 0x1f4a26 })));
+    crown.position.set(u, 3.6, -5.9);
+  }
+  for (const u of [-14, -28, 14, 28]) trunk(u, -6.3, 4.6);
+  const lampPts = [-14, -28, 14, 28];
+  const pole = add(new T.Mesh(mergeGeometries(poles, false), mat(0x3a3d42)));
+  for (const t of poles) t.dispose();
+  for (const u of lampPts) {
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: stTex(K, 'glow', 128, 128, (c, w, h) => {
+      const gr = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      gr.addColorStop(0, 'rgba(255,214,140,1)'); gr.addColorStop(0.35, 'rgba(255,170,80,0.45)'); gr.addColorStop(1, 'rgba(255,150,60,0)');
+      c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    }), color: 0xffffff, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+    sp.scale.set(5.5, 5.5, 1); sp.position.set(u, 4.7, -6.3); g.add(sp); disp.push(sp.material);
+  }
+}
+
 // ---------------------------------------------------------------- scene
 export function init(st, def, spot, K) {
   const T = K.THREE, pl = K.ctx.player, s = pl && pl.state;
@@ -211,7 +315,7 @@ export function init(st, def, spot, K) {
   box(0xa85838, 21, 0.5, 11, 0, 1.6, -0.25);
   box(0xb98d52, 0.35, 0.6, 7, -10.3, 2.5, 0.3); box(0xb98d52, 0.35, 0.6, 7, 10.3, 2.5, 0.3);
   // back wall + roof with a water tank and an antenna
-  box(0xd9a441, 16.4, 17.2, 0.35, 0, -1.62, 8.6);
+  streetScenery(K, g, st.scen0 = []);
   box(0x9c3b2a, 16, 0.3, 3, 0, -0.2, 16.6);
   const tank = new T.Mesh(sg(K).cyl, sm(K, 0x3f6f8f)); tank.scale.set(0.9, 1.1, 0.9); put(tank, -4, -0.4, 17.3);
   box(0x596070, 0.06, 2.2, 0.06, 4.5, -0.4, 17.8); box(0x596070, 1.2, 0.05, 0.05, 4.5, -0.4, 18.4);
@@ -450,6 +554,7 @@ export function end(st, def, K) {
   if (K.ctx.freeCam && K.ctx.freeCam.chungcu) K.ctx.freeCam = null;
   const rm = (o) => { if (o && o.parent) o.parent.remove(o); };
   rm(st.g);
+  for (const o of st.scen0 || []) { if (o.dispose) o.dispose(); } st.scen0 = null;
   for (const d of st.drops || []) rm(d);
   for (const p of st.npcs || []) rm(p);       // cast.tick disposes them 30s later on its own
   st.drops = []; st.npcs = []; st.itemMs = []; st.custG = null;

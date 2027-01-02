@@ -497,6 +497,14 @@ export function mount(K, opts) {
     draw(cv.getContext('2d'));
     const tx = new T.CanvasTexture(cv); return track(tx);
   };
+  // soft round dot: PointsMaterial without a map draws hard squares (VIEC hien-trang)
+  const dotTx = cvTex((c) => {
+    const g = c.createRadialGradient(16, 16, 2, 16, 16, 16);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.7, 'rgba(255,255,255,0.85)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 32, 32);
+  }, 32);
   const ongTex = cvTex((c) => {
     c.fillStyle = '#ecd28f'; c.fillRect(0, 0, 64, 64);
     c.fillStyle = '#8a6a20';
@@ -527,7 +535,7 @@ export function mount(K, opts) {
   }
   const leafGeo = track(new T.BufferGeometry());
   leafGeo.setAttribute('position', new T.BufferAttribute(leafPos, 3));
-  const leaves = new T.Points(leafGeo, track(new T.PointsMaterial({ color: 0xa8d47a, size: 0.16 })));
+  const leaves = new T.Points(leafGeo, track(new T.PointsMaterial({ color: 0xa8d47a, size: 0.2, map: dotTx, transparent: true, depthWrite: false })));
   root.add(leaves);
   // VÒNG 2: chấm quỹ đạo = InstancedMesh quả cầu (Points không hiện trong cảnh này),
   // lõi trắng + vỏ đen lớn hơn cùng vị trí thành chữ "trắng viền đen"; 2 draw call
@@ -544,7 +552,7 @@ export function mount(K, opts) {
   const starPos = new Float32Array(NS * 3), starVel = new Float32Array(NS * 3);
   const starGeo = track(new T.BufferGeometry());
   starGeo.setAttribute('position', new T.BufferAttribute(starPos, 3));
-  const stars = new T.Points(starGeo, track(new T.PointsMaterial({ color: 0xffe066, size: 0.24, transparent: true, opacity: 0.95, depthWrite: false })));
+  const stars = new T.Points(starGeo, track(new T.PointsMaterial({ color: 0xffe066, size: 0.24, map: dotTx, transparent: true, opacity: 0.95, depthWrite: false })));
   stars.visible = false; root.add(stars);
   let starT = 0;
   // bụi đất tung khi dép đáp xuống + bóng tròn báo điểm rơi (thu nhỏ lúc bay)
@@ -552,7 +560,7 @@ export function mount(K, opts) {
   const dustPos = new Float32Array(ND2 * 3), dustVel = new Float32Array(ND2 * 3);
   const dustGeo = track(new T.BufferGeometry());
   dustGeo.setAttribute('position', new T.BufferAttribute(dustPos, 3));
-  const dustMat = track(new T.PointsMaterial({ color: 0xcbb591, size: 0.3, transparent: true, opacity: 0.9, depthWrite: false }));
+  const dustMat = track(new T.PointsMaterial({ color: 0xcbb591, size: 0.3, map: dotTx, transparent: true, opacity: 0.9, depthWrite: false }));
   const dust = new T.Points(dustGeo, dustMat);
   dust.visible = false; root.add(dust);
   let dustT = 0;

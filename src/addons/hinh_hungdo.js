@@ -311,30 +311,97 @@ export function facade(K) {
   return g;
 }
 
-// ------------------------------------------------------- lower neighbours + trees
+// ------------------------------------------------------- old block wings + trees
+// Side faces are painted: 7 m x 14 m at 73 px/m, three bays per floor at u = -2.33,
+// 0, 2.33. Iron cages, balconies, laundry, air-conditioner units, pot plants.
+const SIDE_CLOTH = ['#d95f43', '#4f83c2', '#e8d9a0', '#79a86b', '#c46a8a', '#f2efe4'];
+export function sideTex(K, seed) {
+  return makeTex(K, 'side' + seed, 512, 1024, (c, W, H) => {
+    const r = rnd(seed * 97 + 3), P = 73;
+    c.fillStyle = seed & 1 ? '#c9b07a' : '#d3bb84'; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 90; i++) {                                   // lime-wash blotches
+      c.fillStyle = r() < 0.5 ? 'rgba(200,176,110,0.16)' : 'rgba(236,220,160,0.12)';
+      c.beginPath(); c.ellipse(r() * W, r() * H, 10 + r() * 40, 8 + r() * 30, r() * 3, 0, 7); c.fill();
+    }
+    for (let f = 1; f < 5; f++) { c.fillStyle = 'rgba(140,126,92,0.6)'; c.fillRect(0, H - f * 2.8 * P - 3, W, 5); }
+    for (let i = 0; i < 18; i++) {                                   // rain streaks
+      const x = r() * W, top = r() * H * 0.6, len = 80 + r() * 200;
+      const g = c.createLinearGradient(0, top, 0, top + len);
+      g.addColorStop(0, 'rgba(110,96,66,0.28)'); g.addColorStop(1, 'rgba(110,96,66,0)');
+      c.fillStyle = g; c.fillRect(x, top, 3 + r() * 6, len);
+    }
+    c.fillStyle = '#8a4a3a'; c.fillRect(0, 0, W, 14);                // roof cap
+    for (let f = 0; f < 5; f++) for (let b = 0; b < 3; b++) {
+      const x = W / 2 + (b - 1) * 2.33 * P, yc = H - (1.7 + f * 2.8) * P;
+      const ww = P, wh = 1.16 * P, bot = yc + wh / 2, bal = (f > 0) && ((f + b) % 2 === 0);
+      c.fillStyle = '#2e6b4f'; c.fillRect(x - ww / 2 - 5, yc - wh / 2 - 5, ww + 10, wh + 10);
+      c.fillStyle = ['#ffe9ad', '#f6d78f', '#f9e3a0', '#3d4048', '#e2c37c'][(f * 3 + b + seed) % 5];
+      c.fillRect(x - ww / 2, yc - wh / 2, ww, wh);
+      if (r() < 0.5) { c.fillStyle = 'rgba(244,232,200,0.85)'; c.fillRect(x - ww / 2, yc - wh / 2, ww, 16); }
+      c.fillStyle = '#3a3d42';                                       // iron cage
+      for (let k = 0; k <= 3; k++) c.fillRect(x - ww / 2 + k * ww / 3 - 1.5, yc - wh / 2, 3, wh);
+      c.fillRect(x - ww / 2, yc - 2, ww, 3);
+      if (bal) {                                                     // balcony slab + rail
+        c.fillStyle = '#9a9a92'; c.fillRect(x - ww * 0.95, bot + 2, ww * 1.9, 8);
+        c.fillStyle = '#6a6f78';
+        for (let k = 0; k <= 8; k++) c.fillRect(x - ww * 0.95 + k * ww * 1.9 / 8 - 1, bot - 30, 2, 32);
+        c.fillRect(x - ww * 0.95, bot - 30, ww * 1.9, 3);
+        c.fillStyle = '#4f8a4a'; c.beginPath(); c.ellipse(x + ww * 0.7, bot - 2, 7, 5, 0, 0, 7); c.fill();
+        if (r() < 0.7) {                                             // laundry on the rail
+          c.fillStyle = SIDE_CLOTH[(f * 2 + b) % SIDE_CLOTH.length];
+          c.fillRect(x - ww * 0.55, bot - 26, 22, 30);
+          c.fillStyle = SIDE_CLOTH[(f + b * 3 + 2) % SIDE_CLOTH.length];
+          c.fillRect(x + ww * 0.05, bot - 22, 18, 24);
+        }
+      } else if ((f + b) % 3 === 1) {                                // air-conditioner unit
+        c.fillStyle = 'rgba(90,80,60,0.35)'; c.fillRect(x - 18, bot + 30, 40, 7);
+        c.fillStyle = '#d8d8d2'; c.fillRect(x - 20, bot + 6, 44, 26);
+        c.fillStyle = '#555a60'; c.beginPath(); c.arc(x - 6, bot + 19, 8, 0, 7); c.fill();
+      }
+    }
+    c.fillStyle = '#7a8a80'; c.fillRect(W - 16, 14, 6, H - 14);      // drain pipe
+    const g2 = c.createLinearGradient(0, H - 110, 0, H);            // damp grime at the foot
+    g2.addColorStop(0, 'rgba(104,92,64,0)'); g2.addColorStop(1, 'rgba(104,92,64,0.45)');
+    c.fillStyle = g2; c.fillRect(0, H - 110, W, 110);
+  });
+}
 export function sideHouses(K) {
   const g = new K.THREE.Group(), bt = batch(K), T = K.THREE;
-  const house = (ux, tint) => {
-    const w = new T.Mesh(B(K, 5, 8.4, 3), lam(K, tint)); w.position.set(ux, 4.2, -5.6); g.add(w);
-    put(bt, B(K, 5.6, 0.24, 3.6), ux, 8.55, -5.6, 0x8a6a52);
-    put(bt, B(K, 5.6, 0.3, 0.2), ux, 8.42, -3.9, 0x75563f);
-    for (const du of [-1.3, 1.3]) for (let f = 0; f < 3; f++) {
-      const u = ux + du, y = 1.9 + f * 2.7;
-      put(bt, B(K, 1.0, 0.09, 0.1), u, y + 0.6, -4.06, 0x2e6b4f);
-      put(bt, B(K, 1.0, 0.09, 0.1), u, y - 0.6, -4.06, 0x2e6b4f);
-      put(bt, B(K, 0.09, 1.26, 0.1), u - 0.5, y, -4.06, 0x2e6b4f);
-      put(bt, B(K, 0.09, 1.26, 0.1), u + 0.5, y, -4.06, 0x2e6b4f);
-      put(bt, B(K, 0.86, 1.1, 0.03), u, y, -4.08, (f + (du > 0 ? 1 : 0)) % 2 ? 0xf6d78f : 0xd9c08a, { glass: true });
+  // Wings and return walls stay at |u| >= 8.5: catch zone and falling items stay clear.
+  const wing = (ux, tint, out, seed) => {
+    const w = new T.Mesh(B(K, 7, 14, 3.2), lam(K, tint)); w.position.set(ux, 7, -5.6); g.add(w);
+    const face = new T.Mesh(new T.PlaneGeometry(7, 14), new T.MeshLambertMaterial({ map: sideTex(K, seed) }));
+    face.position.set(ux, 7, -4.03); face.userData.hdPerRun = 1; g.add(face);
+    put(bt, B(K, 7.6, 0.3, 3.8), ux, 14.2, -5.6, 0x8a4a3a);            // roof cap
+    put(bt, B(K, 7.6, 0.4, 0.22), ux, 14.55, -3.85, 0x9a8a68);         // parapet
+    for (let f = 1; f < 5; f++) put(bt, B(K, 7, 0.14, 3.3), ux, f * 2.8, -5.6, 0xa8905f);
+    for (let f = 1; f < 5; f++) for (let b = 0; b < 3; b++) {          // 3D balcony slabs, as painted
+      if ((f + b) % 2) continue;
+      const u = ux + (b - 1) * 2.33, y = 1.7 + f * 2.8;
+      put(bt, B(K, 1.9, 0.12, 0.85), u, y - 0.62, -3.75, 0x9a9a92);
+      put(bt, B(K, 1.9, 0.06, 0.06), u, y + 0.05, -3.4, 0x6a6f78);
     }
+    put(bt, CY(K, 0.08, 0.08, 13.6, 8), ux + out * 3.4, 7, -3.95, 0x7a8a80);   // drain pipe
+    put(bt, B(K, 7, 0.5, 0.24), ux, 0.25, -3.98, 0x8f9a84);                    // moss plinth
   };
-  house(-12.3, 0xd3c8a4); house(12.3, 0xc2b28a);
+  wing(-12.0, 0xc9b98e, -1, 1); wing(12.0, 0xd6c69a, 1, 2);
+  wing(-19.0, 0xc2b282, -1, 3); wing(19.0, 0xcfbd8c, 1, 4);           // outer blocks reach the frame edge
+  wing(26.0, 0xc2b282, 1, 6);
+  for (const s of [-1, 1]) {                                          // return walls: kín khung
+    put(bt, B(K, 0.5, 14, 10.6), s * 8.75, 7, -0.5, 0xbfae86);
+    put(bt, B(K, 0.62, 0.3, 10.8), s * 8.75, 14.2, -0.5, 0x8a4a3a);
+    const side = new T.Mesh(new T.PlaneGeometry(10.6, 14), new T.MeshLambertMaterial({ map: sideTex(K, 5 + (s > 0 ? 1 : 0)) }));
+    side.position.set(s * 8.49, 7, -0.5); side.rotation.y = -s * Math.PI / 2;
+    side.userData.hdPerRun = 1; g.add(side);
+    put(bt, CY(K, 0.07, 0.07, 13.6, 6), s * 8.8, 7, 1.6, 0x7a8a80);
+  }
   const tree = (u, c) => {
     put(bt, CY(K, 0.13, 0.18, 1.4, 7), u, 0.7, c, 0x6a4a30);
     put(bt, SP(K, 0.95, 8, 6), u, 1.9, c, 0x4d7a3a);
     put(bt, SP(K, 0.7, 8, 6), u + 0.55, 2.4, c - 0.2, 0x5d8a46);
     put(bt, SP(K, 0.6, 8, 6), u - 0.5, 2.5, c + 0.15, 0x436f33);
   };
-  tree(-9.3, 3.7); tree(9.4, 4.4); tree(-9.5, -2.4);
+  tree(-10.3, 3.7); tree(10.4, 4.4); tree(-10.5, -2.4);
   for (const mm of bt.merge([])) g.add(mm);
   return g;
 }

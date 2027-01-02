@@ -114,9 +114,23 @@ function box(K, color, sx, sy, sz, x, y, z, opacity) {
   return m;
 }
 // vũng nước ngập (phi bản mỏng, trong suốt)
+// muddy street flood: brown-grey, pale ripple lines, a little shine
+let _flood = null;
+function floodMat(K) {
+  if (_flood) return _flood;
+  const T = K.THREE, c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d'); g.fillStyle = '#8b8069'; g.fillRect(0, 0, 512, 128);
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 149) % 512, y = (i * 53) % 128, w = 18 + (i * 29) % 60;
+    g.strokeStyle = i % 3 ? 'rgba(206,196,168,0.22)' : 'rgba(60,54,42,0.28)'; g.lineWidth = 1 + i % 2;
+    g.beginPath(); g.ellipse(x, y, w, 3 + i % 4, 0, 0.2, 2.9); g.stroke();
+  }
+  const map = new T.CanvasTexture(c); map.wrapS = map.wrapT = T.RepeatWrapping; map.repeat.set(12, 2); map.colorSpace = T.SRGBColorSpace;
+  return (_flood = new T.MeshPhongMaterial({ map, specular: 0x6b6250, shininess: 40, transparent: true, opacity: 0.8, emissive: 0x17130c }));
+}
 function makePuddle(K, len, wid) {
   const g = new K.THREE.Group();
-  g.add(box(K, 0x3a7ca5, len, 0.1, wid, 0, 0.07, 0, 0.55));
+  const m = box(K, 0x6f6655, len, 0.1, wid, 0, 0.07, 0, 0.55); m.material = floodMat(K); g.add(m);
   return g;
 }
 // hàng phở bên đường: thân quầy + mui + nồi nước dùng

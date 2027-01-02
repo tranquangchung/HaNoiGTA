@@ -74,19 +74,27 @@ function cv(K, w, h, draw) {
   return t;
 }
 function lam(K, color) { const h = prep(K); return h.mat['l' + color] || (h.mat['l' + color] = new K.THREE.MeshLambertMaterial({ color })); }
+// warm lambert for the night props: a small emissive keeps dark wood and fur readable
+function glw(K, color) { const h = prep(K); return h.mat['g' + color] || (h.mat['g' + color] = new K.THREE.MeshLambertMaterial({ color, emissive: new K.THREE.Color(0.05, 0.03, 0.013) })); }
 function bas(K, color) { const h = prep(K); return h.mat['b' + color] || (h.mat['b' + color] = new K.THREE.MeshBasicMaterial({ color })); }
 function mesh(h, g, m, x, y, z) { const o = new h.T.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); return o; }
 
 // ------------------------------------------------------------------ textures
+// lit by the stall bulbs: the map also glows warm, so the night yard stays readable without real lights
+function glow(K, map, k) { return new K.THREE.MeshLambertMaterial({ map, emissiveMap: map, emissive: new K.THREE.Color(1, 0.8, 0.55).multiplyScalar(k) }); }
 function texFloor(K) {
   const h = prep(K);
   return h.tex.floor || (h.tex.floor = (() => {
     const t = cv(K, 512, 512, (c) => {
-      // worn night-market concrete: dark base, soot and oil patches, pale cement repairs
-      c.fillStyle = '#6f6759'; c.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 90; i++) { c.fillStyle = 'rgba(30,27,22,' + (0.05 + Math.random() * 0.10) + ')'; c.beginPath(); c.ellipse(Math.random() * 512, Math.random() * 512, 14 + Math.random() * 60, 10 + Math.random() * 40, Math.random() * 3, 0, 7); c.fill(); }
-      for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(148,136,112,' + (0.04 + Math.random() * 0.07) + ')'; c.beginPath(); c.ellipse(Math.random() * 512, Math.random() * 512, 20 + Math.random() * 70, 14 + Math.random() * 46, Math.random() * 3, 0, 7); c.fill(); }
-      c.strokeStyle = 'rgba(44,40,33,0.6)'; c.lineWidth = 4;
+      // worn night-market concrete: warm cement base, soot and oil patches, pale repairs
+      c.fillStyle = '#7d6c52'; c.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 90; i++) { c.fillStyle = 'rgba(52,40,26,' + (0.05 + Math.random() * 0.10) + ')'; c.beginPath(); c.ellipse(Math.random() * 512, Math.random() * 512, 10 + Math.random() * 44, 8 + Math.random() * 30, Math.random() * 3, 0, 7); c.fill(); }
+      for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(186,158,112,' + (0.05 + Math.random() * 0.08) + ')'; c.beginPath(); c.ellipse(Math.random() * 512, Math.random() * 512, 20 + Math.random() * 70, 14 + Math.random() * 46, Math.random() * 3, 0, 7); c.fill(); }
+      for (let i = 0; i < 60; i++) {   // small warm grit so the slab never reads flat
+        c.fillStyle = 'rgba(' + (120 + Math.random() * 60 | 0) + ',' + (96 + Math.random() * 44 | 0) + ',60,0.10)';
+        c.beginPath(); c.arc(Math.random() * 512, Math.random() * 512, 1.5 + Math.random() * 4, 0, 7); c.fill();
+      }
+      c.strokeStyle = 'rgba(64,50,34,0.55)'; c.lineWidth = 4;
       for (let i = 0; i <= 3; i++) { c.beginPath(); c.moveTo(i * 170 + 40, 0); c.lineTo(i * 170 + 40, 512); c.stroke(); c.beginPath(); c.moveTo(0, i * 170 + 60); c.lineTo(512, i * 170 + 60); c.stroke(); }
       c.strokeStyle = 'rgba(38,34,28,0.55)'; c.lineWidth = 1.5;
       for (let i = 0; i < 5; i++) { c.beginPath(); let x = Math.random() * 512, y = Math.random() * 512; c.moveTo(x, y); for (let j = 0; j < 4; j++) { x += (Math.random() - 0.5) * 60; y += (Math.random() - 0.5) * 60; c.lineTo(x, y); } c.stroke(); }
@@ -120,46 +128,131 @@ function texSign(K) {
 function texLid(K) {
   const h = prep(K);
   return h.tex.lid || (h.tex.lid = cv(K, 512, 512, (c) => {
-    c.fillStyle = '#3f444c'; c.fillRect(0, 0, 512, 512);
+    // rusty warm cast iron so the lid pops against the warm cement floor
+    c.fillStyle = '#4b3a2a'; c.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(150,88,40,' + (0.08 + Math.random() * 0.16) + ')'; c.beginPath(); c.ellipse(Math.random() * 512, Math.random() * 512, 8 + Math.random() * 40, 6 + Math.random() * 26, Math.random() * 3, 0, 7); c.fill(); }
     c.translate(256, 256);
-    c.strokeStyle = '#6a7078'; c.lineWidth = 10;
+    c.strokeStyle = '#a5763c'; c.lineWidth = 10;
     for (const r of [236, 196, 120]) { c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); }
     c.lineWidth = 7;
     for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; c.beginPath(); c.moveTo(Math.cos(a) * 120, Math.sin(a) * 120); c.lineTo(Math.cos(a) * 196, Math.sin(a) * 196); c.stroke(); }
-    c.strokeStyle = '#565c64'; c.lineWidth = 3;
+    c.strokeStyle = '#6e563a'; c.lineWidth = 3;
     for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12 + 0.13; c.beginPath(); c.moveTo(Math.cos(a) * 130, Math.sin(a) * 130); c.lineTo(Math.cos(a + 0.5) * 186, Math.sin(a + 0.5) * 186); c.stroke(); }
-    c.fillStyle = '#2c3036'; c.beginPath(); c.arc(0, 0, 66, 0, 7); c.fill();
-    c.fillStyle = '#767c85'; c.font = 'bold 44px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#33281d'; c.beginPath(); c.arc(0, 0, 66, 0, 7); c.fill();
+    c.fillStyle = '#e8c46a'; c.font = 'bold 44px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText('HÀ NỘI', 0, 2);
   }));
 }
 function texDep(K) {
   const h = prep(K);
   return h.tex.dep || (h.tex.dep = cv(K, 256, 256, (c) => {
-    c.fillStyle = '#2e8b57'; c.fillRect(0, 0, 256, 256);
-    c.fillStyle = '#1c5c39';
+    c.fillStyle = '#5d7a3e'; c.fillRect(0, 0, 256, 256);
+    c.fillStyle = '#42582c';
     for (let y = 16; y < 256; y += 32) for (let x = 16 + (y / 32 % 2) * 16; x < 256; x += 32) { c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill(); }
   }));
+}
+// corrugated tôn for the eave capping every wall
+function texEave(K) {
+  const h = prep(K);
+  return h.tex.eave || (h.tex.eave = (() => {
+    const t = cv(K, 256, 64, (c) => {
+      for (let x = 0; x < 256; x += 16) { c.fillStyle = (x / 16) % 2 ? '#9b8a70' : '#8a7a62'; c.fillRect(x, 0, 16, 64); }
+      c.fillStyle = 'rgba(70,55,38,0.6)';
+      for (let x = 0; x < 256; x += 64) c.fillRect(x, 0, 3, 64);
+      for (let i = 0; i < 26; i++) { c.fillStyle = 'rgba(140,84,44,' + (0.1 + Math.random() * 0.2) + ')'; c.beginPath(); c.ellipse(Math.random() * 256, Math.random() * 64, 3 + Math.random() * 9, 2 + Math.random() * 5, 0, 0, 7); c.fill(); }
+    });
+    t.wrapS = t.wrapT = K.THREE.RepeatWrapping; t.repeat.set(6, 1);
+    return t;
+  })());
+}
+// night-street row tucked against the wall: stall fronts, warm lit windows,
+// tôn awning — kills the grass horizon and reads as a bun cha street at night
+function texRow(K) {
+  const h = prep(K);
+  return h.tex.rowBase || (h.tex.rowBase = (() => {
+    const t = cv(K, 1024, 256, (c) => {
+      c.fillStyle = '#4a3826'; c.fillRect(0, 0, 1024, 256);
+      for (let x = 0; x < 1024; x += 32) { c.fillStyle = (x / 32) % 2 ? '#8f7a5e' : '#7d6a50'; c.fillRect(x, 0, 32, 46); }
+      c.fillStyle = 'rgba(40,30,20,0.55)'; c.fillRect(0, 46, 1024, 10);
+      for (let i = 0; i < 16; i++) {   // bulbs slung under the awning
+        c.fillStyle = '#ffe9a0'; c.beginPath(); c.arc(32 + i * 64, 62, 5, 0, 7); c.fill();
+        c.fillStyle = 'rgba(255,214,120,0.25)'; c.beginPath(); c.arc(32 + i * 64, 62, 12, 0, 7); c.fill();
+      }
+      for (let b = 0; b < 4; b++) {
+        const x0 = b * 256;
+        c.fillStyle = '#5d452c'; c.fillRect(x0 + 6, 56, 244, 200);
+        c.strokeStyle = 'rgba(40,28,16,0.5)'; c.lineWidth = 3;
+        for (let x = x0 + 26; x < x0 + 250; x += 24) { c.beginPath(); c.moveTo(x, 56); c.lineTo(x, 256); c.stroke(); }
+        if (b % 2) {   // warm lit window with muntins
+          c.fillStyle = '#3a2a18'; c.fillRect(x0 + 58, 96, 140, 96);
+          const g = c.createLinearGradient(0, 100, 0, 180);
+          g.addColorStop(0, '#ffd98a'); g.addColorStop(1, '#f2a93e');
+          c.fillStyle = g; c.fillRect(x0 + 66, 104, 124, 80);
+          c.strokeStyle = '#2a1c0e'; c.lineWidth = 6; c.strokeRect(x0 + 66, 104, 124, 80);
+          c.beginPath(); c.moveTo(x0 + 128, 104); c.lineTo(x0 + 128, 184); c.stroke();
+        } else {       // dark doorway with a shutter half down
+          c.fillStyle = '#2c1f12'; c.fillRect(x0 + 84, 116, 88, 140);
+          c.fillStyle = '#6e5638'; c.fillRect(x0 + 84, 116, 88, 52);
+          c.strokeStyle = 'rgba(30,20,10,0.6)'; c.lineWidth = 2;
+          for (let y = 124; y < 168; y += 10) { c.beginPath(); c.moveTo(x0 + 84, y); c.lineTo(x0 + 172, y); c.stroke(); }
+        }
+      }
+      c.fillStyle = 'rgba(30,22,14,0.5)'; c.fillRect(0, 236, 1024, 20);
+    });
+    t.wrapS = t.wrapT = K.THREE.RepeatWrapping;
+    return t;
+  })());
+}
+// one merged string of warm bulbs + one merged dark wire, both faces of the wall
+function bulbString(K, w, hgt, thick) {
+  const T = K.THREE, bulbs = [], wires = [];
+  const n = Math.max(4, Math.round(w / 1.6));
+  // two strings: one under the eave on the open face, one in front of the stall
+  // row, so whichever way the wall faces the camera, warm bulbs are in frame
+  const zs = [thick / 2 + 0.15, -(thick / 2 + 0.85)];
+  for (const z of zs) {
+    const wg = new T.BoxGeometry(w - 0.5, 0.03, 0.03);
+    wg.translate(0, hgt - 0.36, z); wires.push(wg);
+    for (let i = 0; i < n; i++) {
+      const sg = new T.SphereGeometry(0.095, 8, 6);
+      sg.translate(-w / 2 + 0.5 + i * ((w - 1) / (n - 1)), hgt - 0.5, z); bulbs.push(sg);
+    }
+  }
+  return { bulbs: mergeGeometries(bulbs, false), wires: mergeGeometries(wires, false) };
 }
 
 // ------------------------------------------------------------------ yard shell
 export function ground(K, w, d) {
   const h = prep(K);
   const key = 'g' + w + 'x' + d;
-  if (!h.tex[key]) h.tex[key] = { geo: new h.T.PlaneGeometry(w, d), mat: new h.T.MeshLambertMaterial({ map: texFloor(K) }) };
+  if (!h.tex[key]) h.tex[key] = { geo: new h.T.PlaneGeometry(w, d), mat: glow(K, texFloor(K), 0.62) };
   const m = new h.T.Mesh(h.tex[key].geo, h.tex[key].mat);
   m.rotation.x = -Math.PI / 2;
   return m;
 }
 export function wallRun(K, w, hgt, thick) {
-  const h = prep(K), key = 'w' + w + 'x' + hgt + 'x' + (thick || 0.25);
+  const h = prep(K), th = thick || 0.25, key = 'w' + w + 'x' + hgt + 'x' + th;
   if (!h.tex[key]) {
     const t = texWall(K).clone(); t.needsUpdate = true; t.wrapS = t.wrapT = K.THREE.RepeatWrapping; t.repeat.set(w / 3, hgt / 2.6);
-    h.tex[key] = { geo: new h.T.BoxGeometry(w, hgt, thick || 0.25), mat: new h.T.MeshLambertMaterial({ map: t }) };
+    const rt = texRow(K).clone(); rt.needsUpdate = true; rt.wrapS = rt.wrapT = K.THREE.RepeatWrapping; rt.repeat.set(w / 8, 1);
+    const bs = bulbString(K, w, hgt, th);
+    h.tex[key] = {
+      geo: new h.T.BoxGeometry(w, hgt, th), mat: glow(K, t, 0.5),
+      eaveGeo: new h.T.BoxGeometry(w + 0.5, 0.12, 1.05), eaveMat: glow(K, texEave(K), 0.5),
+      rowGeo: new h.T.BoxGeometry(w, 3.0, 0.4), rowMat: glow(K, rt, 0.8),
+      bulbGeo: bs.bulbs, bulbMat: bas(K, 0xffc35a), wireGeo: bs.wires, wireMat: lam(K, 0x2a2118),
+    };
   }
-  const m = new h.T.Mesh(h.tex[key].geo, h.tex[key].mat);
+  const d = h.tex[key];
+  const m = new h.T.Mesh(d.geo, d.mat);
   m.position.y = hgt / 2;
-  const g = new h.T.Group(); g.add(m); return g;
+  const g = new h.T.Group(); g.add(m);
+  // tôn eave capping the wall + night-stall row behind it + warm bulbs on both faces
+  const e = mesh(h, d.eaveGeo, d.eaveMat, 0, hgt + 0.06, 0); g.add(e);
+  const r = mesh(h, d.rowGeo, d.rowMat, 0, 1.5, -(th / 2 + 0.32)); g.add(r);
+  g.add(mesh(h, d.bulbGeo, d.bulbMat, 0, 0, 0));
+  g.add(mesh(h, d.wireGeo, d.wireMat, 0, 0, 0));
+  return g;
 }
 export function signBoard(K, w) {
   const h = prep(K), ww = w || 4.6, hh = ww * 0.25;
@@ -177,15 +270,15 @@ export function manhole(K) {
     h.tex.mh = {
       rim: new h.T.TorusGeometry(0.9, 0.07, 6, 24),
       disk: new h.T.CylinderGeometry(0.86, 0.86, 0.08, 20),
-      top: new h.T.MeshLambertMaterial({ map: texLid(K) }),
+      top: glow(K, texLid(K), 0.7),
     };
   }
   const hole = mesh(h, h.circ, bas(K, 0x0b0d10), 0, 0.045, 0);
   hole.rotation.x = -Math.PI / 2; hole.scale.setScalar(1.72); g.add(hole);
-  const rim = mesh(h, h.tex.mh.rim, lam(K, 0x777d86), 0, 0.07, 0);
+  const rim = mesh(h, h.tex.mh.rim, lam(K, 0x8a6a44), 0, 0.07, 0);
   rim.rotation.x = -Math.PI / 2; g.add(rim);
   const lid = new h.T.Group();
-  const disk = mesh(h, h.tex.mh.disk, [lam(K, 0x2e3238), h.tex.mh.top, lam(K, 0x2e3238)], 0, 0.05, 0);
+  const disk = mesh(h, h.tex.mh.disk, [lam(K, 0x3a2d20), h.tex.mh.top, lam(K, 0x3a2d20)], 0, 0.05, 0);
   lid.add(disk);
   g.add(lid);
   const eyes = [];
@@ -195,7 +288,7 @@ export function manhole(K) {
 }
 export function depOng(K) {
   const h = prep(K);
-  const m = new h.T.Mesh(h.sph, new h.T.MeshLambertMaterial({ map: texDep(K) }));
+  const m = new h.T.Mesh(h.sph, glow(K, texDep(K), 0.4));
   m.scale.set(0.4, 0.11, 0.66);
   const g = new h.T.Group(); g.add(m);
   g.userData.sole = m;
@@ -206,16 +299,16 @@ export function depOng(K) {
 // charcoal brazier with glowing coals (basic material), the cha grill and sparks
 export function stove(K) {
   const h = prep(K), g = new h.T.Group();
-  const bowl = mesh(h, h.cyl, lam(K, 0x43464c), 0, 0.3, 0); bowl.scale.set(1.05, 0.62, 1.05); g.add(bowl);
+  const bowl = mesh(h, h.cyl, glw(K, 0x43464c), 0, 0.3, 0); bowl.scale.set(1.05, 0.62, 1.05); g.add(bowl);
   const coals = [];
   for (let i = 0; i < 4; i++) {
     const c = mesh(h, h.sph, bas(K, i % 2 ? 0xff5a1f : 0xd8341c), Math.cos(i * 1.9) * 0.26, 0.62, Math.sin(i * 1.9) * 0.26);
     c.scale.setScalar(0.2); g.add(c); coals.push(c);
   }
-  const grill = mesh(h, h.box, lam(K, 0x23262b), 0, 0.68, 0); grill.scale.set(1.0, 0.05, 0.78); g.add(grill);
+  const grill = mesh(h, h.box, glw(K, 0x23262b), 0, 0.68, 0); grill.scale.set(1.0, 0.05, 0.78); g.add(grill);
   const cha = [];
   for (let i = 0; i < 4; i++) {
-    const p = mesh(h, h.sph, lam(K, 0x9a5a2a), -0.33 + i * 0.22, 0.74, 0);
+    const p = mesh(h, h.sph, glw(K, 0x9a5a2a), -0.33 + i * 0.22, 0.74, 0);
     p.scale.set(0.15, 0.07, 0.2); g.add(p); cha.push(p);
   }
   const sparks = [];
@@ -226,16 +319,16 @@ export function stove(K) {
 // bamboo fan leaning against the wall
 export function fan(K) {
   const h = prep(K), g = new h.T.Group();
-  const hd = mesh(h, h.cyl, lam(K, 0x8a6f42), 0, 0.25, 0); hd.scale.set(0.05, 0.5, 0.05); g.add(hd);
-  const bl = mesh(h, h.circ, lam(K, 0xc9a86a), 0, 0.68, 0); bl.scale.set(0.62, 0.44, 1); g.add(bl);
-  const bl2 = mesh(h, h.circ, lam(K, 0xa9854e), 0, 0.68, 0.012); bl2.scale.set(0.4, 0.28, 1); g.add(bl2);
+  const hd = mesh(h, h.cyl, glw(K, 0x8a6f42), 0, 0.25, 0); hd.scale.set(0.05, 0.5, 0.05); g.add(hd);
+  const bl = mesh(h, h.circ, glw(K, 0xc9a86a), 0, 0.68, 0); bl.scale.set(0.62, 0.44, 1); g.add(bl);
+  const bl2 = mesh(h, h.circ, glw(K, 0xa9854e), 0, 0.68, 0.012); bl2.scale.set(0.4, 0.28, 1); g.add(bl2);
   return g;
 }
 // rattan basket of greens
 export function basket(K) {
   const h = prep(K), g = new h.T.Group();
-  const b = mesh(h, h.cyl, lam(K, 0xb98d4f), 0, 0.17, 0); b.scale.set(0.55, 0.34, 0.55); g.add(b);
-  for (let i = 0; i < 3; i++) { const l = mesh(h, h.sph, lam(K, i ? 0x4f8f3f : 0x6fae4f), Math.cos(i * 2.1) * 0.13, 0.36, Math.sin(i * 2.1) * 0.13); l.scale.set(0.2, 0.13, 0.2); g.add(l); }
+  const b = mesh(h, h.cyl, glw(K, 0xb98d4f), 0, 0.17, 0); b.scale.set(0.55, 0.34, 0.55); g.add(b);
+  for (let i = 0; i < 3; i++) { const l = mesh(h, h.sph, glw(K, i ? 0x4f8f3f : 0x6fae4f), Math.cos(i * 2.1) * 0.13, 0.36, Math.sin(i * 2.1) * 0.13); l.scale.set(0.2, 0.13, 0.2); g.add(l); }
   return g;
 }
 // stack of rice bowls: one InstancedMesh
@@ -250,7 +343,7 @@ export function bowls(K, n) {
 // tro puts on the kho table top; keep = shared cached geometry, never disposed.
 export function chaInst(K) {
   const h = prep(K);
-  const inst = new h.T.InstancedMesh(h.sph, lam(K, 0x8a4a26), 10);
+  const inst = new h.T.InstancedMesh(h.sph, glw(K, 0x8a4a26), 10);
   const M = new h.T.Matrix4(), pos = [];
   for (let i = 0; i < 10; i++) {
     const p = [-0.28 + (i % 5) * 0.14, 0, i < 5 ? -0.1 : 0.1];
@@ -263,9 +356,9 @@ export function chaInst(K) {
 // cutting board + knife for Cô Hạnh
 export function board(K) {
   const h = prep(K), g = new h.T.Group();
-  const b = mesh(h, h.box, lam(K, 0xd9b98c), 0, 0.03, 0); b.scale.set(0.52, 0.05, 0.36); g.add(b);
-  const k = mesh(h, h.box, lam(K, 0xb8c0c8), 0.08, 0.07, 0.05); k.scale.set(0.24, 0.015, 0.07); g.add(k);
-  const hd = mesh(h, h.box, lam(K, 0x5a3a20), 0.24, 0.07, 0.05); hd.scale.set(0.1, 0.02, 0.03); g.add(hd);
+  const b = mesh(h, h.box, glw(K, 0xd9b98c), 0, 0.03, 0); b.scale.set(0.52, 0.05, 0.36); g.add(b);
+  const k = mesh(h, h.box, glw(K, 0xb8c0c8), 0.08, 0.07, 0.05); k.scale.set(0.24, 0.015, 0.07); g.add(k);
+  const hd = mesh(h, h.box, glw(K, 0x5a3a20), 0.24, 0.07, 0.05); hd.scale.set(0.1, 0.02, 0.03); g.add(hd);
   return g;
 }
 // fat cat asleep on the chairs: belly heaves, nose bubble pumps, never wakes
@@ -319,7 +412,7 @@ function part(T, col, x, y, z, sx, sy, sz) {
 const RG = {};
 function ratGeo(K, T, v) {
   if (RG['b' + v]) return RG['b' + v];
-  const fur = v === 2 ? 0x574838 : v === 1 ? 0x767065 : 0x695747;
+  const fur = v === 2 ? 0x4e3f30 : v === 1 ? 0x5f584c : 0x63503f;   // darker than the warm floor: reads at thumbnail size
   const parts = [
     part(T, fur, 0, 0.30, 0, 0.54, 0.46, 0.60),             // body
     part(T, 0x99887a, 0, 0.21, 0.20, 0.38, 0.30, 0.38),     // lighter chest
@@ -338,7 +431,7 @@ function ratGeo(K, T, v) {
     parts.push(part(T, 0xa83232, 0.12, 0.23, 0.28, 0.08, 0.17, 0.04));           // scarf tail
   }
   const geo = mergeGeometries(parts, false);
-  const mat = new T.MeshLambertMaterial({ map: texFur(K), vertexColors: true });
+  const mat = new T.MeshLambertMaterial({ map: texFur(K), vertexColors: true, emissive: new T.Color(0.022, 0.015, 0.008) });
   return (RG['b' + v] = { geo, mat });
 }
 function eyeGeo(T) {
@@ -368,7 +461,7 @@ export function makeRat(K, v) {
   const tail = new T.Group(); tail.position.set(0, 0.24, -0.26);
   tail.add(new T.Mesh(tailGeo(T), rg.mat));
   g.add(tail);
-  const cha = new T.Mesh(h.sph, lam(K, 0x9a5a2a));
+  const cha = new T.Mesh(h.sph, glw(K, 0x9a5a2a));
   cha.scale.set(0.13, 0.06, 0.17); cha.position.set(0, 0.27, 0.68);
   g.add(cha);
   g.userData = { body, eyes, tail, cha, hat: null };

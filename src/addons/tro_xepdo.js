@@ -569,7 +569,9 @@ function tex(K, key, w, h, paint) {   // cached canvas texture
   const c = cv(w, h); if (!c) return null;
   paint(c.getContext('2d'), w, h);
   const t = new K.THREE.CanvasTexture(c);
-  t.anisotropy = 2; TX[key] = t; return t;
+  // RepeatWrapping so every .repeat.set() below actually tiles (clamp made one
+  // stretched smear: flat grey slab, washed-out brick)
+  t.anisotropy = 2; t.wrapS = t.wrapT = K.THREE.RepeatWrapping; TX[key] = t; return t;
 }
 const R = (g, x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
 const blob = (g, x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
@@ -650,8 +652,15 @@ function itemVis(K, i) {
 // ---------------------------------------------------------------- set textures
 // concrete yard slab: joints, cracks, oil stains, tyre arcs — no grass any more
 const sanTex = (K) => tex(K, 'san', 512, 512, (g, w, h) => {
-  R(g, 0, 0, w, h, '#8b8b83');
+  R(g, 0, 0, w, h, '#7f7a6c');
   for (let i = 0; i < 60; i++) blob(g, (i * 83) % w, (i * 127) % h, 2 + (i * 7) % 5, i % 2 ? 'rgba(130,130,122,0.5)' : 'rgba(84,84,80,0.4)');
+  for (let i = 0; i < 26; i++) blob(g, (i * 157 + 40) % w, (i * 71 + 20) % h, 22 + (i * 11) % 30, i % 3 ? 'rgba(110,96,70,0.16)' : 'rgba(150,140,110,0.14)');   // damp blotches
+  for (let i = 0; i < 70; i++) blob(g, (i * 37) % w, (i * 53 + 9) % h, 1 + (i * 3) % 3, i % 2 ? 'rgba(60,56,48,0.45)' : 'rgba(176,166,136,0.35)');   // grit
+  for (let i = 0; i < 6; i++) {   // rust drips running down from the slab edge
+    const x = (i * 91 + 30) % w, y = (i * 47) % h;
+    g.fillStyle = 'rgba(122,62,30,0.28)'; g.fillRect(x, y, 5 + i % 3, 60 + (i * 23) % 60);
+    blob(g, x + 2, y + 60 + (i * 23) % 60, 7, 'rgba(122,62,30,0.3)');
+  }
   for (const [ox, oy, orr] of [[120, 300, 70], [380, 140, 55], [300, 420, 48]]) {   // oil stains
     g.fillStyle = 'rgba(38,36,34,0.4)'; g.beginPath(); g.ellipse(ox, oy, orr, orr * 0.62, 0.4, 0, 7); g.fill();
   }
@@ -890,19 +899,46 @@ function yardMods(st, K, muon) {
   put('cuon_day', 0.6, 0.4, 0.6, -1.7, -2.9, 0, 0x6a5a40);
   put('dong_rom', 1.2, 0.5, 0.5, 6.6, -3.6, 1.35, 0x4a6a5a);
   put('rom_cuon', 1.1, 0.45, 0.45, 7.2, -4.3, 1.2, 0x5a5a6a);
-  brickWall(st, K); bales(st, K); sacks(st, K); bike(st, K);
-  truck(st, K);
+  tonWall(st, K); scrapHeaps(st, K); bales(st, K); sacks(st, K); bike(st, K);
+  truck(st, K); tonRoof(st, K); scaleStall(st, K); bottlePile(st, K);
 }
 // ---------------------------------------------------------------- hand-built backdrop
+function tonWall(st, K) {
+  const T = K.THREE, V = vg(K);
+  const t = tonTex(K); t.repeat.set(16, 1.5);
+  const m = new T.Mesh(V.box, new T.MeshLambertMaterial({ map: t }));
+  m.scale.set(40, 4.4, 0.6);
+  st.add(m, 0, -6.6, 2.2);   // closes the yard right behind the goods, never in front of the cart
+}
+// scrap beside the cart: rusty bars, tin cans, glass bottles (c <= -0.5: never in front of it)
+function scrapHeaps(st, K) {
+  const T = K.THREE, V = vg(K);
+  const rust = sm(K, 0x7a4a2e), steel = sm(K, 0x8a9096), can = sm(K, 0xa8adb2);
+  for (const [u, c, col] of [[-3.5, -2.0, rust], [-3.3, -2.5, steel], [-3.7, -1.6, rust]]) {
+    const bar = new T.Mesh(V.cyl, col); bar.scale.set(0.07, 1.6, 0.07); bar.rotation.z = Math.PI / 2; st.add(bar, u, c, 0.08);
+  }
+  for (const [u, c] of [[2.6, -1.9], [2.9, -2.2]]) {   // tin cans
+    const cn = new T.Mesh(V.cyl, can); cn.scale.set(0.3, 0.34, 0.3); st.add(cn, u, c, 0.17);
+  }
+  const bgl = sm(K, 0x3f6e48), bg = new T.CylinderGeometry(0.07, 0.07, 0.34, 6);   // glass bottles on the right
+  for (const [u, c] of [[4.1, -1.2], [4.3, -1.6], [4.0, -2.0]]) { const b = new T.Mesh(bg, bgl); b.rotation.z = 0.5; st.add(b, u, c, 0.18); }
+}
 // The brick wall closes the yard's back line; the baled-cardboard stacks, the sack
 // cluster and the old bicycle are plain geometry — no kho GLB exists for them.
-function brickWall(st, K) {
-  const T = K.THREE, V = vg(K);
-  const m = new T.Mesh(V.box, new T.MeshLambertMaterial({ map: brickTex(K) }));
-  brickTex(K).repeat.set(10, 2);
-  m.scale.set(40, 4.4, 0.6);
-  st.add(m, 0, -6.6, 2.2);   // closes the yard right behind the goods, never missed on camera
-}
+// old corrugated tôn: ridged sheets, rust streaks, a peeled patch of paint
+const tonTex = (K) => tex(K, 'ton', 256, 256, (g, w, h) => {
+  for (let x = 0; x < w; x += 16) {
+    const gr = g.createLinearGradient(x, 0, x + 16, 0);
+    gr.addColorStop(0, '#5f6a6e'); gr.addColorStop(0.5, '#8a9498'); gr.addColorStop(1, '#5a6468');
+    g.fillStyle = gr; g.fillRect(x, 0, 16, h);
+  }
+  for (let i = 0; i < 26; i++) {   // rust streaks
+    const x = (i * 41) % w, y = (i * 67) % h;
+    g.fillStyle = 'rgba(140,72,34,' + (0.16 + (i % 4) * 0.06) + ')'; g.fillRect(x, y, 4 + i % 5, 40 + (i * 13) % 70);
+  }
+  g.fillStyle = 'rgba(70,92,120,0.55)'; g.fillRect(150, 30, 70, 46);   // faded blue patch
+  for (let i = 0; i < 30; i++) blob(g, (i * 73) % w, (i * 29) % h, 3 + i % 4, 'rgba(60,40,24,0.35)');   // nail heads and holes
+});
 function bales(st, K) {
   const T = K.THREE, V = vg(K);
   const bm = new T.MeshLambertMaterial({ map: baleTex(K) });
@@ -962,6 +998,42 @@ function truck(st, K) {
     const bx = new T.Mesh(V.box, sm(K, 0xb08050)); bx.scale.set(s2, s2 * 0.8, s2); bx.position.set(cx2, cy2, cz2); g.add(bx);
   }
   const g2 = st.add(g, 1.6, -6.4, 0); g2.rotation.y = st.ry + 0.35;
+}
+
+// Brief props the kho has no GLB for: a tôn canopy over the bales, a dial
+// scale and a crate of glass bottles — plain geometry, ~14 draws total.
+function tonRoof(st, K) {
+  const T = K.THREE, V = vg(K);
+  const g = new T.Group();
+  const m = sm(K, 0x8a8578);
+  const r1 = new T.Mesh(V.box, m); r1.scale.set(3.8, 0.06, 1.5); r1.position.set(0, 2.4, -0.5); r1.rotation.x = 0.24; g.add(r1);
+  const r2 = new T.Mesh(V.box, m); r2.scale.set(3.8, 0.06, 1.5); r2.position.set(0, 2.4, 0.5); r2.rotation.x = -0.24; g.add(r2);
+  for (const px of [-1.7, 1.7]) {
+    const p = new T.Mesh(V.box, sm(K, 0x6a5a40)); p.scale.set(0.12, 2.3, 0.12); p.position.set(px, 1.15, 0); g.add(p);
+  }
+  const g2 = st.add(g, 2.2, -4.55, 0); g2.rotation.y = st.ry + 0.1;
+}
+function scaleStall(st, K) {
+  const T = K.THREE, V = vg(K);
+  const g = new T.Group();
+  const base = new T.Mesh(V.box, sm(K, 0x5a6a72)); base.scale.set(0.62, 0.34, 0.5); base.position.set(0, 0.17, 0); g.add(base);
+  const pan = new T.Mesh(V.box, sm(K, 0x9aa2a8)); pan.scale.set(0.7, 0.05, 0.56); pan.position.set(0, 0.37, 0); g.add(pan);
+  const post = new T.Mesh(V.box, sm(K, 0x9aa2a8)); post.scale.set(0.06, 0.5, 0.06); post.position.set(0, 0.62, -0.2); g.add(post);
+  const dial = new T.Mesh(V.cyl, sm(K, 0xe8e4d8)); dial.scale.set(0.34, 0.05, 0.34); dial.rotation.x = Math.PI / 2; dial.position.set(0, 0.85, -0.2); g.add(dial);
+  const g2 = st.add(g, -3.9, -3.35, 0); g2.rotation.y = st.ry + 0.3;
+}
+function bottlePile(st, K) {
+  const T = K.THREE, V = vg(K);
+  const g = new T.Group();
+  const crate = new T.Mesh(V.box, sm(K, 0x7a5a34)); crate.scale.set(0.8, 0.3, 0.6); crate.position.set(0, 0.15, 0); g.add(crate);
+  const bm = sm(K, 0x4a7a4a), bg = new T.CylinderGeometry(0.07, 0.07, 0.34, 6);
+  let i = 0;
+  for (const [bx, bz] of [[-0.24, -0.14], [0, -0.14], [0.24, -0.14], [-0.24, 0.14], [0, 0.14], [0.24, 0.14], [0, 0]]) {
+    const b = new T.Mesh(bg, bm);
+    b.position.set(bx, 0.47 + (i === 6 ? 0.2 : 0), bz); b.rotation.z = ((i % 3) - 1) * 0.12;
+    g.add(b); i++;
+  }
+  const g2 = st.add(g, -7.4, -3.3, 0); g2.rotation.y = st.ry + 0.7;
 }
 
 // ---------------------------------------------------------------- scene

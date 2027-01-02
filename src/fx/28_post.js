@@ -122,6 +122,9 @@ const GradeShader = {
       // cinematic split-tone: shadows cool, highlights warm (tints per time of day)
       l = luma(c.rgb);
       c.rgb *= mix(uCool, uWarm, smoothstep(0.04, 0.55, l));
+      // my1: tame neon greens — dominant saturated green pulled back toward earthy
+      float gk = smoothstep(0.05, 0.30, c.g - max(c.r, c.b));
+      c.rgb = mix(c.rgb, vec3(luma(c.rgb)) * vec3(1.03, 1.0, 0.95), gk * 0.35);
       if (uHurt > 0.001) {
         float v = smoothstep(0.10, 0.62, length(d * vec2(uAspect * 0.8, 1.0)));
         c.rgb = mix(c.rgb, vec3(0.55, 0.02, 0.0) * (0.4 + l), clamp(v * uHurt, 0.0, 0.85));

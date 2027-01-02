@@ -12,7 +12,7 @@
 // window.__HN_STORY__ (story_data.js tự gắn lúc boot — chạy được cả bản đóng gói)
 // + ctx.story.debug.info() (tiến độ/đích do khung giữ). Không sửa story.js.
 // No top-level side effects: style is injected in createMissionMenu, DOM lazily
-// on first open(). All colors hardcoded per spec (gold #ffd54a etc.).
+// on first open(). All colors hardcoded per spec (gold #ffd166 etc.).
 // code46 VIEC: mục TÀI CHÍNH đứng đầu bảng (trên Chương 1) — ví/xăng/bụng +
 // Chạy Grap / Buôn bán / (Đổ xăng, Ăn uống khi cần). data tĩnh lấy từ life_data.
 import { PLACES as LIFE_PLACES } from '../addons/life_data.js';
@@ -360,21 +360,21 @@ export function createMissionMenu(ctx) {
         gsub = (on ? 'đang nhận đơn · ' : '') + 'Hôm nay: ' + t.done + ' đơn, ' + fmtVND(t.money);
       } catch (e) { gsub = ''; }
     }
-    h += finRow('grap', '◈', '#8bc34a', 'Chạy Grap: giao hàng, chở khách', gsub);
+    h += finRow('grap', IC.diamond, '#8bc34a', 'Chạy Grap: giao hàng, chở khách', gsub);
     // Buôn bán — chỉ đường tới tiệm gần nhất
     const sh = nearestShop();
-    h += finRow('trade', '●', '#ffd54a', 'Buôn bán: mua rẻ, bán đắt',
+    h += finRow('trade', IC.dot, '#ffd166', 'Buôn bán: mua rẻ, bán đắt',
       sh ? 'Gần nhất: ' + sh.vi + ' — còn ' + fmtD(sh.d) : '');
     // Đổ xăng — chỉ hiện khi dưới 1 lít
     if (fl != null && fl < 1) {
       const fs = nearestFuel();
-      h += finRow('fuel', '●', '#4fc3f7', 'Đổ xăng',
+      h += finRow('fuel', IC.dot, '#4fc3f7', 'Đổ xăng',
         fs ? 'Gần nhất: cây xăng — còn ' + fmtD(fs.d) + ' — ' + fmtVND(fs.price) + '/lít' : '');
     }
     // Ăn uống — chỉ hiện khi đói
     if (fed != null && fed <= 70) {
       const fd = nearestFood();
-      h += finRow('food', '●', '#ffb35c', 'Ăn uống',
+      h += finRow('food', IC.dot, '#ffb35c', 'Ăn uống',
         fd ? 'Gần nhất đang mở: ' + fd.vi + ' — còn ' + fmtD(fd.d) + ' — rẻ nhất ' + fmtVND(fd.price) : '');
     }
     return h;
@@ -386,12 +386,14 @@ export function createMissionMenu(ctx) {
     const st = document.createElement('style');
     st.id = 'mm-style';
     st.textContent = [
-      '#mm-root{position:absolute;inset:0;z-index:60;display:none;align-items:center;',
+      // fixed+body: #ui (fixed) creates a stacking context, so the radio card
+      // (z=45 on body) used to paint OVER this root; body-level z=70 beats it
+      '#mm-root{position:fixed;inset:0;z-index:70;display:none;align-items:center;',
       '  justify-content:center;background:rgba(5,8,12,.72);pointer-events:auto;',
       '  user-select:none;font-family:system-ui,"Segoe UI",sans-serif;color:#f4efe4}',
       '#mm-root *{box-sizing:border-box}',
       '.mm-panel{width:min(680px,94vw);max-height:88vh;overflow-y:auto;overscroll-behavior:contain;',
-      '  background:rgba(12,15,20,.96);border:1px solid rgba(255,213,74,.25);border-radius:10px;',
+      '  background:rgba(12,15,20,.96);border:1px solid rgba(255,209,102,.25);border-radius:10px;',
       // GOPY (Q5) mục 4: thanh cuộn mặc định trắng toát trên panel tối — vẽ lại tối theo giao diện
       '  padding:16px 18px 0;box-shadow:0 12px 48px rgba(0,0,0,.65);',
       '  scrollbar-width:thin;scrollbar-color:#4a5060 rgba(0,0,0,.28)}',
@@ -402,34 +404,35 @@ export function createMissionMenu(ctx) {
       '.mm-panel::-webkit-scrollbar-thumb{background:#4a5060;border-radius:5px;border:2px solid rgba(0,0,0,.28)}',
       '.mm-panel::-webkit-scrollbar-thumb:hover{background:#5d6478}',
       '.mm-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}',
-      '.mm-title{color:#ffd54a;font-weight:900;font-size:16px;letter-spacing:1.6px}',
+      '.mm-title{color:#ffd166;font-weight:900;font-size:16px;letter-spacing:1.6px}',
       '.mm-money{color:#66bb6a;font-weight:800;font-size:14px;white-space:nowrap}',
       // GOPY #55 header block: đang làm gì / tìm ai / ở đâu / còn bao xa + Chỉ đường
-      '.mm-hd{margin:10px 0 14px;padding:10px 12px;border:1px solid rgba(255,213,74,.30);',
-      '  border-radius:8px;background:rgba(255,213,74,.06)}',
-      '.mm-hdt{color:#ffd54a;font-weight:800;font-size:13.5px;letter-spacing:.4px}',
+      '.mm-hd{margin:10px 0 14px;padding:10px 12px;border:1px solid rgba(255,209,102,.30);',
+      '  border-radius:10px;background:rgba(255,209,102,.06)}',
+      '.mm-hdt{color:#ffd166;font-weight:800;font-size:13.5px;letter-spacing:.4px}',
       '.mm-obj{font-size:12px;line-height:1.5;opacity:.85;margin:4px 0 6px}',
       '.mm-hdm{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;opacity:.9}',
-      '.mm-hdm b{color:#ffd54a;font-weight:700}',
-      '.mm-btn{margin-left:auto;cursor:pointer;border:1px solid rgba(255,213,74,.55);color:#ffd54a;',
-      '  background:rgba(255,213,74,.10);border-radius:6px;padding:4px 12px;font-weight:800;',
+      '.mm-hdm b{color:#ffd166;font-weight:700}',
+      '.mm-btn{margin-left:auto;cursor:pointer;border:1px solid rgba(255,209,102,.55);color:#ffd166;',
+      '  background:rgba(255,209,102,.10);border-radius:10px;padding:4px 12px;font-weight:800;',
       '  font-size:12px;letter-spacing:.4px;font-family:inherit}',
-      '.mm-btn:hover{background:rgba(255,213,74,.22)}',
+      '.mm-btn:hover{background:rgba(255,209,102,.22)}',
       '.mm-pro{font-style:italic;font-size:12px;line-height:1.5;opacity:.78;margin:7px 0 12px}',
       '.mm-pro .en{font-size:10.5px;opacity:.65}',
       '.mm-ch{margin-bottom:12px}',
       '.mm-chh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;',
-      '  border-bottom:1px solid rgba(255,213,74,.18);padding-bottom:3px;margin-bottom:2px}',
-      '.mm-cht{color:#ffd54a;font-weight:800;font-size:13px;letter-spacing:.7px}',
+      '  border-bottom:1px solid rgba(255,209,102,.18);padding-bottom:3px;margin-bottom:2px}',
+      '.mm-cht{color:#ffd166;font-weight:800;font-size:13px;letter-spacing:.7px}',
       '.mm-chl{font-size:11.5px;font-weight:600;opacity:.6;white-space:nowrap}',
       '.mm-chb{font-style:italic;font-size:11.5px;line-height:1.45;opacity:.68;margin:3px 0 6px}',
       '.mm-chb .en{font-style:normal;font-size:10px;opacity:.6}',
       '.mm-row{display:flex;gap:8px;align-items:baseline;padding:5px 8px;margin:1px 0;cursor:pointer;',
       '  font-size:13px;line-height:1.4;border-left:3px solid transparent;border-radius:0 6px 6px 0}',
       '.mm-row:hover{background:rgba(255,255,255,.05)}',
-      '.mm-row.sel{border-left-color:#ffd54a;background:rgba(255,213,74,.10)}',
+      '.mm-row.sel{border-left-color:#ffd166;background:rgba(255,209,102,.10)}',
       '.mm-row.dim{opacity:.45}',
       '.mm-ic{flex:0 0 16px;width:16px;text-align:center}',
+      '.mm-ic svg{display:block;margin:0 auto}',
       '.mm-rw{color:#66bb6a;font-weight:700;font-size:11.5px;white-space:nowrap}',
       // code37: "Cần X" (cam) / "−X" chỉ tốn (đỏ nhạt) / "còn thiếu" (đỏ) + dòng tiền chi tiết
       '.mm-rw-need{color:#ffb35c;font-weight:700;font-size:11.5px;white-space:nowrap}',
@@ -439,11 +442,11 @@ export function createMissionMenu(ctx) {
       '.mm-sub{margin:0 6px 5px 27px;font-size:11px;line-height:1.4;opacity:.55}',
       '.mm-desc{margin:2px 6px 8px 27px;font-size:12px;line-height:1.5;color:#b0bec5}',
       '.mm-desc .story{display:block;font-style:italic;margin-top:3px;opacity:.92}',
-      '.mm-desc .tip{display:block;margin-top:3px;font-size:11px;color:#ffd54a;opacity:.8}',
-      '.mm-div{margin:16px 0 10px;padding-top:10px;border-top:2px solid rgba(255,213,74,.22);',
-      '  color:#ffd54a;font-weight:900;font-size:13px;letter-spacing:1.4px}',
+      '.mm-desc .tip{display:block;margin-top:3px;font-size:11px;color:#ffd166;opacity:.8}',
+      '.mm-div{margin:16px 0 10px;padding-top:10px;border-top:1px solid rgba(255,209,102,.22);',
+      '  color:#ffd166;font-weight:900;font-size:13px;letter-spacing:1.4px}',
       '.mm-foot{position:sticky;bottom:0;margin:10px -18px 0;padding:9px 18px 12px;text-align:center;',
-      '  background:rgba(12,15,20,.98);border-top:1px solid rgba(255,213,74,.16);',
+      '  background:rgba(12,15,20,.98);border-top:1px solid rgba(255,209,102,.16);',
       '  font-size:12px;letter-spacing:.3px}',
       '.mm-foot .hint{margin-top:3px;font-size:10.5px;opacity:.55}',
     ].join('\n');
@@ -455,8 +458,7 @@ export function createMissionMenu(ctx) {
   function ensureDom() {
     if (root) {
       if (!root.isConnected) {
-        const host0 = document.getElementById('sh-root') || document.body;
-        host0.appendChild(root);
+        document.body.appendChild(root);
       }
       return;
     }
@@ -468,8 +470,8 @@ export function createMissionMenu(ctx) {
     // delegated listeners: survive the 2Hz innerHTML rebuilds of refresh()
     root.addEventListener('click', onClick);
     root.addEventListener('dblclick', onDblClick);
-    const host = document.getElementById('sh-root') || document.body;
-    host.appendChild(root);
+    // body, not #sh-root: see #mm-root style note (stacking context vs radio card)
+    document.body.appendChild(root);
   }
 
   // ---- GOPY #55 "Chỉ đường" fallback marker: drawn via the HUD map-layer API
@@ -568,9 +570,17 @@ export function createMissionMenu(ctx) {
     return String(t == null ? '' : t).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').trim();
   }
 
+  const IC = {
+    check: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    play: '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
+    ring: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="6.5"/></svg>',
+    cross: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
+    dot: '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg>',
+    diamond: '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 3l9 9-9 9-9-9z"/></svg>',
+  };
   const SICON = {
-    done: ['✔', '#66bb6a'], spot: ['▶', '#ffd54a'],
-    open: ['○', '#cfd8dc'], locked: ['✕', '#78909c'],
+    done: [IC.check, '#66bb6a'], spot: [IC.play, '#ffd166'],
+    open: [IC.ring, '#cfd8dc'], locked: [IC.cross, '#78909c'],
   };
 
   function storyChapterHtml(sm, c) {
@@ -618,8 +628,8 @@ export function createMissionMenu(ctx) {
 
   // ---- side-job rows (old board, unchanged behaviour) ----
   const ICON = {
-    done: ['✔', '#66bb6a'], active: ['▶', '#ffd54a'],
-    available: ['○', '#cfd8dc'], locked: ['✕', '#78909c'],
+    done: [IC.check, '#66bb6a'], active: [IC.play, '#ffd166'],
+    available: [IC.ring, '#cfd8dc'], locked: [IC.cross, '#78909c'],
   };
 
   function chapterHtml(ch, list, sid, nav) {
@@ -751,7 +761,7 @@ export function createMissionMenu(ctx) {
     let ok = false;
     try { ok = !!s.debug.start(m.id); } catch (e) { ok = false; }
     if (ok) {
-      toastIt('Chơi lại: ' + plainTitle(m.title), 'Replay: ' + plainTitle(m.title), 0xffd54a);
+      toastIt('Chơi lại: ' + plainTitle(m.title), 'Replay: ' + plainTitle(m.title), 0xffd166);
       close();
     } else {
       toastIt('Không bắt đầu được nhiệm vụ này', 'Could not start mission', 0xef5350);
@@ -779,15 +789,15 @@ export function createMissionMenu(ctx) {
       if (busy && st === 'spot') { guideNow(); return; }   // already on it: show the way instead of "go and start it"
       if (st === 'spot') {
         const g = m.giver || {}, S = ctx.story;
-        if (S && S.toggleFlag && !S.toggleFlag()) { toastIt('Đã cất cờ trên bản đồ', 'Flag removed', 0xffd54a); close(); return; }
+        if (S && S.toggleFlag && !S.toggleFlag()) { toastIt('Đã cất cờ trên bản đồ', 'Flag removed', 0xffd166); close(); return; }
         toastIt('Đã cắm cờ vàng trên bản đồ. Gặp ' + gShort(g) + ' để bắt đầu — ' + (gWhere(g) || '?') + ' (Q khi ở gần)',
-          'Talk to the giver to start', 0xffd54a);
+          'Talk to the giver to start', 0xffd166);
         close();
         return;
       }
       if (busy) { toastIt('Đang làm nhiệm vụ khác — làm xong hoặc bấm "Bỏ nhiệm vụ đang làm" trước', 'Finish or drop the current mission first', 0xef5350); return; }
       if (ctx.story && ctx.story.pick && ctx.story.pick(m.id)) {
-        toastIt('Đã chọn: ' + plainTitle(m.title) + '. Gặp ' + gShort(m.giver || {}) + ' — đi theo lá cờ trên bản đồ', 'Picked: ' + plainTitle(m.title), 0xffd54a);
+        toastIt('Đã chọn: ' + plainTitle(m.title) + '. Gặp ' + gShort(m.giver || {}) + ' — đi theo lá cờ trên bản đồ', 'Picked: ' + plainTitle(m.title), 0xffd166);
         close();
       } else toastIt('Nói chuyện xong đã rồi chọn nhé', 'Finish the talk first', 0xef5350);
       return;
@@ -854,7 +864,7 @@ export function createMissionMenu(ctx) {
     if (!mm) return;
     const st = mm.status;
     if (st === 'locked') { toastIt('Nhiệm vụ chưa mở khóa', 'Locked', 0xef5350); return; }
-    if (st === 'active') { toastIt('Đang làm việc này rồi — theo lá cờ mà giao', 'Already active', 0xffd54a); close(); return; }
+    if (st === 'active') { toastIt('Đang làm việc này rồi — theo lá cờ mà giao', 'Already active', 0xffd166); close(); return; }
     let p = null, who = '';
     if (!p) {
       try {
@@ -866,7 +876,7 @@ export function createMissionMenu(ctx) {
     registerMarkLayer();
     logMark = { x: p.x, z: p.z, label: who ? 'Người giao: ' + who : 'Người giao' };
     toastIt(who ? 'Tới gặp ' + who + ', bấm Q để nhận việc.' : 'Tới gặp người giao, bấm Q để nhận việc.',
-      'Meet the giver and press Q to take the job', 0xffd54a);
+      'Meet the giver and press Q to take the job', 0xffd166);
     close();
   }
 

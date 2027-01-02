@@ -365,7 +365,7 @@ export function buildCity(THREE, opts = {}) {
     cart: [], motor: [], wpole: [], treeT: [], treeC: [], willT: [], willC: [],
     cap: [], podium: [], pier: [], sleeper: [], stool: [], jpole: [],
     roofC: [], roofT: [], tank: [], shop: [], goods: [], awPost: [],
-    kapokT: [], kapokF: [], rpost: [], crop: [],
+    kapokT: [], kapokF: [], rpost: [], crop: [], bush: [],
   };
   const flat = [];       // painted static geos -> one vertex-color mesh
   const flatDS = [];     // ribbon-ish geos -> DoubleSide vertex-color mesh
@@ -719,13 +719,16 @@ export function buildCity(THREE, opts = {}) {
         .replace('#include <color_fragment>', `#include <color_fragment>
           {
             float big = grN(vGrW * 0.012) * 0.6 + grN(vGrW * 0.031 + 5.3) * 0.4;
+            float far = grN(vGrW * 0.0035 + 11.7);                    // county-scale patches reach the horizon
             float mid = grN(vGrW * 0.13 + 1.7);
             float fine = grN(vGrW * 1.9) * 0.5 + grN(vGrW * 4.3 + 9.1) * 0.5;
-            vec3 g = diffuseColor.rgb * vec3(0.86, 0.90, 0.80);                 // less candy green
-            g = mix(g, vec3(0.42, 0.40, 0.20), smoothstep(0.55, 0.85, big) * 0.55);  // dry, trodden
-            g = mix(g, g * vec3(0.70, 0.86, 0.66), smoothstep(0.45, 0.15, big) * 0.6); // lush, darker
+            vec3 g = diffuseColor.rgb * vec3(0.94, 0.98, 0.70);       // warm yellow-green, never neon
+            g = mix(g, vec3(0.46, 0.42, 0.22), smoothstep(0.52, 0.80, big) * 0.60);  // dry, trodden earth
+            g = mix(g, vec3(0.35, 0.37, 0.20), smoothstep(0.42, 0.08, far) * 0.50);  // cooler hollows, far range
+            g = mix(g, g * vec3(0.72, 0.86, 0.62), smoothstep(0.45, 0.15, big) * 0.55); // lush, darker
             float near = 1.0 - smoothstep(25.0, 110.0, length(vViewPosition));   // fine grain only up close (no shimmer)
-            g *= (0.80 + 0.30 * mid) * (1.0 + 0.18 * (fine - 0.5) * near);
+            g *= (0.78 + 0.34 * mid);                          // mottling at ALL ranges (was near-flat)
+            g *= (1.0 + 0.20 * (fine - 0.5) * near);
             diffuseColor.rgb = g;
           }`);
     };
@@ -867,6 +870,15 @@ export function buildCity(THREE, opts = {}) {
                  L.lake.z + Math.sin(a) * (L.lake.rz + 1.5)]);
     }
     flatDS.push(T.ribbon(rpts, 4.0, 0.062, 0x6b665c));  // warm stone; 16 mm over the road (0.046), 30 mm over the promenade (0.032)
+    // West Lake got the same warm-stone waterline ring — without it
+    // the shore read as a bare grey concrete band meeting flat lawn (round 4)
+    const rpts2 = [];
+    for (let k = 0; k <= 72; k++) {
+      const a = (k / 72) * TAU;
+      rpts2.push([L.tayLake.x + Math.cos(a) * (L.tayLake.rx + 1.5),
+                  L.tayLake.z + Math.sin(a) * (L.tayLake.rz + 1.5)]);
+    }
+    flatDS.push(T.ribbon(rpts2, 4.0, 0.062, 0x6b665c));
     // lamp poles ringing the promenade (night glow + light pools on the walk)
     for (let k = 0; k < 18; k++) {
       const a = (k / 18) * TAU + 0.17;
@@ -881,8 +893,10 @@ export function buildCity(THREE, opts = {}) {
       if (angDiff(a, hucGapA) < 0.5) continue;
       const h1 = Math.abs(Math.sin(k * 12.9898) * 43758.5453) % 1;
       const h2 = Math.abs(Math.sin(k * 78.233) * 12543.857) % 1;
-      addTree(L.lake.x + Math.cos(a) * (L.lake.rx + 17 + h1 * 3),
-              L.lake.z + Math.sin(a) * (L.lake.rz + 17 + h2 * 3),
+      // was rx+17..20 on the asphalt shoulder (loop blockers);
+      // pulled to the promenade edge like the willow ring
+      addTree(L.lake.x + Math.cos(a) * (L.lake.rx + 10 + h1 * 2),
+              L.lake.z + Math.sin(a) * (L.lake.rz + 10 + h2 * 2),
               0.85 + h1 * 0.5, h2 < 0.25);
     }
     // stone benches (ghế đá) on the promenade edge, facing the water — round-4 §3.
@@ -1017,16 +1031,32 @@ export function buildCity(THREE, opts = {}) {
   // ---- trees (instanced; canopy tinted per instance) ----
   const treeGeo = (function () {
     function ico(x, y, z, r) { const g = new THREE.IcosahedronGeometry(r, 0); g.translate(x, y, z); return g; }
-    const roundTrunk = T.cyl(0.22, 0.36, 3.2, 6, 0, 1.6, 0, KIT.trunk);
-    const roundCan = T.paint(mergeGeometries([
-      ico(0, 4.4, 0, 2.3), ico(1.35, 3.5, 0.7, 1.5), ico(-1.2, 3.7, -0.8, 1.6), ico(0.2, 3.2, -1.3, 1.2),
-    ], false), 0xffffff);
-    const wTrunk = T.cyl(0.28, 0.46, 3.6, 6, 0, 1.8, 0, KIT.trunk);
-    const strands = [ico(0, 4.8, 0, 1.75), ico(1.0, 4.2, 0.6, 1.05), ico(-0.9, 4.3, -0.7, 1.0)];
+    // baked canopy AO — vertex colour darkens the underside and the
+    // lower lobes, so the stacked-ball crowns read as lit-from-above volumes
+    // instead of flat green spheres (instanceColor still tints per tree).
+    const canAO = (g, y0, y1) => {
+      const p = g.attributes.position, n = g.attributes.normal;
+      const col = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        let a = 0.60 + 0.40 * clamp((p.getY(i) - y0) / (y1 - y0), 0, 1);
+        if (n && n.getY(i) < -0.3) a *= 0.80;                       // down-facing faces
+        col[i * 3] = a; col[i * 3 + 1] = a; col[i * 3 + 2] = a;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return g;
+    };
+    // canopies raised ~0.8 m: crowns clear a pedestrian's head and stop grazing
+    // the eye-line of cameras running the ring road (round-4 blocker report)
+    const roundTrunk = T.cyl(0.22, 0.36, 4.0, 6, 0, 2.0, 0, KIT.trunk);
+    const roundCan = canAO(T.paint(mergeGeometries([
+      ico(0, 5.2, 0, 2.3), ico(1.35, 4.3, 0.7, 1.5), ico(-1.2, 4.5, -0.8, 1.6), ico(0.2, 4.0, -1.3, 1.2),
+    ], false), 0xffffff), 2.8, 6.6);
+    const wTrunk = T.cyl(0.28, 0.46, 4.2, 6, 0, 2.1, 0, KIT.trunk);
+    const strands = [ico(0, 5.4, 0, 1.75), ico(1.0, 4.8, 0.6, 1.05), ico(-0.9, 4.9, -0.7, 1.0)];
     const skirt = new THREE.CylinderGeometry(1.9, 0.8, 2.7, 8, 1, true).toNonIndexed();
-    skirt.translate(0, 3.5, 0);
+    skirt.translate(0, 4.1, 0);
     strands.push(skirt);
-    const wCan = T.paint(mergeAll(strands), 0xffffff);
+    const wCan = canAO(T.paint(mergeAll(strands), 0xffffff), 2.8, 6.6);
     return { roundTrunk, roundCan, wTrunk, wCan };
   })();
   function addTree(x, z, s, willow) {
@@ -1088,8 +1118,11 @@ export function buildCity(THREE, opts = {}) {
   for (let k = 0; k < 34; k++) {
     const a = (k / 34) * TAU + (rng() - 0.5) * 0.1;
     if (angDiff(a, hucGapA) < 0.3) continue;
-    addTree(L.lake.x + Math.cos(a) * (L.lake.rx + 15 + rng() * 3),
-            L.lake.z + Math.sin(a) * (L.lake.rz + 15 + rng() * 3), 0.85 + rng() * 0.5, true);
+    // was rx+15..18, i.e. ON the ring-road inner shoulder — the
+    // runner-loop camera ran straight into crowns (coordinator round 4).
+    // Now on the promenade's water-side edge, >= 4 m clear of the asphalt.
+    addTree(L.lake.x + Math.cos(a) * (L.lake.rx + 10 + rng() * 2),
+            L.lake.z + Math.sin(a) * (L.lake.rz + 10 + rng() * 2), 0.85 + rng() * 0.5, true);
   }
   for (let k = 0; k < 14; k++) {  // West Lake shore willows
     const a = (k / 14) * TAU + 0.2;
@@ -1099,7 +1132,9 @@ export function buildCity(THREE, opts = {}) {
   }
   for (let k = 0; k < 4; k++) {   // a few kapoks on the Hoan Kiem promenade
     const a = 0.9 + k * 1.55;
-    addKapok(L.lake.x + Math.cos(a) * (L.lake.rx + 26), L.lake.z + Math.sin(a) * (L.lake.rz + 26),
+    // was rx+26 = dead on the ring-road asphalt (the canopy that
+    // blocked the whole lake loop); moved inboard onto the revetment edge
+    addKapok(L.lake.x + Math.cos(a) * (L.lake.rx + 7), L.lake.z + Math.sin(a) * (L.lake.rz + 7),
              1.0 + rng() * 0.4);
   }
 
@@ -2981,7 +3016,7 @@ export function buildCity(THREE, opts = {}) {
   // wall caps, planters, stools, crates, thin posts out of the shadow map.
   // Their shadows are at or below one shadow texel; the big casters (walls,
   // roofs, tanks, trees, poles, carts, motors, shops) keep casting.
-  const NOCAST_LI = new Set(['band', 'capSlp', 'plant', 'stool', 'goods', 'awPost', 'rpost', 'crop']);
+  const NOCAST_LI = new Set(['band', 'capSlp', 'plant', 'stool', 'goods', 'awPost', 'rpost', 'crop', 'bush']);
   // perf: big batches are split into 512 m XZ cells, one InstancedMesh each,
   // with frustumCulled=true + an explicit per-cell bounding sphere. makeInst
   // disables culling (one city-wide mesh can never be rejected), so a big
@@ -3065,6 +3100,7 @@ export function buildCity(THREE, opts = {}) {
     mkInst('paraBal', T.unitBox, T.vmat, LI.parapet.concat(LI.balcony, LI.awning)),
     mkInst('capSlp', T.unitBox, T.vmat, LI.cap.concat(LI.sleeper)),
     mkInst('plant', plantGeo, T.vmat, LI.plant),   // code156 task4: leaf clumps, not boxes
+    mkInst('bush', plantGeo, T.vmat, LI.bush),     // field bushes / hedge rows
     mkInst('cartBody', cartGeo.body, T.vmat, stripC(LI.cart)),
     mkInst('cartCan', cartGeo.can, T.vmat, LI.cart),   // canopy keeps its awning tint
     mkInst('motor', motorGeo, T.vmat, LI.motor),
@@ -3673,12 +3709,14 @@ export function buildCity(THREE, opts = {}) {
     mat.customProgramCacheKey = () => key;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uWet = nightU.wet; sh.uniforms.uRTime = nightU.time;
+      sh.uniforms.uWinN = nightU.winNight;   // my1: night key for warm puddle light
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vRdW;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRdW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-          uniform float uWet; uniform float uRTime; varying vec3 vRdW;
+          uniform float uWet; uniform float uRTime; uniform float uWinN; varying vec3 vRdW;
+          #define uN min(uWinN, 1.0)   // my1: gfx may push winNight past 1 in rain; mix() must not extrapolate
           float rdH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float rdN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
             return mix(mix(rdH(i), rdH(i + vec2(1, 0)), f.x), mix(rdH(i + vec2(0, 1)), rdH(i + vec2(1, 1)), f.x), f.y); }`)
@@ -3691,7 +3729,7 @@ export function buildCity(THREE, opts = {}) {
           }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
           roughnessFactor *= 1.0 - ${gloss.toFixed(2)} * uWet;
-          roughnessFactor = mix(roughnessFactor, 0.03, rdPud);`)
+          roughnessFactor = mix(roughnessFactor, mix(0.03, 0.14, uN), rdPud);  // my1: night puddles stop mirroring the blue sky`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           if (rdPud > 0.0) {
             // flat water surface + rain ripples (two scrolling noise layers)
@@ -3699,7 +3737,12 @@ export function buildCity(THREE, opts = {}) {
             float r1 = rdN(rp + vec2(uRTime * 1.7, 0.0)) - rdN(rp + vec2(0.0, uRTime * 1.9) + 3.1);
             float r2 = rdN(rp * 1.7 - vec2(uRTime * 1.3, 0.0)) - rdN(rp * 1.7 + vec2(0.0, uRTime * 1.1) + 9.4);
             normal = normalize(mix(normal, nonPerturbedNormal, rdPud) + vec3(r1, r2, 0.0) * 0.06 * uWet);
-          }`);
+          }`)
+        // tarmac goes lamp-grey instead of taking the blue of the moonlight
+        .replace('#include <opaque_fragment>', `
+          float rdL = dot(outgoingLight, vec3(0.30, 0.50, 0.20));
+          outgoingLight = mix(outgoingLight, rdL * vec3(1.12, 1.02, 0.86), 0.8 * smoothstep(0.0, 0.02, outgoingLight.b - outgoingLight.r));
+          #include <opaque_fragment>`);
     };
   }
   wetShader(roadMat, 'wet-road', 0.52, 0.0);   // main.js already glosses roadMat when wet

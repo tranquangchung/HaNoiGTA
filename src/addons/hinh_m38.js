@@ -321,14 +321,19 @@ const mtx = (K, u, y, c, ry) => new K.THREE.Matrix4().compose(
 function outerTex(K) {
   const t = makeTex(K, 'outer', 512, 512, (c, W, H) => {
     const r = rnd(41);
-    c.fillStyle = '#7fae57'; c.fillRect(0, 0, W, H);
+    // dry-season yard: warm yellowed grass, not neon green
+    c.fillStyle = '#a9a05c'; c.fillRect(0, 0, W, H);
     for (let i = 0; i < 260; i++) {
-      c.fillStyle = ['rgba(105,148,74,0.5)', 'rgba(146,183,105,0.45)', 'rgba(166,150,96,0.30)', 'rgba(90,128,64,0.4)'][i % 4];
+      c.fillStyle = ['rgba(150,140,74,0.5)', 'rgba(186,170,102,0.45)', 'rgba(198,166,100,0.30)', 'rgba(132,126,66,0.4)'][i % 4];
       c.beginPath(); c.ellipse(r() * W, r() * H, 10 + r() * 46, 8 + r() * 30, r() * 3, 0, 7); c.fill();
     }
-    for (let i = 0; i < 30; i++) {
-      c.fillStyle = 'rgba(176,148,104,0.32)';
+    for (let i = 0; i < 44; i++) {   // worn dirt paths and dust patches
+      c.fillStyle = 'rgba(188,152,102,' + (0.22 + r() * 0.2) + ')';
       c.beginPath(); c.ellipse(r() * W, r() * H, 14 + r() * 40, 10 + r() * 26, 0, 0, 7); c.fill();
+    }
+    for (let i = 0; i < 90; i++) {   // dry straw specks
+      c.fillStyle = 'rgba(222,196,128,0.35)';
+      c.beginPath(); c.ellipse(r() * W, r() * H, 3 + r() * 9, 1.5 + r() * 3, r() * 3, 0, 7); c.fill();
     }
   });
   t.wrapS = t.wrapT = K.THREE.RepeatWrapping; t.repeat.set(6, 6);
@@ -361,6 +366,33 @@ function flagTex(K) {
   });
 }
 
+// little kid face: bead eyes, big smile, rosy cheeks on a transparent plane
+function kidFaceTex(K) {
+  return makeTex(K, 'kidface', 128, 128, (c, W) => {
+    c.clearRect(0, 0, W, W);
+    c.fillStyle = '#2a1c10';
+    c.beginPath(); c.arc(44, 48, 7, 0, 7); c.fill();
+    c.beginPath(); c.arc(84, 48, 7, 0, 7); c.fill();
+    c.strokeStyle = '#2a1c10'; c.lineWidth = 7; c.lineCap = 'round';
+    c.beginPath(); c.arc(64, 62, 22, 0.35, Math.PI - 0.35); c.stroke();
+    c.fillStyle = 'rgba(240,120,110,0.55)';
+    c.beginPath(); c.arc(32, 72, 8, 0, 7); c.fill();
+    c.beginPath(); c.arc(96, 72, 8, 0, 7); c.fill();
+  });
+}
+// nón lá + ba lô + smiley face for the three kids on the stools (shared geo/mat)
+function kidGear(K) {
+  const T = K.THREE;
+  return cached('kidgear', () => ({
+    hat: new T.ConeGeometry(0.2, 0.12, 10),
+    bag: new T.BoxGeometry(0.17, 0.2, 0.1),
+    face: new T.PlaneGeometry(0.17, 0.17),
+    hatM: new T.MeshLambertMaterial({ color: 0xc8a860 }),
+    bagM: new T.MeshLambertMaterial({ color: 0xd8433b }),
+    faceM: new T.MeshBasicMaterial({ map: kidFaceTex(K), transparent: true }),
+  }));
+}
+
 // flag garland: two sagging pennant spans from the gate posts to the fence corners
 function garlandGeo(K, half) {
   return cached('gar' + half, () => {
@@ -389,6 +421,58 @@ function garlandGeo(K, half) {
 
 // ---------------------------------------------------------------- the whole yard, one call
 // Returns { g, update(t) }: g is yard-local, update sways the balloons and the flag.
+// packed earth: warm dry dirt with pebbles and dust, tiled in metres (UV = shape xy)
+function earthTex(K) {
+  const t = makeTex(K, 'earth', 512, 512, (c, W, H) => {
+    const r = rnd(53);
+    c.fillStyle = '#9a7a52'; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 70; i++) { c.fillStyle = r() < 0.5 ? 'rgba(110,84,52,0.35)' : 'rgba(184,152,104,0.3)'; c.beginPath(); c.ellipse(r() * W, r() * H, 10 + r() * 34, 6 + r() * 20, r() * 3, 0, 7); c.fill(); }
+    for (let i = 0; i < 160; i++) { c.fillStyle = 'rgba(' + (96 + (r() * 60 | 0)) + ',' + (74 + (r() * 40 | 0)) + ',48,0.55)'; c.beginPath(); c.arc(r() * W, r() * H, 1.5 + r() * 3.5, 0, 7); c.fill(); }
+    for (let i = 0; i < 20; i++) { c.fillStyle = 'rgba(70,52,34,0.25)'; c.fillRect(r() * W, r() * H, 20 + r() * 40, 2); }
+  });
+  t.wrapS = t.wrapT = K.THREE.RepeatWrapping; return t;
+}
+// brick path: terracotta bricks in pale mortar, tiled along its length
+function brickPathTex(K) {
+  return makeTex(K, 'brickpath', 256, 256, (c, W, H) => {
+    const r = rnd(19);
+    c.fillStyle = '#b9ab90'; c.fillRect(0, 0, W, H);
+    for (let row = 0; row < 8; row++) for (let i = -1; i < 4; i++) {
+      const x = i * 64 + (row % 2) * 32, y = row * 32;
+      c.fillStyle = ['#b5603e', '#a85436', '#c06c44', '#9c4c30'][(i * 3 + row) % 4];
+      c.fillRect(x + 2, y + 2, 60, 28);
+      c.fillStyle = 'rgba(60,30,20,0.18)'; c.fillRect(x + 2, y + 24, 60, 6);
+    }
+    for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(70,40,24,0.12)'; c.beginPath(); c.arc(r() * W, r() * H, 2 + r() * 4, 0, 7); c.fill(); }
+  });
+}
+// low school house: cream walls, red tile roof, door and window
+function houseB(K, bt, u, c, w, d) {
+  put(bt, B(K, w, 2.4, d), u, 1.2, c, 0xf2e6c8);
+  put(bt, B(K, w + 0.5, 0.26, d + 0.5), u, 2.55, c, 0xc8553d);
+  put(bt, B(K, 0.9, 1.7, 0.06), u, 0.85, c + d / 2 + 0.02, 0x6b4a2e);
+  put(bt, B(K, 0.8, 0.8, 0.06), u + w * 0.3, 1.5, c + d / 2 + 0.02, 0x7fb7d6);
+}
+// the school boundary: trees ring, low wall, houses and the far school corners
+function schoolGeo(K, half) {
+  return cached('school', () => {
+    const bt = batch(K), e = half;
+    for (const [u, c] of [[-13.4, -8.0], [-14.8, -2.0], [-13.6, 4.2], [-12.6, 9.0], [14.6, -8.6], [15.6, -2.8], [15.8, 4.4], [-6.0, -14.6], [5.2, -14.8]]) {
+      put(bt, CY(K, 0.14, 0.22, 2.3, 6), u, 1.15, c, 0x6b4a2e);
+      for (const [dx, dy, dz, rr, col] of [[0, 3.3, 0, 1.6, 0x5e9a4a], [0.9, 2.9, 0.4, 1.1, 0x6fae56], [-0.8, 2.9, -0.5, 1.2, 0x4f8a3e]]) {
+        put(bt, SP(K, rr, 10, 8), u + dx, dy, c + dz, col);
+      }
+    }
+    // low cream school wall along both outer sides (kids at u≈11 stay clear of it)
+    put(bt, B(K, 0.35, 1.2, 20), -11.0, 0.6, -0.6, 0xf4e4b8);
+    put(bt, B(K, 0.42, 0.1, 20), -11.0, 1.25, -0.6, 0xd8c8a0);
+    put(bt, B(K, 0.35, 1.2, 20), 12.6, 0.6, -0.6, 0xf4e4b8);
+    put(bt, B(K, 0.42, 0.1, 20), 12.6, 1.25, -0.6, 0xd8c8a0);
+    houseB(K, bt, -11.0, -12.6, 4.2, 3.0);
+    houseB(K, bt, 11.6, -13.0, 4.2, 3.0);
+    return bt.merge([])[0].geometry;
+  });
+}
 export function yardScene(K, half, obst) {
   const T = K.THREE, g = new T.Group();
   const muon = createMuon(K.ctx);   // pump polls ctx.state.started; K itself has none
@@ -435,13 +519,22 @@ export function yardScene(K, half, obst) {
   // --- kho: playground kit, trees, lamps, pots, well, umbrella ---
   // cau_truot bỏ hẳn: GLB này bake ra trắng dù đã map texture + tô palette
   // (2 lượt chạy vẫn trắng) — theo fallback "bỏ hẳn" của yêu cầu.
-  plant(K, muon, g, 'kho/san_choi', 11.8, -4.6, Math.PI / 2);
-  plant(K, muon, g, 'kho/gieng', -11.2, 3.0, 0.4);
-  plant(K, muon, g, 'kho/o_che', 12.3, 1.5, 0);
-  insts(K, muon, g, 'tree|4', 'kho/bui_tre', 4, (s) => {
-    const pts = [[-12.6, -9.8, 0.3], [12.6, -9.8, 1.6], [-13.0, 5.6, 2.4], [13.6, -1.0, 0.9]];
-    pts.forEach((p, i) => s.set(i, mtx(K, p[0], 0, p[1], p[2])));
+  // packed-earth ring outside the fence only: covers the bare grass between fence and walls and the corners
+  const rg = cached('earthRing', () => {
+    const S = half + 4.2, I = half + 0.3;
+    const sh = new T.Shape([new T.Vector2(-S, -S), new T.Vector2(S, -S), new T.Vector2(S, S), new T.Vector2(-S, S)]);
+    sh.holes.push(new T.Path([new T.Vector2(-I, -I), new T.Vector2(-I, I), new T.Vector2(I, I), new T.Vector2(I, -I)]));
+    const eg = new T.ShapeGeometry(sh); eg.rotateX(-Math.PI / 2); return eg;
   });
+  const et = earthTex(K); et.repeat.set(0.3, 0.3);
+  const ring = new T.Mesh(rg, cached('earthMat', () => new T.MeshLambertMaterial({ map: et })));
+  ring.position.y = 0.03; g.add(ring);
+  // outside scenery: school wall, bàng trees, low houses, brick paths (one merged mesh)
+  g.add(new T.Mesh(schoolGeo(K, half), vcMat(K)));
+  for (const [pw, pd, pc] of [[3.0, 1.5, -(half + 0.75)], [2.6, 5.0, half + 2.9]]) {   // gate path + near path
+    const pm = new T.Mesh(cached('bp' + pw + 'x' + pd, () => new T.PlaneGeometry(pw, pd)), cached('brickMat', () => new T.MeshLambertMaterial({ map: brickPathTex(K) })));
+    pm.rotation.x = -Math.PI / 2; pm.position.set(0, 0.04, pc); g.add(pm);
+  }
   insts(K, muon, g, 'lamp|2', 'kho/den_day', 2, (s) => {
     s.set(0, mtx(K, -4.2, 2.72, -half - 1.15, 0));
     s.set(1, mtx(K, 4.2, 2.72, -half - 1.15, 0));
@@ -461,6 +554,11 @@ export function yardScene(K, half, obst) {
     p.position.set(w[0], 0.08, w[1]);              // stool top 0.4, sit pose drops root 0.32
     p.rotation.y = Math.atan2(-w[0], 1.5 - w[1]);
     g.add(p);
+    // nón lá, ba lô and a happy face: sit pose drops the head ~0.32 from standing
+    const kg = kidGear(K);
+    const hat = new T.Mesh(kg.hat, kg.hatM); hat.position.set(0, 1.27, 0); p.add(hat);
+    const bag = new T.Mesh(kg.bag, kg.bagM); bag.position.set(0, 0.92, -0.14); p.add(bag);
+    const fc = new T.Mesh(kg.face, kg.faceM); fc.position.set(0, 1.16, 0.12); p.add(fc);
     const cs = K.ctx.storyCast, en = cs && cs.list.find((q) => q.g === p);
     if (en && en.char) {
       en.own = true;                               // cast keeps the sit pose

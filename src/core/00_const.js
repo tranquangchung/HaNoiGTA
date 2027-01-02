@@ -6,13 +6,13 @@ export const KIT = {
   skyDay: 0x9fd4ef, skyDusk: 0xf7b267, skyNight: 0x0a1226,
   fogDay: 0xbcc9c6, fogNight: 0x0a1226,
   water: 0x2e6f6a, waterLake: 0x3a7d6e, waterWet: 0x1d4b47,
-  grass: 0x6fa050, grassDark: 0x4f7d3c, dirt: 0x9b8560,
+  grass: 0x75975a, grassDark: 0x587a44, dirt: 0x9b8560,   // my1: yellow-green, not neon
   road: 0x3d4148, roadOld: 0x4a4640, line: 0xd8d8cf, curb: 0x8f8c82,
   sidewalk: 0x9aa0a6, concrete: 0xb9b4a8,
   // aged Hanoi plaster: mustard, cream, sage, grey, tan — no candy pastels
   facade: [0xc9b280, 0xb7a58c, 0x9aa88f, 0xc4c0b4, 0xa8927b, 0x8f9b93, 0xd3c39a, 0xb0977f, 0xa3a89b, 0xbfae94],
   roofTile: 0xb3552f, roofGray: 0x6d6f74, shutter: 0x2f6ea5,
-  leaf: 0x4c8a3f, leafDark: 0x356b2e, trunk: 0x6b4a2f, willow: 0x7fae4e,
+  leaf: 0x55854a, leafDark: 0x3f6b38, trunk: 0x6b4a2f, willow: 0x87a058,   // my1: earthy foliage
   wire: 0x14161a, pole: 0x5a5e66,
   templeRed: 0xa8322a, templeGold: 0xd9a441, roofGreen: 0x2f6e4f,
   bridgeRed: 0xa03a2c, steelRust: 0x8a4a2e, steelDark: 0x3a3f45,

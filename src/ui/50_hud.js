@@ -20,6 +20,12 @@ const hex = (n) => (typeof n === 'string' ? n : '#' + (n >>> 0).toString(16).pad
 // screenshots), so the heat stars are drawn as vectors instead of text.
 const STAR_SVG = '<svg viewBox="0 0 24 24" width="15" height="15">'
   + '<path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9.2l7.1-.6z"/></svg>';
+// VIEC re3: pause and legend chevrons as inline SVG (no glyph on this machine)
+const PAUSE_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">'
+  + '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+const CHEV_SVG = (open) => '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" '
+  + 'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'
+  + (open ? '<path d="M6 9l6 6 6-6"/>' : '<path d="M9 6l6 6-6 6"/>') + '</svg>';
 
 const STR = {
   vi: {
@@ -121,7 +127,7 @@ export function createHUD(ctx) {
     st.textContent = [
       '#sh-root{position:absolute;inset:0;pointer-events:none;font-family:system-ui,"Segoe UI",sans-serif;user-select:none}',
       '#sh-root *{box-sizing:border-box}',
-      '.sh-panel{background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:10px;',
+      '.sh-panel{background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.28);border-radius:10px;',
       '  box-shadow:0 2px 10px rgba(0,0,0,.45);color:#f4efe4;text-shadow:0 1px 2px rgba(0,0,0,.85)}',
       '.sh-tl{position:absolute;top:12px;left:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}',
       '#sh-money{padding:6px 12px;font-size:19px;font-weight:800;color:#ffd166;letter-spacing:.4px}',
@@ -135,24 +141,19 @@ export function createHUD(ctx) {
       '#sh-heat .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:5px;font-weight:700}',
       '.sh-star{color:rgba(255,255,255,.22)}.sh-star.on{color:' + hex(KIT.uiRed) + ';text-shadow:0 0 7px ' + hex(KIT.uiRed) + '}',
       '.sh-star svg{fill:currentColor;display:block}',
-      '#sh-health{padding:5px 10px;display:flex;align-items:center;gap:7px}',
-      '#sh-health .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:2px;font-weight:700}',
-      '#sh-hbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}',
-      '#sh-hfill{height:100%;width:100%;border-radius:4px;background:' + hex(KIT.uiGreen) + '}',
-      '#sh-hval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
-      // NO BỤNG bar CSS (VIEC 2026-12-28, lỗi 12): sits right under MÁU, same
-      // geometry as the hp/stamina rows — one more 7px div, no extra assets
-      '#sh-fedrow{padding:5px 10px;display:flex;align-items:center;gap:7px}',
-      '#sh-fedrow .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:2px;font-weight:700}',
-      '#sh-fedbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}',
-      '#sh-fedfill{height:100%;width:100%;border-radius:4px;background:#ffb35c}',
-      '#sh-fval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
-      // stamina bar CSS (batch 2026-12-09): same geometry as the hp bar
-      '#sh-stamina{padding:5px 10px;display:flex;align-items:center;gap:7px}',
-      '#sh-stamina .lab{font-size:10px;letter-spacing:1px;opacity:.75;margin-right:2px;font-weight:700}',
-      '#sh-stbar{width:84px;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;position:relative}',
-      '#sh-stfill{height:100%;width:100%;border-radius:4px;background:#39d98a}',
-      '#sh-sval{font-size:12px;font-weight:800;color:#fff;min-width:28px;text-align:right}',
+      // VIEC my5: the three vitals rows live in ONE panel (#sh-vitals) — three
+      // bordered pills read as clutter. Rows are borderless inside the card,
+      // labels share a fixed width so the bars line up in a neat column.
+      '#sh-vitals{padding:7px 11px 8px;display:flex;flex-direction:column;gap:5px}',
+      '#sh-health,#sh-fedrow,#sh-stamina{display:flex;align-items:center;gap:8px}',
+      '#sh-health .lab,#sh-fedrow .lab,#sh-stamina .lab{font-size:9.5px;letter-spacing:.8px;opacity:.72;',
+      '  margin-right:2px;font-weight:700;width:58px;flex:none}',
+      '#sh-hbar,#sh-fedbar,#sh-stbar{width:84px;height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}',
+      '#sh-hfill{height:100%;width:100%;border-radius:3px;background:' + hex(KIT.uiGreen) + '}',
+      '#sh-fedfill{height:100%;width:100%;border-radius:3px;background:#ffb35c}',
+      '#sh-stfill{height:100%;width:100%;border-radius:3px;background:#39d98a}',
+      '#sh-hval,#sh-fval,#sh-sval{font-size:11px;font-weight:800;color:#fff;min-width:26px;text-align:right}',
+      '#sh-stbar{position:relative}',
       // VIEC code51 #3: fed 0 — mild red flash on the stamina row (dizziness)
       '#sh-stamina.sh-dizzy{animation:shdizzy 1.3s ease-in-out infinite}',
       '@keyframes shdizzy{0%,100%{background:rgba(255,70,70,0)}50%{background:rgba(255,70,70,.30)}}',
@@ -188,8 +189,8 @@ export function createHUD(ctx) {
       // collapsible bottom-left sheet on narrow/short ones — never over the map
       '#sh-legend{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:212px;',
       '  max-height:94vh;overflow:auto;box-sizing:border-box;background:rgba(8,14,30,.9);',
-      '  border:1px solid rgba(255,209,102,.45);border-radius:9px;padding:5px 9px 6px;',
-      '  color:#f4efe4;font:600 11px system-ui}',
+      '  border:1px solid rgba(255,209,102,.3);border-radius:10px;padding:5px 9px 6px;',
+      '  color:#f4efe4;font:600 11px system-ui,"Segoe UI",sans-serif}',
       '#sh-legend .lg-h{display:flex;justify-content:space-between;gap:8px;cursor:pointer;',
       '  font-weight:800;letter-spacing:1.5px;color:#ffd166;font-size:12px;padding:2px 0 4px}',
       '#sh-legend .lg-r{display:flex;align-items:center;gap:6px;padding:0;cursor:pointer}',
@@ -214,7 +215,7 @@ export function createHUD(ctx) {
       // strip, below the canvas, so it can never cover the arrow or the N tick
       '#sh-mapwrap{position:absolute;top:12px;right:12px;padding:5px 5px 26px}',
       // VIEC code88: minimap kéo được — nhận pointer riêng (gốc #sh-root là none)
-      '#sh-map{display:block;width:180px;height:180px;border-radius:7px;' +
+      '#sh-map{display:block;width:180px;height:180px;border-radius:10px;' +
       '  pointer-events:auto;touch-action:none;cursor:grab}',
       '#sh-spdwrap{position:absolute;right:14px;bottom:14px;padding:4px}',
       '#sh-spd{display:block;width:132px;height:132px}',
@@ -229,8 +230,8 @@ export function createHUD(ctx) {
       '#sh-m-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:7px;overflow:hidden}',
       '#sh-m-fill{height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,' + hex(KIT.uiGold) + ',' + hex(KIT.uiRed) + ')}',
       '#sh-toasts{position:absolute;top:64px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;width:min(560px,92vw)}',
-      '.sh-toast{padding:8px 18px;border-radius:9px;text-align:center;pointer-events:none;',
-      '  background:rgba(8,14,30,.85);border:1px solid rgba(255,209,102,.5);color:#fff;',
+      '.sh-toast{padding:8px 18px;border-radius:10px;text-align:center;pointer-events:none;',
+      '  background:rgba(8,14,30,.85);border:1px solid rgba(255,209,102,.35);color:#fff;',
       '  text-shadow:0 1px 2px #000;animation:sh-toast-in .25s ease-out;transition:opacity .5s,transform .5s}',
       '.sh-toast .vi{font-size:15px;font-weight:800}.sh-toast .en{font-size:11px;opacity:.8;margin-top:1px}',
       '.sh-toast.bye{opacity:0;transform:translateY(-14px)}',
@@ -261,14 +262,14 @@ export function createHUD(ctx) {
       // and sits left of the joystick zone.
       '.sh-tr{position:absolute;top:12px;right:206px;display:flex;gap:6px}',
       '.sh-icbtn{pointer-events:auto;cursor:pointer;padding:7px 11px;font-size:13px;font-weight:800;color:#ffd166;',
-      '  background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.35);border-radius:9px}',
+      '  background:rgba(8,14,30,.72);border:1px solid rgba(255,209,102,.28);border-radius:10px}',
       '.sh-icbtn:hover{background:rgba(255,209,102,.18)}',
       '.sh-overlay{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;',
       '  background:rgba(4,8,20,.66);pointer-events:auto;backdrop-filter:blur(2px)}',
       '.sh-card{padding:26px 34px;min-width:320px;max-width:560px;text-align:center}',
       '.sh-card h2{margin:0 0 14px;font-size:26px;letter-spacing:2px;color:' + hex(KIT.uiGold) + '}',
       '.sh-btn{display:block;width:100%;margin:7px 0;padding:11px 14px;font-size:15px;font-weight:700;cursor:pointer;',
-      '  color:#fff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);border-radius:9px}',
+      '  color:#fff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:10px}',
       '.sh-btn:hover{background:rgba(255,209,102,.2);border-color:' + hex(KIT.uiGold) + '}',
       '.sh-btn.primary{background:linear-gradient(135deg,' + hex(0xa8322a) + ',' + hex(0xd9a441) + ');border-color:' + hex(KIT.uiGold) + ';font-size:18px;letter-spacing:1px}',
       '.sh-row{display:flex;gap:8px;justify-content:center;margin:7px 0}',
@@ -343,21 +344,23 @@ export function createHUD(ctx) {
     el.stars = [];
     // VIEC lỗi 7: đầy 5 sao — truy nã thật lên tới 5 (pursuit level), bảng cũ chỉ 3
     for (let i = 0; i < 5; i++) el.stars.push(h('span', 'sh-star', heatRow, STAR_SVG));
+    // VIEC my5: vitals card — one bordered panel holds the three bar rows
+    const vit = h('div', 'sh-panel', tl); vit.id = 'sh-vitals';
     // health bar (gate 2): reads player.state.health
-    const hpRow = h('div', 'sh-panel', tl); hpRow.id = 'sh-health';
+    const hpRow = h('div', null, vit); hpRow.id = 'sh-health';
     el.hpLab = h('span', 'lab', hpRow, 'MÁU');
     const hpBar = h('div', null, hpRow); hpBar.id = 'sh-hbar';
     el.hpFill = h('div', null, hpBar); el.hpFill.id = 'sh-hfill';
     el.hpVal = h('span', null, hpRow, '100'); el.hpVal.id = 'sh-hval';
     // NO BỤNG bar (VIEC 2026-12-28, lỗi 12): right under MÁU — the belly is its
     // own visible bar now, so "đói" can never be a mystery again
-    const fedRow = h('div', 'sh-panel', tl); fedRow.id = 'sh-fedrow';
+    const fedRow = h('div', null, vit); fedRow.id = 'sh-fedrow';
     el.fedLab = h('span', 'lab', fedRow, 'NO BỤNG');
     const fedBar = h('div', null, fedRow); fedBar.id = 'sh-fedbar';
     el.fedFill = h('div', null, fedBar); el.fedFill.id = 'sh-fedfill';
     el.fedVal = h('span', null, fedRow, '100'); el.fedVal.id = 'sh-fval';
     // stamina bar (batch 2026-12-09): mirrors the hp row
-    const stRow = h('div', 'sh-panel', tl); stRow.id = 'sh-stamina';
+    const stRow = h('div', null, vit); stRow.id = 'sh-stamina';
     el.stRow = stRow;
     el.stLab = h('span', 'lab', stRow, 'THỂ LỰC');
     const stBar = h('div', null, stRow); stBar.id = 'sh-stbar';
@@ -412,7 +415,7 @@ export function createHUD(ctx) {
     // top-right buttons under/next to map
     const tr = h('div', 'sh-tr', R);
     el.langBtn = h('button', 'sh-icbtn', tr, 'VI');
-    el.pauseBtn = h('button', 'sh-icbtn', tr, '❚❚');
+    el.pauseBtn = h('button', 'sh-icbtn', tr, PAUSE_SVG);
     el.langBtn.addEventListener('click', () => setLang(lang === 'vi' ? 'en' : 'vi'));
     el.pauseBtn.addEventListener('click', () => { if (!titleOn) pause(true); });
 
@@ -444,7 +447,7 @@ export function createHUD(ctx) {
     el.dead = h('div', null, R); el.dead.id = 'sh-dead';
     el.dead.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.97);pointer-events:none;z-index:40';
     const dVi = h('div', null, el.dead, 'BẠN ĐÃ GỤC');
-    dVi.style.cssText = 'font:900 44px system-ui;color:#ff4433;text-shadow:0 2px 10px #000;letter-spacing:2px';
+    dVi.style.cssText = 'font:900 44px system-ui,"Segoe UI",sans-serif;color:#ff4433;text-shadow:0 2px 10px #000;letter-spacing:2px';
     const dEn = h('div', null, el.dead, '');   // VIEC code48 #4: darkness only, no subtitle
     dEn.style.cssText = 'display:none';
 
@@ -455,18 +458,18 @@ export function createHUD(ctx) {
     el.bust = h('div', null, R); el.bust.id = 'sh-bust';
     el.bust.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(8,8,26,.66);pointer-events:none;z-index:42;text-align:center';
     const bVi = h('div', null, el.bust, 'BỊ BẮT');
-    bVi.style.cssText = 'font:900 46px system-ui;color:#ff3344;text-shadow:0 2px 12px #000;letter-spacing:3px';
+    bVi.style.cssText = 'font:900 46px system-ui,"Segoe UI",sans-serif;color:#ff3344;text-shadow:0 2px 12px #000;letter-spacing:3px';
     const bEn = h('div', null, el.bust, 'BUSTED — the police caught up with you');
-    bEn.style.cssText = 'font:600 14px system-ui;color:#ffd7d7;margin-top:4px;text-shadow:0 1px 4px #000';
+    bEn.style.cssText = 'font:600 14px system-ui,"Segoe UI",sans-serif;color:#ffd7d7;margin-top:4px;text-shadow:0 1px 4px #000';
     el.bustLines = h('div', null, el.bust, '');
     // VIEC code57 #4: keep long broke-wording lines inside the viewport
-    el.bustLines.style.cssText = 'font:600 15px system-ui;color:#fff;margin-top:10px;text-shadow:0 1px 4px #000;line-height:1.55;max-width:min(560px,92vw);overflow-wrap:break-word;padding:0 12px';
+    el.bustLines.style.cssText = 'font:600 15px system-ui,"Segoe UI",sans-serif;color:#fff;margin-top:10px;text-shadow:0 1px 4px #000;line-height:1.55;max-width:min(560px,92vw);overflow-wrap:break-word;padding:0 12px';
     // "ĐANG BỊ BẮT" meter — fills while a chaser holds the 2 s arrest window.
     el.bustWarn = h('div', null, R); el.bustWarn.id = 'sh-bustwarn';
     el.bustWarn.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:132px;display:none;flex-direction:column;align-items:center;pointer-events:none;z-index:21';
     const bwT = h('div', null, el.bustWarn, 'ĐANG BỊ BẮT');
     el.bustWarnT = bwT;   // label swaps to "Đang bị lập biên bản..." at 1–2 sao
-    bwT.style.cssText = 'font:800 13px system-ui;color:#ff6b6b;text-shadow:0 1px 3px #000;letter-spacing:1px';
+    bwT.style.cssText = 'font:800 13px system-ui,"Segoe UI",sans-serif;color:#ff6b6b;text-shadow:0 1px 3px #000;letter-spacing:1px';
     const bwTr = h('div', null, el.bustWarn, '');
     bwTr.style.cssText = 'width:220px;height:7px;margin-top:4px;background:rgba(0,0,0,.55);border:1px solid #7a1f1f;border-radius:4px;overflow:hidden';
     el.bustWarnFill = h('div', null, bwTr, '');
@@ -474,9 +477,9 @@ export function createHUD(ctx) {
     // Ticket box (1–2 sao "lập biên bản"): a short notice, NOT the full-screen
     // BỊ BẮT overlay — fine, real faults, and the broke warning. ~4 s, then gone.
     el.ticket = h('div', null, R); el.ticket.id = 'sh-ticket';
-    el.ticket.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:170px;display:none;flex-direction:column;align-items:center;gap:3px;pointer-events:none;z-index:22;background:rgba(10,12,24,.88);border:1px solid #d4a537;border-radius:10px;padding:10px 16px;max-width:min(560px,92vw);text-align:center';
+    el.ticket.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:170px;display:none;flex-direction:column;align-items:center;gap:3px;pointer-events:none;z-index:22;background:rgba(10,12,24,.88);border:1px solid rgba(255,209,102,.35);border-radius:10px;padding:10px 16px;max-width:min(560px,92vw);text-align:center';
     el.ticketLines = h('div', null, el.ticket, '');
-    el.ticketLines.style.cssText = 'font:600 14px system-ui;color:#ffe9b0;text-shadow:0 1px 3px #000;line-height:1.5';
+    el.ticketLines.style.cssText = 'font:600 14px system-ui,"Segoe UI",sans-serif;color:#ffe9b0;text-shadow:0 1px 3px #000;line-height:1.5';
     // Enter skips the arrest screen once (capture phase: beats dialogue keys
     // that would otherwise swallow the first Enter).
     window.addEventListener('keydown', (e) => {
@@ -488,9 +491,9 @@ export function createHUD(ctx) {
 
     // shop panel (user 2026-12-09: "có tiền thì mua được gì")
     el.shop = h('div', null, R); el.shop.id = 'sh-shop';
-    el.shop.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:none;background:rgba(12,14,20,.95);border:1px solid #d4a537;border-radius:12px;padding:14px 16px;min-width:320px;max-width:92vw;z-index:50;color:#eee;font:500 13px system-ui;box-shadow:0 8px 40px #000';
+    el.shop.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:none;background:rgba(12,14,20,.95);border:1px solid rgba(255,209,102,.35);border-radius:10px;padding:14px 16px;min-width:320px;max-width:92vw;z-index:50;color:#eee;font:500 13px system-ui,"Segoe UI",sans-serif;box-shadow:0 8px 40px #000';
     const shT = h('div', null, el.shop, 'CỬA HÀNG — STREET SHOP');
-    shT.style.cssText = 'font-weight:900;color:#ffd24a;font-size:15px;margin-bottom:8px;letter-spacing:1px';
+    shT.style.cssText = 'font-weight:900;color:#ffd166;font-size:15px;margin-bottom:8px;letter-spacing:1px';
     el.shopList = h('div', null, el.shop);
     const shH = el.shopFoot = h('div', null, el.shop, '');
     shH.style.cssText = 'opacity:.6;font-size:11px;margin-top:8px;text-align:center';
@@ -828,7 +831,7 @@ export function createHUD(ctx) {
       if (ctx.city && ctx.city.riverX) {
         const lz = clamp(pz, -1150, 1150), mg = S / 9;
         const [lx, ly] = W2M(ctx.city.riverX(lz), lz);
-        g.font = '700 ' + Math.round(S / 30) + 'px system-ui';
+        g.font = '700 ' + Math.round(S / 30) + 'px system-ui,"Segoe UI",sans-serif';
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.lineWidth = 3; g.strokeStyle = 'rgba(8,13,28,0.9)';
         if (lx > 4 && lx < S - 4 && ly > 4 && ly < S - 4 && Math.abs(ctx.city.riverX(lz) - px) < 420) {   // the name belongs on the water: no river in view, no name
@@ -913,7 +916,7 @@ export function createHUD(ctx) {
     const na = mapRot + Math.PI / 2;
     const ncx = c + Math.cos(na) * (c - 16), ncy = c + Math.sin(na) * (c - 16);
     g.fillStyle = 'rgba(255,255,255,0.9)';
-    g.font = '700 17px system-ui';
+    g.font = '700 17px system-ui,"Segoe UI",sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('N', ncx, ncy);
     g.strokeStyle = 'rgba(255,255,255,0.55)';
@@ -954,7 +957,7 @@ export function createHUD(ctx) {
     // ticks
     g.strokeStyle = 'rgba(255,255,255,0.5)';
     g.fillStyle = 'rgba(255,255,255,0.75)';
-    g.font = '700 15px system-ui';
+    g.font = '700 15px system-ui,"Segoe UI",sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let k = 0; k <= maxK; k += 20) {
       const a = a0 + (a1 - a0) * (k / maxK);
@@ -976,15 +979,15 @@ export function createHUD(ctx) {
     g.stroke();
     // digital readout + gear-ish
     g.fillStyle = '#fff';
-    g.font = '800 40px system-ui';
+    g.font = '800 40px system-ui,"Segoe UI",sans-serif';
     g.fillText(String(Math.round(kmh)), c, c + S * 0.10);
     g.fillStyle = 'rgba(255,255,255,0.65)';
-    g.font = '700 14px system-ui';
+    g.font = '700 14px system-ui,"Segoe UI",sans-serif';
     g.fillText('km/h', c, c + S * 0.20);
     const onFoot = ps && ps.onFoot;
     const gear = onFoot ? 'N' : kmh < 2 ? 'N' : kmh < 20 ? '1' : kmh < 40 ? '2' : kmh < 60 ? '3' : '4';
     g.fillStyle = hex(KIT.uiGold);
-    g.font = '800 22px system-ui';
+    g.font = '800 22px system-ui,"Segoe UI",sans-serif';
     g.fillText(gear, c, c - S * 0.13);
   }
 
@@ -1414,7 +1417,7 @@ export function createHUD(ctx) {
     box.addEventListener('click', (e) => e.stopPropagation());   // overlay click closes the map
     const hd = h('div', 'lg-h', box, '');
     el.legendTtl = h('span', null, hd, '');
-    el.legendTg = h('span', null, hd, '▾');
+    el.legendTg = h('span', null, hd, CHEV_SVG(true));
     el.legendBody = h('div', 'lg-b', box, '');
     hd.addEventListener('click', () => { legendClosed = !legendClosed; paintLegend(); });
     paintLegend();
@@ -1422,7 +1425,7 @@ export function createHUD(ctx) {
   function paintLegend() {
     if (!el.legendBody) return;
     el.legendTtl.textContent = lang === 'en' ? 'LEGEND' : 'CHÚ THÍCH';
-    el.legendTg.textContent = legendClosed ? '▸' : '▾';
+    el.legendTg.innerHTML = CHEV_SVG(!legendClosed);
     el.legendBox0 = el.legendTtl.parentNode.parentNode;
     el.legendBox0.classList.toggle('closed', legendClosed);
     const body = el.legendBody;
@@ -1585,7 +1588,7 @@ export function createHUD(ctx) {
       g.save(); g.globalAlpha = 1; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       for (const n of names) {
         const px1 = Math.max(11 * dpr, S / 52) * (n.goal ? 1.15 : 1), th = px1 * 0.62, gap = S / (n.goal ? 22 : 60);
-        g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui';
+        g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui,"Segoe UI",sans-serif';
         const tw = g.measureText(n.t).width;
         const at = [];
         for (const k of [1, 2]) for (const dy of [0, th + gap, -th - gap]) at.push([n.x + gap * k, n.y + dy * k], [n.x - gap * k - tw, n.y + dy * k], [n.x - tw / 2, n.y + (dy || th + gap) * k]);
@@ -1594,9 +1597,9 @@ export function createHUD(ctx) {
           const sh = n.sub ? px1 * 0.62 : 0;
           let sw = 0;
           if (n.sub) {
-            g.font = '600 ' + Math.round(px1 * 0.62) + 'px system-ui';
+            g.font = '600 ' + Math.round(px1 * 0.62) + 'px system-ui,"Segoe UI",sans-serif';
             sw = g.measureText(n.sub.t).width;
-            g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui';
+            g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui,"Segoe UI",sans-serif';
           }
           const r = [ax - 3, ay - th, ax + Math.max(tw, sw) + 3, ay + th + sh];
           if (r[0] < 2 || r[2] > S - 2 || r[1] < 2 || r[3] > S - 2) continue;
@@ -1610,10 +1613,10 @@ export function createHUD(ctx) {
           g.lineWidth = px1 * 0.35; g.strokeStyle = 'rgba(8,13,28,0.95)'; P2.strokeText.call(g, n.t, ax, ay);
           g.fillStyle = n.col; P2.fillText.call(g, n.t, ax, ay);
           if (n.sub) {
-            g.font = '600 ' + Math.round(px1 * 0.62) + 'px system-ui';
+            g.font = '600 ' + Math.round(px1 * 0.62) + 'px system-ui,"Segoe UI",sans-serif';
             g.lineWidth = px1 * 0.22; P2.strokeText.call(g, n.sub.t, ax, ay + th + sh * 0.62);
             g.fillStyle = n.sub.col; P2.fillText.call(g, n.sub.t, ax, ay + th + sh * 0.62);
-            g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui';
+            g.font = (n.goal ? '800 ' : '700 ') + Math.round(px1) + 'px system-ui,"Segoe UI",sans-serif';
           }
           break;
         }
@@ -1719,7 +1722,7 @@ export function createHUD(ctx) {
       if (anyB) g.stroke();
     }
     // POI dots + names
-    g.font = '700 ' + Math.round(S / 46) + 'px system-ui';
+    g.font = '700 ' + Math.round(S / 46) + 'px system-ui,"Segoe UI",sans-serif';
     g.textAlign = 'left'; g.textBaseline = 'middle';
     for (const [key, name] of BIG_POIS) {
       const p = pois[key];
@@ -1818,7 +1821,7 @@ export function createHUD(ctx) {
       }
       if (best) {
         g.save();
-        g.font = '700 ' + Math.round(S / 44) + 'px system-ui';
+        g.font = '700 ' + Math.round(S / 44) + 'px system-ui,"Segoe UI",sans-serif';
         g.textAlign = 'left'; g.textBaseline = 'middle';
         const tw = g.measureText(best.name).width;
         const tx = clamp(best.x + S / 60, 4, S - tw - 12);
@@ -1834,7 +1837,7 @@ export function createHUD(ctx) {
     }
     // north tick + frame
     g.fillStyle = 'rgba(255,255,255,0.9)';
-    g.font = '700 ' + Math.round(S / 40) + 'px system-ui';
+    g.font = '700 ' + Math.round(S / 40) + 'px system-ui,"Segoe UI",sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     g.fillText('N', c, S / 20);
     g.strokeStyle = 'rgba(255,209,102,0.45)';
@@ -2220,9 +2223,9 @@ export function createHUD(ctx) {
       const lab = h('div', null, row);
       const n = shopBuy.length + 1;
       lab.innerHTML = (n < 10 ? '<span style="display:inline-block;min-width:20px;text-align:center;margin-right:8px;border:1px solid #777;border-radius:5px;font-weight:800">' + n + '</span>' : '') +
-        '<b style="color:#ffd24a">' + (vi ? it.vi : it.en) + '</b>';
+        '<b style="color:#ffd166">' + (vi ? it.vi : it.en) + '</b>';
       const btn = h('button', null, row, fmtVND(it.cost));
-      btn.style.cssText = 'margin-left:auto;background:#d4a537;border:0;border-radius:7px;padding:5px 12px;font-weight:800;cursor:pointer;color:#14161c;white-space:nowrap';
+      btn.style.cssText = 'margin-left:auto;background:#ffd166;border:0;border-radius:10px;padding:5px 12px;font-weight:800;cursor:pointer;color:#14161c;white-space:nowrap';
       const buy = () => { if (onBuy) onBuy(it); };
       row.onclick = buy;                    // the whole line buys, not only the price
       btn.onclick = (e) => { e.stopPropagation(); buy(); };

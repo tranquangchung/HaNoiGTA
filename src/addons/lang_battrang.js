@@ -120,6 +120,21 @@ function textures(T) {
       g.beginPath(); g.moveTo(0, y); g.lineTo(w, y + rnd(-1, 1)); g.stroke();
     }
   }));
+  const yard = wrap(tex(T, 256, 256, (g, w, h) => {              // warm packed earth: dung flecks, straw, pebbles
+    g.fillStyle = '#b98852'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 700; i++) {
+      g.fillStyle = ['rgba(150,96,50,0.45)', 'rgba(210,160,96,0.4)', 'rgba(110,72,40,0.35)'][i % 3];
+      g.fillRect(rnd(0, w), rnd(0, h), rnd(2, 5), rnd(1, 3));
+    }
+    for (let i = 0; i < 90; i++) {                                  // straw bits
+      g.strokeStyle = 'rgba(232,196,110,0.7)'; g.lineWidth = 1;
+      const x = rnd(0, w), y = rnd(0, h), a = rnd(0, 3);
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 7, y + Math.sin(a) * 7); g.stroke();
+    }
+    for (let i = 0; i < 40; i++) {                                  // pebbles
+      g.fillStyle = 'rgba(96,84,70,0.7)'; g.beginPath(); g.ellipse(rnd(0, w), rnd(0, h), rnd(1.5, 3), rnd(1, 2.2), 0, 0, 7); g.fill();
+    }
+  }));
   const lam = wrap(tex(T, 128, 128, (g, w, h) => {               // men lam: indigo glaze with brush swirls
     g.fillStyle = '#20386e'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 26; i++) {
@@ -172,7 +187,7 @@ function textures(T) {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('LÀNG GỐM BÁT TRÀNG', w / 2, h / 2 + 2, w - 48);
   });
-  TX = { brick, pave, roof, wood, paper, clay, lam, leaf, water, smoke, blob, sign };
+  TX = { brick, pave, roof, wood, paper, clay, yard, lam, leaf, water, smoke, blob, sign };
   return TX;
 }
 // ---------- props: every builder pushes merged geometry into buckets ----------
@@ -353,8 +368,13 @@ const VILLAS = [                                  // [x, z, doorSide] -1 cửa h
 ];
 const RACKS = [[18, 34], [23, 40], [17, 48], [27, 30]];
 const THUNG = [[10.5, 19, 0], [10.5, 33.5, 0.4], [21, 46, -1.2], [6, 50, 0.2]];
-const KILNS = [[22, 10], [26, 18]];
+const KILNS = [[22, 10], [26, 18], [9, -4.5]];     // 3rd kiln watches the gate yard
 const CARTS = [[4.8, 22, 0.3], [15, 50, 1.2]];
+// VIEC ch8m39 gate-yard dressing, all at lat < 0 (behind the flight lane, never
+// between cam and person/dodge/slipper): jars west, hero jar + rack east, dong edges
+const YARD_JARS = [[-4.6, -2.6, 0.4], [-5.4, -3.9, 1.9], [-6.2, -3.2, 2.8], [5.2, -2.8, 0.6]];
+const YARD_DONG = [[12.6, -6.2, 0.5], [-9.4, -4.6, -0.7]];
+const YARD_THUNG = [[6.2, -3.4, 0.3]];
 const DONG = [[20, 52, 0.4], [18, 56, -0.7]];
 const HEDGES = [[30.4, 27, 0.8, 44], [17, 3.8, 26, 0.8], [17, 50.6, 26, 0.8],
   [4.2, 13, 0.8, 14], [4.2, 42, 0.8, 12], [-14.6, 44, 0.8, 28]];
@@ -366,6 +386,9 @@ function layoutA(T, bk) {                         // ground, lane, gate, ad wall
   put(pave, B(T, 6, 0.1, 60), 0, 0.05, 30, 0, 3, 30);        // brick lane, gate → depot
   put(pave, B(T, 12, 0.1, 4.4), -8, 0.05, 1, 0, 6, 2.2);     // spur from the road
   put(pave, B(T, 12, 0.1, 6), -6, 0.05, 52, 0, 6, 3);        // spur to the pottery depot
+  // VIEC ch8m39: warm village yard in front of the gate (brick plaza + dirt lane)
+  // so the slipper fight reads as "back to the village", not bare grass
+  put(pave, B(T, 34, 0.08, 20), 2, 0.04, -11.6, 0, 17, 10);
   put(pave, B(T, 26, 0.08, 46), 17, 0.04, 27, 0, 13, 23);    // east yard floor
   put(pave, B(T, 10, 0.08, 28), -9, 0.04, 44, 0, 5, 14);     // west yard floor
   // gate: two brick pillars, lintel, tile cap
@@ -448,11 +471,29 @@ function layoutB(T, bk) {                         // colliders + shadows + hand-
   col(-5.2, 31.3, -3.8, 32.7);                    // gieng well
   put(bk.shadow, new T.CircleGeometry(1.5, 12).rotateX(-Math.PI / 2), -4.5, 0.13, 32);
   col(19.0, 31.2, 21.0, 32.8);                    // chuong_ga coop, east yard by the mission spot
-  put(bk.shadow, new T.CircleGeometry(1.3, 12).rotateX(-Math.PI / 2), 20, 0.13, 32);
+  put(bk.shadow, new T.CircleGeometry(1.3, 12).rotateX(-Math.PI / 2), 20, 0.14, 32);
   for (const [dx, dz] of DONG) {                  // dong_rom haystacks
     col(dx - 2.0, dz - 2.6, dx + 2.0, dz + 2.6);
     put(bk.shadow, new T.CircleGeometry(2.8, 14).rotateX(-Math.PI / 2), dx, 0.13, dz);
   }
+  for (const [jx, jz] of YARD_JARS) {             // gate-yard jars + shadows
+    col(jx - 0.8, jz - 0.8, jx + 0.8, jz + 0.8);
+    put(bk.shadow, new T.CircleGeometry(1.0, 10).rotateX(-Math.PI / 2), jx, 0.13, jz);
+  }
+  for (const [hx2, hz2] of YARD_DONG) {
+    col(hx2 - 2.0, hz2 - 2.6, hx2 + 2.0, hz2 + 2.6);
+    put(bk.shadow, new T.CircleGeometry(2.8, 14).rotateX(-Math.PI / 2), hx2, 0.13, hz2);
+  }
+  for (const [tx2, tz2] of YARD_THUNG) {
+    col(tx2 - 1.05, tz2 - 0.4, tx2 + 1.05, tz2 + 0.4);
+    put(bk.shadow, new T.PlaneGeometry(2.6, 1.3).rotateX(-Math.PI / 2), tx2, 0.13, tz2);
+  }
+  rack(bk, T, 7.4, -2.2);                         // drying rack east edge of the yard
+  col(5.8, -2.7, 9.0, -1.7);
+  put(bk.shadow, new T.PlaneGeometry(3.6, 1.3).rotateX(-Math.PI / 2), 7.4, 0.13, -2.2);
+  put(bk.yard, B(T, 13, 0.07, 13), 20, 0.1, 32, 0, 6.5, 6.5);     // warm yard, above the east pave slab (top 0.08)
+  put(bk.shadow, new T.CircleGeometry(1.0, 10).rotateX(-Math.PI / 2), 18.2, 0.14, 29.8);
+  // no collider on the feeder crate: it sits on the player's line from the mission spot to the coop
   col(-10.7, 41.3, -5.3, 46.7);                   // cho_rau market stall
   put(bk.shadow, new T.PlaneGeometry(5.6, 5.6).rotateX(-Math.PI / 2), -8, 0.13, 44);
   col(-14.1, 47.9, -5.9, 56.1);                   // cua_hang_cu old shop
@@ -518,6 +559,15 @@ function khoStep(muon, G) {
   one('ban_xoay', 6.5, 8, -0.6);
   one('gieng', -4.5, 32, 0.3);
   one('chuong_ga', 20, 32, 0.4);                  // coop moved to the east yard mission spot
+  one('thung_go', 18.2, 29.8, 0.5, 0);            // feeder crate in the chicken yard
+  one('dong_rom', 23.6, 35.2, 0.3);               // straw by the coop (ch1m3 reads lived-in)
+  one('xe_day_quan', 17.4, 35.4, 0.9);
+  // VIEC ch8m39 gate yard: 3rd kiln, jars, haystacks, crate table (side margins)
+  one('lo_nung', 9, -4.5, 0.9);
+  many('chum_cu', YARD_JARS.slice(0, 3));
+  one('chum_lam', YARD_JARS[3][0], YARD_JARS[3][1], YARD_JARS[3][2]);
+  many('dong_rom', YARD_DONG);
+  many('thung_go', YARD_THUNG);
   many('xe_day_quan', CARTS.slice(0, 1));   // 10.8k tris each: one cart is enough
   one('cho_rau', -8, 44, 0.3);
   one('o_che', 6.2, 24.5, 0);
@@ -539,12 +589,10 @@ function khoStep(muon, G) {
   // atlas cannot carry, they render as white billboards (see BAO_CAO "THIẾU")
   // lotus on the pond, chickens by the coop and racks
   many('sen', [[26.2, 45.4, 0.2], [27.8, 46.4, -0.5], [26.4, 47.6, 0.9]]);
-  many('ga', [[18.6, 30.6, 0.4], [21.4, 33.2, -0.8], [19.2, 34.4, 1.9], [22, 31.4, 2.6],
-    [17.9, 33.4, -1.4]]);
 }
 
 // ---------- module ----------
-const BUCKETS = ['brick', 'pave', 'roof', 'wood', 'clay', 'lam', 'leaf', 'bark', 'water', 'paper', 'cloth', 'shadow'];
+const BUCKETS = ['brick', 'pave', 'roof', 'wood', 'clay', 'yard', 'lam', 'leaf', 'bark', 'water', 'paper', 'cloth', 'shadow'];
 
 export function create(ctx) {
   if (typeof document === 'undefined' || !ctx.scene) return null;
@@ -561,9 +609,10 @@ export function create(ctx) {
   const mats = {
     brick: lam({ map: TX.brick }),
     pave: lam({ map: TX.pave }),
-    roof: lam({ map: TX.roof }),
+    roof: lam({ map: TX.roof, emissive: 0x2a1c12 }),   // warm lift so roof undersides are not black
     wood: lam({ map: TX.wood }),
     clay: lam({ map: TX.clay }),
+    yard: lam({ map: TX.yard }),
     lam: lam({ map: TX.lam }),
     leaf: lam({ map: TX.leaf }),
     bark: lam({ map: TX.wood, color: 0x9a8a78 }),
@@ -645,8 +694,8 @@ export function create(ctx) {
       G.add(sign);
       for (const [kx, kz] of KILNS) {
         const m = new T.Mesh(new T.PlaneGeometry(1.6, 2.6),
-          new T.MeshBasicMaterial({ map: TX.smoke, transparent: true, depthWrite: false, opacity: 0.3 }));
-        m.position.set(kx, 3.1, kz);
+          new T.MeshBasicMaterial({ map: TX.smoke, color: 0xbfb4a6, transparent: true, depthWrite: false, opacity: 0.3 }));
+        m.position.set(kx, 2.6, kz);
         m.renderOrder = 2;
         G.add(m);
         smoke.push({ m, ph: Math.random() * 1.6 });
@@ -685,11 +734,11 @@ export function create(ctx) {
       if (!queue.length && shown && !collAdded) addColliders();
       if (!shown) return;
       t += dt;
-      for (const s of smoke) {                     // kiln smoke: rising, swelling, fading puffs
+      for (const s of smoke) {                     // kiln smoke: short warm puffs hugging the chimney
         const u = ((t * 0.55 + s.ph) % 1.6) / 1.6;
-        s.m.position.y = 2.9 + u * 3.2;
-        s.m.material.opacity = 0.5 * (1 - u) * Math.min(1, u * 7);
-        const sc = 0.7 + u * 1.7;
+        s.m.position.y = 2.5 + u * 1.9;
+        s.m.material.opacity = 0.30 * (1 - u) * Math.min(1, u * 7);
+        const sc = 0.55 + u * 1.0;
         s.m.scale.set(sc, sc, 1);
         if (ctx.camera) s.m.quaternion.copy(ctx.camera.quaternion);
       }
