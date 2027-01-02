@@ -24,6 +24,7 @@ export const PAY_LINES = {
 // drunk at noon and a school-day hunt is not at midnight. Jobs not listed suit any hour.
 export const HOURS = {
   ch2m6: [6, 11, 8], ch4m17: [6, 17, 9],   // no 2 a.m. pho / class reunion / pig run
+  ch1m3: [6, 16.5, 9],   // you have to see the chickens
   ch1m5: [12, 19, 15], ch3m11: [8, 8.4, 8], // code165: thoại nói "8h sáng — giờ cao điểm", nhận việc phải từ 8:00
   ch3m14: [18, 23, 19], ch3m15: [15, 21, 17], ch4m16: [6, 18, 8], ch4m19: [7, 18, 9], ch4m20: [6, 18, 8],
   ch5m22: [18, 23, 20], ch5m23: [8, 18, 10], ch5m24: [17, 23, 19],

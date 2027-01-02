@@ -783,6 +783,19 @@ export function mount(K, opts) {
     if (pg0) for (const n of PB_NAMES) pb[n] = pg0.getObjectByName(n) || null;
   } catch (e) { /* headless */ }
   let runPh = 0, runK = 0;
+  // the bones of this body are not at angle 0 when he stands: remember the standing pose and
+  // swing each limb away from it, about the axis that runs from his left to his right
+  const rest = {}, qA = new T.Quaternion(), qB = new T.Quaternion(), ax = new T.Vector3();
+  const keepRest = () => {
+    const pg = ctx.player && ctx.player.group; if (!pg) return;
+    pg.updateMatrixWorld(true); pg.getWorldQuaternion(qA);
+    for (const n of PB_NAMES) {
+      const b = pb[n]; if (!b) continue;
+      b.parent.getWorldQuaternion(qB).invert();
+      rest[n] = { q: b.quaternion.clone(), ax: new T.Vector3(1, 0, 0).applyQuaternion(qA).applyQuaternion(qB).normalize() };
+    }
+  };
+  const swing = (n, a) => { const b = pb[n], o = rest[n]; if (b && o) b.quaternion.setFromAxisAngle(ax.copy(o.ax), a).multiply(o.q); };
   // cache xương chân dân làng cho tư thế ngã chổng vó
   const vLegs = (opts.villagers || []).filter(Boolean)
     .map((g) => [g.getObjectByName('UpperLegL'), g.getObjectByName('UpperLegR')]);
@@ -964,17 +977,17 @@ export function mount(K, opts) {
       runK += ((spd > 0 ? 1 : 0) - runK) * Math.min(1, 10 * d);
       if (pb.UpperLegL) {
         if (runK > 0.01) {
+          if (!rest.UpperLegL) keepRest();
           runPh += spd * 2.35 * d * ((canRun ? G.runDir : Math.sign(GEO.minhS - G.minhS)) < 0 ? -1 : 1);   // backing away: legs go the other way
           const sw = Math.sin(runPh) * 0.8 * runK;
-          pb.UpperLegL.rotation.x = sw; pb.UpperLegR.rotation.x = -sw;
-          pb.LowerLegL.rotation.x = Math.max(0, Math.sin(runPh + 0.7)) * 0.9 * runK;
-          pb.LowerLegR.rotation.x = Math.max(0, Math.sin(runPh - 0.7)) * 0.9 * runK;
-          pb.UpperArmL.rotation.x = -sw * 0.75; pb.UpperArmR.rotation.x = sw * 0.75;
-          if (pb.Torso) pb.Torso.rotation.x = 0.18 * runK;
-        } else if (runK > -1) {
-          // một lần trả 0 để clip 'stand' tự điều khiển lại (runK âm = đã trả)
-          for (const n of PB_NAMES) if (pb[n]) pb[n].rotation.x = 0;
-          runK = -2;
+          swing('UpperLegL', sw); swing('UpperLegR', -sw);
+          swing('LowerLegL', Math.max(0, Math.sin(runPh + 0.7)) * 0.9 * runK);
+          swing('LowerLegR', Math.max(0, Math.sin(runPh - 0.7)) * 0.9 * runK);
+          swing('UpperArmL', -sw * 0.75); swing('UpperArmR', sw * 0.75);
+          swing('Torso', 0.18 * runK);
+        } else if (rest.UpperLegL) {
+          for (const n of PB_NAMES) if (pb[n] && rest[n]) pb[n].quaternion.copy(rest[n].q);   // back to standing; the clip takes over
+          for (const n of PB_NAMES) delete rest[n];
         }
       }
     }

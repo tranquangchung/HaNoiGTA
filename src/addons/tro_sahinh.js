@@ -55,6 +55,16 @@ function buildPath() {
   line(6, 24, 11.5, 24, -1);
   line(11.5, 24, 20.5, 24, 4);        // plank bridge: 9 m of narrow wood over the mud
   line(20.5, 24, 22, 24, -1);         // run-out to the finish strip
+  // a link narrows over its last 2.5 m into the next part, so the painted edge has no step
+  const M = Math.round(2.5 / STEP), base = P.map((p) => p.half);
+  P.forEach((p, i) => {
+    if (p.part >= 0) return;
+    for (let k = 1; k <= M; k++) for (const j of [i - k, i + k]) {
+      if (!P[j] || P[j].part < 0) continue;
+      const u = (k - 1) / M, h = base[j] + (LINK - base[j]) * u * u * (3 - 2 * u);
+      if (h < p.half) p.half = h;
+    }
+  });
   return P;
 }
 const CONES = [8.5, 1.5, -5.5, -12.5].map((x) => ({ x, z: 14 }));   // the lane swings round each of them

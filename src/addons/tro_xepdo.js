@@ -642,7 +642,7 @@ function itemVis(K, i) {
   // every crate renders as a carton BoxGeometry with six printed faces (node has no
   // canvas, so the extruded shapes stay as the fallback there)
   let boxGeo = null, mats6 = null;
-  if (t) { boxGeo = new T.BoxGeometry(x1 - x0, y1 - y0, it.d); mats6 = cardMats(K, i % 5); }
+  if (t) { boxGeo = new T.BoxGeometry(x1 - x0, y1 - y0, it.d).translate(0, (y0 + y1) / 2, 0); mats6 = cardMats(K, i % 5); }
   VG.iv[i] = { geos, cap, side, ghost, mats: [cap, side], boxGeo, mats6 };
   return VG.iv[i];
 }
@@ -1122,7 +1122,6 @@ function mkItemM(K, i) {   // one group per item: carton box mesh, exact collisi
   const vis = itemVis(K, i), g = new K.THREE.Group();
   if (vis.boxGeo) {
     const m = new K.THREE.Mesh(vis.boxGeo, vis.mats6 || vis.mats);
-    if (i % 7 === 3) m.scale.y = 1.03;   // a few crates bulge at the flaps
     g.add(m);
   } else for (const geo of vis.geos) g.add(new K.THREE.Mesh(geo, vis.mats));
   return g;
